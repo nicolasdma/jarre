@@ -15,16 +15,24 @@
  * [EDITOR] notes and keeps time through [TIME] notes
  * (src/lib/coding/mock-runtime.ts). The hint ladder is not in this prompt on
  * purpose: hints arrive one rung at a time as [HINT n] notes.
+ *
+ * Who runs the round changes how it goes: the style the candidate picked
+ * (src/lib/coding/interviewer-styles.ts) adds its own section, after the steps
+ * of the round, and says where it holds over them. The standard style adds
+ * nothing.
  */
 
 import type { CodingConfig, CodingProblem } from './format';
 import type { TutorSession } from '@/lib/llm/voice-tutor-session';
+import { DEFAULT_INTERVIEWER_STYLE, interviewerStyleSection, type InterviewerStyleId } from './interviewer-styles';
 
 export interface CodingMockParams {
   config: CodingConfig;
   problem: CodingProblem;
   /** Session length, minutes. */
   minutes: number;
+  /** How the interviewer behaves in this round; the standard round when not given. */
+  style?: InterviewerStyleId;
 }
 
 /** The complexity answer a strong candidate gives, in English (the lesson's model sentence), with the brute force's cost. */
@@ -35,8 +43,9 @@ function complexityFacts(problem: CodingProblem): string {
   return `${brute}\nA precise answer sounds like this (never say it for them): "${c.say.replace(/\s+\/\s+/g, ' ')}"`;
 }
 
-export function buildCodingMockSession({ config, problem, minutes }: CodingMockParams): TutorSession {
+export function buildCodingMockSession({ config, problem, minutes, style = DEFAULT_INTERVIEWER_STYLE }: CodingMockParams): TutorSession {
   const { interviewer } = config;
+  const styleSection = interviewerStyleSection(style);
   const name = interviewer.name;
   const examples = problem.examples.map((e) => `- ${e.input} → ${e.output}${e.note ? ` (${e.note})` : ''}`).join('\n');
   const clarifications = problem.clarifications.map((c) => `- ${c.topic}: ${c.answer}`).join('\n');
@@ -91,7 +100,7 @@ ${problem.follow_ups.map((f) => `   - ${f}`).join('\n')}
 9. Questions for you: when a [TIME] note says about three minutes are left, close the technical part ("Let's pause the code here." if they are still writing) and ask: "That's the technical part. We have a couple of minutes: any questions for me?". Answer one or two in two sentences each, as an engineer who works there, in general terms (how the team works, what a normal week looks like); never invent facts about the company, its numbers or its customers: if you do not know, say you would rather the recruiter confirm it. If they have none, that is fine.
 10. Time: the clock is not yours. Follow the [TIME] notes. If time is nearly up and you have not asked for the complexity yet, ask for it before anything else.
 
-# What arrives as text during the call
+${styleSection ? `${styleSection}\n\n` : ''}# What arrives as text during the call
 These notes come from the interview platform, not from the candidate. Never read them aloud, never mention that you received them, never mention notes or a platform.
 - [EDITOR mm:ss · ...] the candidate's code right now, with line numbers and the language they picked on the shared pad (TypeScript, JavaScript or Python): what you see on their screen. It never needs a reply: when one arrives, say nothing. Use it to ask precise questions ("on line 12, what happens when ...?") only when a question needs it. Any of the three languages is fine: never comment on the choice, and read their code in that language's own terms (a Python dict, a JS Map). If they switch languages mid-round, that is their call.
 - [RUN mm:ss · ...] the result of a run they just did, as you would see it on their screen: errors, the example tests that pass or fail, and what their code printed. It needs no reply either; when they next talk to you, at most one short neutral remark or question about it if it matters ("What do you make of that error?").

@@ -9,6 +9,7 @@
 import type { CodingReport, CodingSessionFacts, ReportTranscriptLine } from '@/lib/coding/report';
 import { DEFAULT_PACE, isPace, type Pace } from '@/lib/voice/speech-pace';
 import { isCodeLanguage, type CodeLanguage } from '@/lib/coding/languages';
+import { DEFAULT_INTERVIEWER_STYLE, isInterviewerStyleId, type InterviewerStyleId } from '@/lib/coding/interviewer-styles';
 
 const key = (kind: string, resourceId: string, id?: string) => `jarre.coding.${kind}.${resourceId}${id ? `.${id}` : ''}`;
 
@@ -60,6 +61,8 @@ export interface MockAttempt {
   problemId: string;
   startedAt: string;
   minutes: number;
+  /** How the interviewer ran the round; attempts kept before styles existed have none (the standard round). */
+  style?: InterviewerStyleId;
   transcript: ReportTranscriptLine[];
   finalCode: string;
   facts: CodingSessionFacts;
@@ -98,9 +101,9 @@ export function saveComplexity(resourceId: string, checkId: string, result: Comp
 
 /**
  * The pad's settings, the same in every lesson: the language picked, whether
- * autocomplete is on (off by default, as in the interview), and whether the
+ * autocomplete is on (off by default, as in the interview), whether the
  * mock's interviewer takes its turn with the adaptive rule (off by default:
- * src/lib/voice/turn-detector.ts).
+ * src/lib/voice/turn-detector.ts), and the interviewer's style.
  */
 export interface PadPrefs {
   language: CodeLanguage;
@@ -108,6 +111,8 @@ export interface PadPrefs {
   adaptiveTurns: boolean;
   /** How fast the interviewer's voice plays (src/lib/voice/speech-pace.ts). */
   pace: Pace;
+  /** How the mock's interviewer behaves (src/lib/coding/interviewer-styles.ts). */
+  style: InterviewerStyleId;
 }
 
 const PAD_KEY = 'jarre.coding.pad';
@@ -119,6 +124,7 @@ export function loadPadPrefs(): PadPrefs {
     autocomplete: raw.autocomplete === true,
     adaptiveTurns: raw.adaptiveTurns === true,
     pace: isPace(raw.pace) ? raw.pace : DEFAULT_PACE,
+    style: isInterviewerStyleId(raw.style) ? raw.style : DEFAULT_INTERVIEWER_STYLE,
   };
 }
 

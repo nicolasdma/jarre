@@ -20,6 +20,7 @@ import { useUnifiedVoiceSession } from '@/components/voice/use-unified-voice-ses
 import { micStatusLine } from '@/lib/voice/mic-watch';
 import { allTestsOf, findProblem } from '@/lib/coding/format';
 import { buildCodingMockSession } from '@/lib/coding/mock-session';
+import { DEFAULT_INTERVIEWER_STYLE, INTERVIEWER_STYLES, interviewerStyle } from '@/lib/coding/interviewer-styles';
 import {
   dueCue,
   editorNote,
@@ -166,12 +167,21 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
   const [minutes, setMinutes] = useState(config.minutes);
   const durationMs = minutes * 60_000;
 
-  const session = useMemo(() => buildCodingMockSession({ config, problem, minutes }), [config, problem, minutes]);
-  const interview = useMemo(() => ({ session }), [session]);
-
   // The pad: language picker and autocomplete, as on CoderPad (off by default, as in the interview).
-  const [pad, setPad] = useState<PadPrefs>({ language: 'typescript', autocomplete: false, adaptiveTurns: false, pace: DEFAULT_PACE });
+  const [pad, setPad] = useState<PadPrefs>({
+    language: 'typescript',
+    autocomplete: false,
+    adaptiveTurns: false,
+    pace: DEFAULT_PACE,
+    style: DEFAULT_INTERVIEWER_STYLE,
+  });
   useEffect(() => setPad(loadPadPrefs()), []);
+
+  const session = useMemo(
+    () => buildCodingMockSession({ config, problem, minutes, style: pad.style }),
+    [config, problem, minutes, pad.style],
+  );
+  const interview = useMemo(() => ({ session }), [session]);
   /** The interviewer's pace: the control on the page, or what the candidate asks for out loud. */
   const changePace = useCallback((next: Pace | ((pace: Pace) => Pace)) => {
     setPad((p) => {
@@ -500,6 +510,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
         problemId: problem.id,
         startedAt: new Date(started).toISOString(),
         minutes,
+        style: pad.style,
         transcript,
         finalCode,
         facts,
@@ -510,7 +521,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
       setCurrent(attempt);
       setStage('done');
     });
-  }, [stage, voice.state, voice.transcript, problem, minutes, resourceId]);
+  }, [stage, voice.state, voice.transcript, problem, minutes, pad.style, resourceId]);
 
   const storeReport = useCallback(
     (report: CodingReport) => {
@@ -609,6 +620,36 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
         </fieldset>
 
         <fieldset className="space-y-2">
+          <legend className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
+            Cómo entrevista {config.interviewer.name}
+          </legend>
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Estilo del entrevistador" data-testid="coding-mock-style" data-style={pad.style}>
+            {INTERVIEWER_STYLES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={s.id === pad.style}
+                onClick={() => changePad({ style: s.id })}
+                className={cn(
+                  'min-h-[56px] border px-3 py-2 text-left transition-colors',
+                  // The last style is every other one at once: it closes the list on a row of its own.
+                  s.id === 'final' && 'sm:col-span-2',
+                  s.id === pad.style ? 'border-j-accent bg-j-accent/10' : 'border-j-border-input hover:border-j-accent',
+                )}
+              >
+                <span className="block text-sm font-medium text-j-text">{s.label}</span>
+                <span className="block text-xs text-j-text-secondary">{s.blurb}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-j-text-tertiary">
+            El problema y los tests son los mismos con cualquier estilo. Si te cambia una condición, los tests finales siguen
+            midiendo el problema original: el informe escrito lee la conversación entera.
+          </p>
+        </fieldset>
+
+        <fieldset className="space-y-2">
           <legend className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Lenguaje</legend>
           <LanguageChoice language={language} offered={offered} onPick={pickLanguage} pythonStatus={pythonStatus} />
         </fieldset>
@@ -665,7 +706,12 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
                     }}
                     className="flex min-h-[44px] w-full items-center gap-3 border border-j-border px-3 py-2 text-left text-sm hover:border-j-accent"
                   >
-                    <span className="flex-1 text-j-text">{problemTitles.get(a.problemId) ?? a.problemId}</span>
+                    <span className="flex-1 text-j-text">
+                      {problemTitles.get(a.problemId) ?? a.problemId}
+                      {a.style && a.style !== DEFAULT_INTERVIEWER_STYLE && (
+                        <span className="ml-2 text-xs text-j-text-secondary">{interviewerStyle(a.style).label}</span>
+                      )}
+                    </span>
                     <span className="font-mono text-xs text-j-text-secondary">
                       {a.facts.finalTests.passed}/{a.facts.finalTests.total} tests
                     </span>
@@ -700,6 +746,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
           </button>
         </div>
         <p className="font-mono text-xs text-j-text-secondary">
+          {current.style && current.style !== DEFAULT_INTERVIEWER_STYLE ? `${interviewerStyle(current.style).label} · ` : ''}
           {formatClock(current.facts.elapsedSeconds * 1000)} de {current.minutes}:00 · tests finales {current.facts.finalTests.passed}/
           {current.facts.finalTests.total} · pistas {current.facts.hintsGiven} · corridas {current.facts.runs + current.facts.exampleRuns}
         </p>
