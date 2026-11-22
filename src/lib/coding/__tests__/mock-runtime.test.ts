@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHECK_GAP_MS,
   dueCue,
+  earlyCloseNote,
   editorNote,
   runNote,
   hintNote,
@@ -218,5 +219,25 @@ describe('what the interviewer sees', () => {
     expect(phaseIndexAt(phases, 0, 30 * MIN)).toBe(0);
     expect(phaseIndexAt(phases, 10 * MIN, 30 * MIN)).toBe(1);
     expect(phaseIndexAt(phases, 40 * MIN, 30 * MIN)).toBe(2);
+  });
+});
+
+describe('a round the interviewer closes too early', () => {
+  const none = new Set<CueId>();
+  it('is sent back to work while the clock has time left', () => {
+    // The practices of 2026-11-22: closing words at 3, 8 and 9 minutes of 30.
+    const note = earlyCloseNote({ elapsedMs: 8 * MIN, durationMs: 30 * MIN, fired: none, lastCandidateText: 'so I think the code is done' });
+    expect(note).toContain('The round is NOT over');
+    expect(note).toContain('about 22 minutes are left');
+    expect(note).toContain('[TIME 8:00');
+  });
+  it('ends when the clock said so, in the last minutes, or when the candidate asks to stop', () => {
+    expect(earlyCloseNote({ elapsedMs: 27 * MIN, durationMs: 30 * MIN, fired: new Set<CueId>(['questions']) })).toBeNull();
+    expect(earlyCloseNote({ elapsedMs: 30 * MIN, durationMs: 30 * MIN, fired: new Set<CueId>(['time-up']) })).toBeNull();
+    expect(earlyCloseNote({ elapsedMs: 28 * MIN, durationMs: 30 * MIN, fired: none })).toBeNull();
+    expect(earlyCloseNote({ elapsedMs: 5 * MIN, durationMs: 30 * MIN, fired: none, lastCandidateText: 'sorry, can we stop the interview here' })).toBeNull();
+    expect(earlyCloseNote({ elapsedMs: 5 * MIN, durationMs: 30 * MIN, fired: none, lastCandidateText: 'I have to go' })).toBeNull();
+    // Words that only sound like an ending do not end it.
+    expect(earlyCloseNote({ elapsedMs: 5 * MIN, durationMs: 30 * MIN, fired: none, lastCandidateText: 'ok, at the end I return the count' })).not.toBeNull();
   });
 });

@@ -161,6 +161,8 @@ export interface UseUnifiedVoiceSessionParams {
   interview?: { lesson: TutorLesson; setup: InterviewSetup } | { session: TutorSession };
   /** After a dropped connection is restored. */
   onReconnected?: () => void;
+  /** Whoever owns the session's clock may refuse the tutor's closing words (use-voice-session.ts, `endGate`). */
+  endGate?: (context: { elapsedS: number; lastLearnerText: string | null }) => string | null;
   /** How long a pause ends the learner's turn; default by mode (`patient` for the interview). */
   turnTaking?: TurnTaking;
   /** The voice of this session's tutor or interviewer; default Kore. */
@@ -303,6 +305,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     onSessionComplete,
     onExplorationComplete,
     onReconnected,
+    endGate,
     turnTaking,
     voiceName,
     playbackTempo,
@@ -594,6 +597,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     voiceName,
     playbackTempo,
     endPolicy: mode === 'interview' ? 'interview' : mode === 'learning' ? 'learning' : 'default',
+    endGate,
     onReconnected,
   });
 

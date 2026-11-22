@@ -147,6 +147,12 @@ interface UseVoiceSessionParams {
    * phrase; `default`: the end phrase or a farewell.
    */
   endPolicy?: SessionEndPolicy;
+  /**
+   * Asked when the tutor's words would end the session: a note to send it
+   * instead, and the session goes on; null lets it end. The coding mock's clock
+   * decides when a round is over (src/lib/coding/mock-runtime.ts, earlyCloseNote).
+   */
+  endGate?: (context: { elapsedS: number; lastLearnerText: string | null }) => string | null;
   /** Learning: work each idea in Spanish, then have the learner say it in English. */
   bilingual?: boolean;
   /** After a dropped connection is restored (the coding mock re-sends what the model must see). */
@@ -284,6 +290,7 @@ export function useVoiceSession({
   turnTaking = 'default',
   voiceName = DEFAULT_LIVE_VOICE,
   endPolicy = 'default',
+  endGate,
   bilingual = false,
   onReconnected,
   lessonTools = false,
@@ -386,6 +393,8 @@ export function useVoiceSession({
 
   const onReconnectedRef = useRef(onReconnected);
   onReconnectedRef.current = onReconnected;
+  const endGateRef = useRef(endGate);
+  endGateRef.current = endGate;
 
   // Stable ref for onSessionComplete to avoid stale closures
   const onSessionCompleteRef = useRef(onSessionComplete);
@@ -826,7 +835,13 @@ export function useVoiceSession({
         elapsedS,
         lastLearnerText: lastLearnerTextRef.current,
       });
-      if (decision.end) {
+      const back = decision.end ? endGateRef.current?.({ elapsedS, lastLearnerText: lastLearnerTextRef.current }) ?? null : null;
+      if (back) {
+        // Not over yet for whoever owns the clock: the end phrase is forgotten and the tutor is told to go on.
+        modelTranscriptWindowRef.current = '';
+        log.info(`[Session] ${decision.signal} end signal refused by the session's clock (${elapsedS}s): the tutor is sent back`);
+        clientRef.current?.sendText(back, true);
+      } else if (decision.end) {
         sessionEndDetectedRef.current = true;
         // Slowed playback is behind the transcript by its lag: the goodbye gets that much longer.
         const waitMs = 1000 + Math.max(0, stretchLagRef.current) * 1000;

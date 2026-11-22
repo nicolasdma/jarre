@@ -23,6 +23,7 @@ import { buildCodingMockSession } from '@/lib/coding/mock-session';
 import { DEFAULT_INTERVIEWER_STYLE, INTERVIEWER_STYLES, interviewerStyle } from '@/lib/coding/interviewer-styles';
 import {
   dueCue,
+  earlyCloseNote,
   editorNote,
   formatClock,
   hintNote,
@@ -242,6 +243,13 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
     turnTaking: pad.adaptiveTurns ? 'adaptive' : 'thinking-aloud',
     voiceName: config.interviewer.voice,
     playbackTempo: pad.pace,
+    // The clock ends the round, not the interviewer's words: closing words said before the last minutes get the
+    // note that sends it back to work (mock-runtime.ts, earlyCloseNote).
+    endGate: ({ lastLearnerText }) => {
+      const r = rt.current;
+      if (r.startedAt === null) return null;
+      return earlyCloseNote({ elapsedMs: Date.now() - r.startedAt, durationMs, fired: r.fired, lastCandidateText: lastLearnerText });
+    },
     onReconnected: () => {
       // A fresh connection lost the screen: show it again, once the interviewer
       // is done answering the reconnection (sending while it speaks could cut it).

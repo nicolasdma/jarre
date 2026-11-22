@@ -306,6 +306,35 @@ export function runNote(r: RunSummary, elapsedMs: number): string {
 }
 
 // ---------------------------------------------------------------------------
+// A round that the interviewer closes too early
+// ---------------------------------------------------------------------------
+
+/** The candidate asks, in so many words, to stop the round. */
+const CANDIDATE_ASKS_TO_STOP =
+  /\b(stop|end|finish)\b[^.?!]{0,40}\b(interview|session|round|call|here|now|there)\b|\bthat'?s (all|enough) for (today|now)\b|\bi (have|need) to (go|leave|stop)\b/i;
+
+/**
+ * The interviewer said its closing words. Null: the round may end (the clock
+ * said so, or the candidate asked to stop). Otherwise the note that sends it
+ * back to work: the model closes rounds at 3 to 9 minutes of 30 once the code
+ * works and the complexity is said, whatever its instruction says (measured
+ * in the practices of 2026-11-22), so the clock decides, not its words.
+ */
+export function earlyCloseNote(params: {
+  elapsedMs: number;
+  durationMs: number;
+  fired: ReadonlySet<CueId>;
+  lastCandidateText?: string | null;
+}): string | null {
+  const { elapsedMs, durationMs, fired, lastCandidateText } = params;
+  const left = durationMs - elapsedMs;
+  if (fired.has('questions') || fired.has('time-up') || left <= QUESTIONS_AT_LEFT_MS) return null;
+  if (lastCandidateText && CANDIDATE_ASKS_TO_STOP.test(lastCandidateText)) return null;
+  const minutes = Math.max(1, Math.round(left / MIN));
+  return `[TIME ${mmss(elapsedMs)} · The round is NOT over: about ${minutes} minutes are left, and it ends only when a [TIME] note says so. Do not say goodbye again and do not mention this note. In one short sentence, say there is still time, and go on at once with the next thing: a senior follow-up you have not asked yet, a change to their code for them to make (step 8), or a question about a line of their code.]`;
+}
+
+// ---------------------------------------------------------------------------
 // The on-screen guide
 // ---------------------------------------------------------------------------
 
