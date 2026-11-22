@@ -42,6 +42,7 @@ import { runInLanguage } from '@/lib/coding/run-code';
 import { pythonRunner, type PythonStatus } from '@/lib/coding/run-python';
 import { CODE_LANGUAGES, LANGUAGE_LABEL, type CodeLanguage } from '@/lib/coding/languages';
 import { starterFor } from '@/lib/coding/starters';
+import { DEFAULT_STATEMENT_PLACE, mockStarter, STATEMENT_PLACES } from '@/lib/coding/statement-place';
 import { hasCandidateSpeech, type CodingReport, type CodingSessionFacts } from '@/lib/coding/report';
 import { applyPaceRequest, DEFAULT_PACE, findPaceRequest, paceLabel, PACE_STEPS, type Pace } from '@/lib/voice/speech-pace';
 import { CodeEditor } from './code-editor';
@@ -174,12 +175,13 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
     adaptiveTurns: false,
     pace: DEFAULT_PACE,
     style: DEFAULT_INTERVIEWER_STYLE,
+    statement: DEFAULT_STATEMENT_PLACE,
   });
   useEffect(() => setPad(loadPadPrefs()), []);
 
   const session = useMemo(
-    () => buildCodingMockSession({ config, problem, minutes, style: pad.style }),
-    [config, problem, minutes, pad.style],
+    () => buildCodingMockSession({ config, problem, minutes, style: pad.style, statement: pad.statement }),
+    [config, problem, minutes, pad.style, pad.statement],
   );
   const interview = useMemo(() => ({ session }), [session]);
   /** The interviewer's pace: the control on the page, or what the candidate asks for out loud. */
@@ -198,7 +200,9 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
     [problem],
   );
   const language: CodeLanguage = offered.includes(pad.language) ? pad.language : 'typescript';
-  const starter = starterFor(problem, language) ?? problem.starter;
+  const starter = mockStarter(problem, language, pad.statement) ?? problem.starter;
+  const statementRef = useRef(pad.statement);
+  statementRef.current = pad.statement;
   const languageRef = useRef(language);
   languageRef.current = language;
   const starterRef = useRef(starter);
@@ -413,9 +417,10 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
     (next: CodeLanguage) => {
       if (next === languageRef.current) return;
       drafts.current.set(languageRef.current, codeRef.current);
-      const nextCode = drafts.current.get(next) ?? starterFor(problem, next) ?? problem.starter;
+      const nextStarter = mockStarter(problem, next, statementRef.current) ?? problem.starter;
+      const nextCode = drafts.current.get(next) ?? nextStarter;
       languageRef.current = next;
-      starterRef.current = starterFor(problem, next) ?? problem.starter;
+      starterRef.current = nextStarter;
       codeRef.current = nextCode;
       setCode(nextCode);
       setOutput(null);
@@ -650,6 +655,32 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
         </fieldset>
 
         <fieldset className="space-y-2">
+          <legend className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Dónde está el enunciado</legend>
+          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Dónde está el enunciado" data-testid="coding-mock-statement" data-statement={pad.statement}>
+            {STATEMENT_PLACES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={p.id === pad.statement}
+                onClick={() => changePad({ statement: p.id })}
+                className={cn(
+                  'min-h-[56px] border px-3 py-2 text-left transition-colors',
+                  p.id === pad.statement ? 'border-j-accent bg-j-accent/10' : 'border-j-border-input hover:border-j-accent',
+                )}
+              >
+                <span className="block text-sm font-medium text-j-text">{p.label}</span>
+                <span className="block text-xs text-j-text-secondary">{p.blurb}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-j-text-tertiary">
+            Las entrevistas reales varían: casi todas las plataformas muestran el enunciado al lado del editor, algunos
+            entrevistadores lo pegan como comentario y otros solo lo dicen.
+          </p>
+        </fieldset>
+
+        <fieldset className="space-y-2">
           <legend className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Lenguaje</legend>
           <LanguageChoice language={language} offered={offered} onPick={pickLanguage} pythonStatus={pythonStatus} />
         </fieldset>
@@ -857,15 +888,20 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
       {voice.error && <p className="text-sm text-j-error">{voice.error}</p>}
 
       {/* grid-cols-1 below lg too: an implicit track grows to the editor's longest line and pushes the page past the screen. */}
-      {/* The statement and its examples are always on the screen: the interviewer says "it is on your screen too"
-          (mock-session.ts), and a real pad shows the problem. Only the phase guide is optional. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <aside className="space-y-4" aria-label="Problema y guía">
-          <div className="border border-j-border p-3">
-            <ProblemStatement problem={problem} showConstraints={false} />
-          </div>
-          {showGuide && <PhaseGuide phaseIndex={phaseIndex} minutes={minutes} />}
-        </aside>
+      {/* Where the problem is written is the candidate's choice (statement-place.ts), and the interviewer is told
+          the same: a panel beside the editor, a comment at the top of the editor (the starter carries it), or
+          nowhere. The phase guide is optional in every case. */}
+      <div className={cn('grid grid-cols-1 gap-4', (pad.statement === 'panel' || showGuide) && 'lg:grid-cols-[340px_minmax(0,1fr)]')}>
+        {(pad.statement === 'panel' || showGuide) && (
+          <aside className="space-y-4" aria-label="Problema y guía">
+            {pad.statement === 'panel' && (
+              <div className="border border-j-border p-3">
+                <ProblemStatement problem={problem} showConstraints={false} />
+              </div>
+            )}
+            {showGuide && <PhaseGuide phaseIndex={phaseIndex} minutes={minutes} />}
+          </aside>
+        )}
         <div className="space-y-3">
           <PadToolbar
             language={language}

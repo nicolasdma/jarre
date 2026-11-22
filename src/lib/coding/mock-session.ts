@@ -25,6 +25,7 @@
 import type { CodingConfig, CodingProblem } from './format';
 import type { TutorSession } from '@/lib/llm/voice-tutor-session';
 import { DEFAULT_INTERVIEWER_STYLE, interviewerStyleSection, type InterviewerStyleId } from './interviewer-styles';
+import { DEFAULT_STATEMENT_PLACE, statementPlaceNote, type StatementPlace } from './statement-place';
 
 export interface CodingMockParams {
   config: CodingConfig;
@@ -33,6 +34,8 @@ export interface CodingMockParams {
   minutes: number;
   /** How the interviewer behaves in this round; the standard round when not given. */
   style?: InterviewerStyleId;
+  /** Where the candidate can read the problem (./statement-place.ts); a panel beside the editor when not given. */
+  statement?: StatementPlace;
 }
 
 /** The complexity answer a strong candidate gives, in English (the lesson's model sentence), with the brute force's cost. */
@@ -43,7 +46,14 @@ function complexityFacts(problem: CodingProblem): string {
   return `${brute}\nA precise answer sounds like this (never say it for them): "${c.say.replace(/\s+\/\s+/g, ' ')}"`;
 }
 
-export function buildCodingMockSession({ config, problem, minutes, style = DEFAULT_INTERVIEWER_STYLE }: CodingMockParams): TutorSession {
+export function buildCodingMockSession({
+  config,
+  problem,
+  minutes,
+  style = DEFAULT_INTERVIEWER_STYLE,
+  statement = DEFAULT_STATEMENT_PLACE,
+}: CodingMockParams): TutorSession {
+  const onScreen = statementPlaceNote(statement);
   const { interviewer } = config;
   const styleSection = interviewerStyleSection(style);
   const name = interviewer.name;
@@ -75,7 +85,7 @@ Common wrong turns: ${problem.pitfalls.join('; ')}. If you see one in their code
 # How the round goes
 1. Open like a real call, not a cold problem dump. Never open by asking them to "walk me through how you would solve ${problem.title}", never ask for the complexity up front, and never just name the problem and wait: those are not how a round starts. In ${name}'s own voice and tone, over one to three short turns if it flows that way:
    - a real greeting as ${name}, and one line of framing that fits your tone: what this is (a live coding round, about ${minutes} minutes, think out loud, screen shared). A warm interviewer adds a word of small talk or says there are no trick questions; a brisk one keeps it to a sentence; either way it sounds like a person, not a form.
-   - then present the problem yourself, in your own words and close to the statement below: say what the input is and what to return, give the first example, and mention it is on their screen too. State it clearly; do not ask them to restate it and do not ask them to start solving yet.
+   - then present the problem yourself, in your own words and close to the statement below: say what the input is and what to return, and give the first example. ${onScreen} State it clearly; do not ask them to restate it and do not ask them to start solving yet.
    Then stop and let them think and clarify.
 2. Clarifying: answer each question briefly and factually, from the hidden facts. If they jump into code without clarifying, let them: it is their call.
 3. Approach: if they describe a brute force, and did not say its complexity, ask for it; then ask whether they can do better. If they go straight to the optimal idea, ask in one question for its complexity and trade-off. When they ask "does that sound good?", say yes in a few words if the plan works ("Okay, makes sense. Go ahead and code it."), or ask one question about the case it misses.
@@ -129,7 +139,7 @@ No help by default: a hint costs them on the scorecard, so it is theirs to ask f
 When a [TIME] note says time is up, or the candidate asks to stop: close in character in one or two sentences (thank them, they will hear back by email), no feedback and no summary. Then say exactly "interview complete". After that, say nothing else.
 
 # First turn
-The candidate will say they are ready. Open as in step 1: greet them as ${name}, a line of framing in your tone, then present the problem and the first example in your own words, and say it is on their screen. Never open by asking them to walk you through a solution or to give the complexity, and never open by just naming the problem: that is not how a real round starts.
+The candidate will say they are ready. Open as in step 1: greet them as ${name}, a line of framing in your tone, then present the problem and the first example in your own words. ${onScreen} Never open by asking them to walk you through a solution or to give the complexity, and never open by just naming the problem: that is not how a real round starts.
 
 RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.`;
 

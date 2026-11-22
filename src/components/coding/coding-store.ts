@@ -10,6 +10,7 @@ import type { CodingReport, CodingSessionFacts, ReportTranscriptLine } from '@/l
 import { DEFAULT_PACE, isPace, type Pace } from '@/lib/voice/speech-pace';
 import { isCodeLanguage, type CodeLanguage } from '@/lib/coding/languages';
 import { DEFAULT_INTERVIEWER_STYLE, isInterviewerStyleId, type InterviewerStyleId } from '@/lib/coding/interviewer-styles';
+import { DEFAULT_STATEMENT_PLACE, isStatementPlace, type StatementPlace } from '@/lib/coding/statement-place';
 
 const key = (kind: string, resourceId: string, id?: string) => `jarre.coding.${kind}.${resourceId}${id ? `.${id}` : ''}`;
 
@@ -113,6 +114,8 @@ export interface PadPrefs {
   pace: Pace;
   /** How the mock's interviewer behaves (src/lib/coding/interviewer-styles.ts). */
   style: InterviewerStyleId;
+  /** Where the problem is written during the mock (src/lib/coding/statement-place.ts). */
+  statement: StatementPlace;
 }
 
 const PAD_KEY = 'jarre.coding.pad';
@@ -125,6 +128,7 @@ export function loadPadPrefs(): PadPrefs {
     adaptiveTurns: raw.adaptiveTurns === true,
     pace: isPace(raw.pace) ? raw.pace : DEFAULT_PACE,
     style: isInterviewerStyleId(raw.style) ? raw.style : DEFAULT_INTERVIEWER_STYLE,
+    statement: isStatementPlace(raw.statement) ? raw.statement : DEFAULT_STATEMENT_PLACE,
   };
 }
 

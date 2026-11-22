@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCodingMockSession } from '../mock-session';
 import { CodingConfigSchema } from '../format';
+import { mockStarter, statementComment } from '../statement-place';
 
 /**
  * The coding mock must open like a real round: a greeting, a line of framing in
@@ -49,7 +50,25 @@ describe('coding mock session: a realistic opening, not a cold problem dump', ()
     expect(instruction).toContain('Open like a real call, not a cold problem dump');
     expect(instruction).toContain('a real greeting as Sam');
     expect(instruction).toContain('one line of framing that fits your tone');
-    expect(instruction).toContain('give the first example, and mention it is on their screen too');
+    expect(instruction).toContain('and give the first example. The statement and its examples are written on their screen, in a panel');
+  });
+
+  it('tells the interviewer where the candidate can read the problem, and never claims a screen that is empty', () => {
+    const comment = buildCodingMockSession({ config, problem, minutes: 30, statement: 'comment' }).instruction;
+    expect(comment).toContain('as a comment at the top of the editor');
+    const spoken = buildCodingMockSession({ config, problem, minutes: 30, statement: 'spoken' }).instruction;
+    expect(spoken).toContain('NOT written anywhere on their screen');
+    expect(spoken).not.toContain('mention that it is on their screen too');
+    // Pasted as a comment, the starter carries the statement and its first example above the code, in the language's comments.
+    const ts = mockStarter(problem, 'typescript', 'comment') ?? '';
+    expect(ts.startsWith('// ')).toBe(true);
+    expect(ts).toContain(problem.starter);
+    expect(ts).toContain('// Example: ');
+    expect((mockStarter(problem, 'python', 'comment') ?? '').startsWith('# ')).toBe(true);
+    for (const line of statementComment(problem, 'typescript').split('\n')) expect(line.length).toBeLessThanOrEqual(88);
+    // A panel or only spoken: the starter is the language's own.
+    expect(mockStarter(problem, 'typescript', 'panel')).toBe(problem.starter);
+    expect(mockStarter(problem, 'typescript', 'spoken')).toBe(problem.starter);
   });
 
   it('forbids the canned cold open by name (the problem title and the complexity-up-front ask)', () => {
