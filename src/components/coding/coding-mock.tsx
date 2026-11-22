@@ -857,15 +857,15 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
       {voice.error && <p className="text-sm text-j-error">{voice.error}</p>}
 
       {/* grid-cols-1 below lg too: an implicit track grows to the editor's longest line and pushes the page past the screen. */}
-      <div className={cn('grid grid-cols-1 gap-4', showGuide && 'lg:grid-cols-[340px_minmax(0,1fr)]')}>
-        {showGuide && (
-          <aside className="space-y-4" aria-label="Problema y guía">
-            <div className="border border-j-border p-3">
-              <ProblemStatement problem={problem} showConstraints={false} />
-            </div>
-            <PhaseGuide phaseIndex={phaseIndex} minutes={minutes} />
-          </aside>
-        )}
+      {/* The statement and its examples are always on the screen: the interviewer says "it is on your screen too"
+          (mock-session.ts), and a real pad shows the problem. Only the phase guide is optional. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <aside className="space-y-4" aria-label="Problema y guía">
+          <div className="border border-j-border p-3">
+            <ProblemStatement problem={problem} showConstraints={false} />
+          </div>
+          {showGuide && <PhaseGuide phaseIndex={phaseIndex} minutes={minutes} />}
+        </aside>
         <div className="space-y-3">
           <PadToolbar
             language={language}
