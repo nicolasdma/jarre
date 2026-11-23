@@ -26,7 +26,7 @@
  */
 
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Check, ChevronLeft, Ear, Mic, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { Check, Ear, Mic, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { KeyTerm } from '@/lib/practice/key-terms';
 import {
@@ -537,11 +537,6 @@ export function SentenceMode({
             {phase === 'passed' && (
               <BigButton onClick={next} testId="sentence-next">
                 <Check size={14} /> Siguiente · Enter
-              </BigButton>
-            )}
-            {index > 0 && phase !== 'ready' && (
-              <BigButton onClick={prev} testId="sentence-prev">
-                <ChevronLeft size={14} /> Frase anterior · ←
               </BigButton>
             )}
           </div>
