@@ -173,9 +173,18 @@ export function stableUuid(key: string): string {
  * bold form the renderer and the pipeline content use.
  */
 export function normalizeSectionMarkdown(markdown: string): string {
+  // Lines inside a fenced code block stay as written: a shell, YAML or Dockerfile
+  // comment ("# build the image") is code, not a heading.
+  let fence: string | null = null;
   return markdown
     .split('\n')
     .map((line) => {
+      const f = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+      if (f && (fence === null || f.startsWith(fence))) {
+        fence = fence === null ? f : null;
+        return line;
+      }
+      if (fence !== null) return line;
       const m = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
       return m ? `**${m[1].replace(/\*\*/g, '')}**` : line;
     })

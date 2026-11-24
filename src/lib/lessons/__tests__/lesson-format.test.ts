@@ -34,6 +34,12 @@ describe('lesson format', () => {
     expect(sectionHeadings(md)).toEqual(['Qué es', 'Para decirlo']);
   });
 
+  it('leaves comments inside fenced code alone', () => {
+    const md = normalizeSectionMarkdown('## Paso 1\n\n```bash\n# build the image\ndocker build .\n```\n\n## Paso 2');
+    expect(sectionHeadings(md)).toEqual(['Paso 1', 'Paso 2']);
+    expect(md).toContain('# build the image');
+  });
+
   it('puts a quiz with no heading after the last heading', () => {
     const q: LessonQuiz = { format: 'mc', after_heading: null, question: 'q', options: ['a', 'b'], correct: 1, explanation: 'e' };
     expect(resolveQuizHeading(q, ['A', 'B'])).toBe('B');
