@@ -2,23 +2,36 @@
 
 /**
  * Interview mock: a voice session where the tutor plays an interviewer from
- * the lesson (persona + depth) and asks one question at a time in English,
+ * the lesson (style + persona + depth). In the guided style it asks one
+ * question at a time in English,
  * like a real call: no feedback during it. When the interview ends (the
  * interviewer closes it, or Terminar), the written closing appears
  * (InterviewReport): per question what was right, what was missing and how to
  * say it better.
  *
- * Personas are data (src/lib/interview/personas.ts + the lesson's
+ * The real-call style runs the call as a real one, from the job alone, and
+ * after it the interviewer's turns are labeled and downloadable as JSON
+ * (InterviewTurnNotes).
+ *
+ * Styles and personas are data (src/lib/interview/personas.ts + the lesson's
  * `interview` block); the prompt is buildInterviewSession.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useUnifiedVoiceSession } from '@/components/voice/use-unified-voice-session';
-import { INTERVIEW_DEPTHS, resolveInterviewSetup, type InterviewDepth } from '@/lib/interview/personas';
+import {
+  INTERVIEW_DEPTHS,
+  INTERVIEW_STYLES,
+  INTERVIEW_STYLE_IDS,
+  resolveInterviewSetup,
+  type InterviewDepth,
+  type InterviewStyle,
+} from '@/lib/interview/personas';
 import { hasAnswers } from '@/lib/interview/report';
 import type { TutorLesson } from '@/lib/llm/voice-tutor-session';
 import { InterviewReport } from './interview-report';
+import { InterviewTurnNotes } from './interview-turn-notes';
 
 interface InterviewModeProps {
   resourceId: string;
@@ -43,10 +56,12 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
   const initial = useMemo(() => resolveInterviewSetup(interviewConfig), [interviewConfig]);
   const [personaId, setPersonaId] = useState(initial.persona.id);
   const [depth, setDepth] = useState<InterviewDepth>(initial.depth);
+  const [style, setStyle] = useState<InterviewStyle>(initial.style);
   const setup = useMemo(
-    () => resolveInterviewSetup(interviewConfig, { personaId, depth }),
-    [interviewConfig, personaId, depth],
+    () => resolveInterviewSetup(interviewConfig, { personaId, depth, style }),
+    [interviewConfig, personaId, depth, style],
   );
+  const realCall = setup.style === 'real-call';
   const interview = useMemo(() => ({ lesson, setup }), [lesson, setup]);
   const presentation = setup.mode === 'presentation';
 
@@ -66,6 +81,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
   /** Bumped on every start, so each interview gets its own report. */
   const [round, setRound] = useState(0);
   const showReport = session.state === 'done' && hasAnswers(session.transcript);
+  const showTurnNotes = realCall && session.state === 'done' && session.transcript.some((l) => l.role === 'model' && l.text.trim());
 
   const live = session.state === 'loading' || session.state === 'connecting' || session.state === 'active';
   const transcriptEnd = useRef<HTMLDivElement>(null);
@@ -80,9 +96,35 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
         <p className="text-sm text-j-text-secondary">
           {presentation
             ? 'Presentas en inglés tus diapositivas de corrido, sin interrupciones; después te hacen unas preguntas sobre el tema, como en la reunión real. Durante el simulacro no hay feedback. Al terminar (cuando cierra quien te escucha o tocas Terminar) aparece el cierre por escrito: la presentación y cada respuesta, qué estuvo bien, qué faltó y cómo decirlo mejor.'
-            : 'Te entrevistan en inglés sobre esta lección y te tiran preguntas que no preparaste, como en una llamada real: durante la entrevista no hay feedback. Al terminar (cuando cierra el entrevistador o tocás Terminar) aparece el cierre por escrito: pregunta por pregunta, qué estuvo bien, qué faltó y cómo decirlo mejor.'}
+            : realCall
+              ? 'Una llamada como la real, en inglés: charla, te cuentan la empresa y el puesto a veces varios minutos seguidos, mezclan preguntas con afirmaciones (algunas esperan que confirmes), hablan de proceso, beneficios, logística y plata, y te preguntan cosas que no preparaste. El entrevistador ve solo el aviso y su papel, no tus respuestas preparadas. Al terminar: el cierre por escrito y los turnos del entrevistador etiquetados, para descargar en JSON.'
+              : 'Te entrevistan en inglés sobre esta lección y te tiran preguntas que no preparaste, como en una llamada real: durante la entrevista no hay feedback. Al terminar (cuando cierra el entrevistador o tocás Terminar) aparece el cierre por escrito: pregunta por pregunta, qué estuvo bien, qué faltó y cómo decirlo mejor.'}
         </p>
       </div>
+
+      {!presentation && (
+        <fieldset disabled={live} className="space-y-2 disabled:opacity-60">
+          <legend className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Cómo es la llamada</legend>
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Cómo es la llamada">
+            {INTERVIEW_STYLE_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={id === setup.style}
+                onClick={() => setStyle(id)}
+                className={cn(
+                  'min-h-[56px] border px-3 py-2 text-left transition-colors',
+                  id === setup.style ? 'border-j-accent bg-j-accent/10' : 'border-j-border-input hover:border-j-accent',
+                )}
+              >
+                <span className="block text-sm font-medium text-j-text">{INTERVIEW_STYLES[id].label}</span>
+                <span className="block text-xs text-j-text-secondary">{INTERVIEW_STYLES[id].blurb}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <fieldset disabled={live} className="space-y-2 disabled:opacity-60">
         <legend className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">{presentation ? 'Quién te escucha' : 'Quién te entrevista'}</legend>
@@ -122,7 +164,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
               )}
             >
               <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-j-text">{INTERVIEW_DEPTHS[d].label}</span>
-              <span className="block text-xs text-j-text-secondary">{INTERVIEW_DEPTHS[d].blurb}</span>
+              <span className="block text-xs text-j-text-secondary">{realCall ? INTERVIEW_DEPTHS[d].callBlurb : INTERVIEW_DEPTHS[d].blurb}</span>
             </button>
           ))}
         </div>
@@ -168,9 +210,21 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
           resourceId={resourceId}
           personaId={setup.persona.id}
           depth={setup.depth}
+          style={setup.style}
           transcript={session.transcript}
           drillTitles={drillTitles}
           onPracticeDrill={onPracticeDrill}
+        />
+      )}
+
+      {showTurnNotes && (
+        <InterviewTurnNotes
+          key={`notes-${round}`}
+          resourceId={resourceId}
+          resourceTitle={resourceTitle}
+          sessionId={session.sessionId}
+          setup={setup}
+          transcript={session.transcript}
         />
       )}
 

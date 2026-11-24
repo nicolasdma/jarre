@@ -83,6 +83,15 @@ export const InterviewConfigSchema = z.object({
   mode: z.enum(['interview', 'presentation']).default('interview'),
   /** The situation the mock rehearses (English): the company, the role, the call. */
   context: z.string().min(1).optional(),
+  /**
+   * The job posting as the company published it (English): role, stack,
+   * seniority, contract, salary range, process, benefits. The real-call style
+   * gives the interviewer this and the context, and nothing the candidate
+   * prepared.
+   */
+  posting: z.string().min(1).optional(),
+  /** Style selected by default (INTERVIEW_STYLES); `guided` when not set. */
+  default_style: z.enum(['guided', 'real-call']).optional(),
   /** Persona selected by default. */
   default_persona: z.string().optional(),
   personas: z.array(InterviewPersonaSchema).default([]),
@@ -112,10 +121,49 @@ export type InterviewPersona = z.infer<typeof InterviewPersonaSchema>;
 export type InterviewQuestion = z.infer<typeof InterviewQuestionSchema>;
 export type InterviewConfig = z.infer<typeof InterviewConfigSchema>;
 export type InterviewDepth = 1 | 2 | 3;
+export type InterviewStyle = NonNullable<InterviewConfig['default_style']>;
+
+/**
+ * How the interviewer runs the call. Styles are data, like personas and
+ * depths: the picker and the prompt read this table.
+ * - guided (today's mock): one question per turn, chosen from what the
+ *   candidate prepared (the drills and the answer key are in its prompt).
+ * - real-call (owner, 2026-11-23, after a real recruiter call that looked
+ *   nothing like the guided mock): the interviewer runs the call as a real one,
+ *   with small talk, long turns about the company and the role, statements
+ *   mixed with questions, process, benefits, logistics and money, and questions
+ *   the candidate did not prepare. It never sees the drills or the answer key:
+ *   only the job (context and posting) and the persona, so what it asks is not
+ *   drawn from the prepared answers (it also makes test data for an app that
+ *   shows prepared answers live). After the call, every interviewer turn is
+ *   labeled (src/lib/interview/turn-notes.ts).
+ * A presentation (`mode: 'presentation'`) has no style.
+ */
+export const INTERVIEW_STYLES: Record<
+  InterviewStyle,
+  { label: string; blurb: string; seesPrepared: boolean }
+> = {
+  guided: {
+    label: 'Preguntas de la lección',
+    blurb: 'Una pregunta por turno, sobre lo que preparaste, con sorpresas.',
+    seesPrepared: true,
+  },
+  'real-call': {
+    label: 'Llamada real',
+    blurb: 'Charla, habla largo de la empresa y el puesto, mezcla preguntas y avisos, plata y proceso. No ve lo que preparaste.',
+    seesPrepared: false,
+  },
+};
+
+export const INTERVIEW_STYLE_IDS = Object.keys(INTERVIEW_STYLES) as InterviewStyle[];
 
 export interface InterviewSetup {
   mode: InterviewConfig['mode'];
+  /** Always `guided` for a presentation. */
+  style: InterviewStyle;
   context: string | null;
+  /** The job posting, when the lesson has one. */
+  posting: string | null;
   persona: InterviewPersona;
   depth: InterviewDepth;
   personas: InterviewPersona[];
@@ -206,7 +254,16 @@ export const DEFAULT_INTERVIEW_PERSONAS: InterviewPersona[] = [
 
 export const INTERVIEW_DEPTHS: Record<
   InterviewDepth,
-  { label: string; blurb: string; questions: number; curveballs: number; rule: string }
+  {
+    label: string;
+    blurb: string;
+    questions: number;
+    curveballs: number;
+    rule: string;
+    /** The real-call style: the blurb in the picker and how the interviewer presses (English). */
+    callBlurb: string;
+    call: string;
+  }
 > = {
   1: {
     label: 'Nivel 1',
@@ -214,6 +271,8 @@ export const INTERVIEW_DEPTHS: Record<
     questions: 6,
     curveballs: 1,
     rule: 'Ask standard questions. Accept a reasonable answer and move on; at most one short follow-up in the whole interview.',
+    callBlurb: 'Una llamada amable: acepta respuestas razonables y sigue.',
+    call: 'This is a smooth, friendly call. You accept a reasonable answer and go on to the next thing you want to cover; you follow up only when an answer leaves out something you need to know.',
   },
   2: {
     label: 'Nivel 2',
@@ -221,6 +280,8 @@ export const INTERVIEW_DEPTHS: Record<
     questions: 10,
     curveballs: 2,
     rule: 'Alternate: after the answer to a new topic, your next question is a follow-up on THAT answer, built on the candidate\'s OWN words: quote what they said and push on it ("You said X. What happens if Y?"). Change topic only after that follow-up is answered. A vague answer always gets a follow-up that asks for the exact missing thing.',
+    callBlurb: 'Una llamada normal: repregunta lo que dijiste y pide ejemplos.',
+    call: 'This is an ordinary call. On each topic you follow up on at least one thing the candidate said, and when an answer stays general you ask for a concrete case.',
   },
   3: {
     label: 'Nivel 3',
@@ -228,6 +289,8 @@ export const INTERVIEW_DEPTHS: Record<
     questions: 12,
     curveballs: 4,
     rule: 'Dig: after each answer, ask up to two follow-ups built on the candidate\'s own words that push on edge cases, failure modes or the "why", before moving to a new topic. If an answer is vague (no mechanism, no number, filler), cut in right away: "Sorry, be specific: ..." with the exact thing missing (how many seconds, who verifies it, which week).',
+    callBlurb: 'Una llamada exigente: cava en lo que no tenés del aviso, la plata y la disponibilidad.',
+    call: 'This is a demanding call. You go deep on the gaps between the candidate and the posting, on money and on availability; you come back to a requirement the candidate went around, and you press when an answer avoids it.',
   },
 };
 
@@ -359,6 +422,10 @@ function isDepth(value: unknown): value is InterviewDepth {
   return value === 1 || value === 2 || value === 3;
 }
 
+function isStyle(value: unknown): value is InterviewStyle {
+  return typeof value === 'string' && (INTERVIEW_STYLE_IDS as string[]).includes(value);
+}
+
 /** The lesson's interview block, validated. Anything invalid falls back to defaults. */
 export function parseInterviewConfig(raw: unknown): InterviewConfig {
   const parsed = InterviewConfigSchema.safeParse(raw ?? {});
@@ -378,7 +445,7 @@ export function interviewPersonas(config: InterviewConfig): InterviewPersona[] {
 
 export function resolveInterviewSetup(
   raw: unknown,
-  choice: { personaId?: string | null; depth?: number | null } = {},
+  choice: { personaId?: string | null; depth?: number | null; style?: string | null } = {},
 ): InterviewSetup {
   const config = parseInterviewConfig(raw);
   const personas = interviewPersonas(config);
@@ -391,9 +458,16 @@ export function resolveInterviewSetup(
   const ownIds = new Set(ownCurveballs.map((q) => q.id));
   const presentation = config.mode === 'presentation';
   const curveballs = presentation ? ownCurveballs : [...ownCurveballs, ...DEFAULT_CURVEBALLS.filter((q) => !ownIds.has(q.id))];
+  const style: InterviewStyle = presentation
+    ? 'guided'
+    : isStyle(choice.style)
+      ? choice.style
+      : config.default_style ?? 'guided';
   return {
     mode: config.mode,
+    style,
     context: config.context ?? null,
+    posting: config.posting ?? null,
     persona,
     depth,
     personas,

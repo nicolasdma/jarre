@@ -181,6 +181,9 @@ export interface UseUnifiedVoiceSessionParams {
 interface TranscriptEntry {
   role: 'user' | 'model';
   text: string;
+  /** When the utterance's first and latest transcription fragment arrived (ISO, ms). */
+  startedAt?: string;
+  endedAt?: string;
 }
 
 export interface UnifiedVoiceSession {

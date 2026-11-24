@@ -83,6 +83,7 @@ export function buildInterviewReportMessages(params: {
   const { setup, drills, sections, transcript } = params;
   const interviewer = setup.persona.name;
   const presentation = setup.mode === 'presentation';
+  const realCall = !presentation && setup.style === 'real-call';
   // A presentation is rehearsed by someone who is not the owner (owner, 2026-11-17: a Colombian
   // clinical trial assistant), so its summary is in neutral Spanish, not rioplatense.
   const spanish = presentation ? 'neutral Latin American Spanish (tú, never vos)' : 'rioplatense Spanish (vos)';
@@ -104,10 +105,11 @@ Rules:
 - "better": for a MUST KNOW question, the full canonical list in order, said as on the call.
 - "misconceptions": technical claims that contradict the key or the lesson, even said in passing. Not language mistakes.
 - "language": the 3 to 5 English errors that matter most, recurring ones first; quote only words they actually said.
-- "practice": exactly ${PRACTICE_MAX} drills, the ones that fix the biggest gaps, by slug from the list. Never invent a slug.`;
+- "practice": ${drills.length ? `exactly ${PRACTICE_MAX} drills, the ones that fix the biggest gaps, by slug from the list. Never invent a slug.` : 'an empty list: this lesson has no drills.'}${realCall ? `
+- This was a real-call mock: the interviewer did not follow the answer key, asked in its own words, mixed questions with statements and covered the job, the process, the logistics and the money. "questions" has one entry per thing the interviewer asked or asked to confirm (not for what it only told). When a question has no entry in the answer key, judge the answer by what this interviewer, for this job, needs to hear: a direct answer to what was asked, concrete and honest about gaps against the posting, consistent with what the candidate said earlier in the call; "missing" then names what that answer lacked.` : ''}`;
 
   const user = `INTERVIEWER: ${interviewer}, ${setup.persona.role}.
-${setup.context ? `SITUATION: ${setup.context}\n` : ''}${setup.keyTerms.length ? `KEY TERMS (check under "terms"): ${setup.keyTerms.join(', ')}\n` : ''}
+${setup.context ? `SITUATION: ${setup.context}\n` : ''}${realCall && setup.posting ? `JOB POSTING: ${setup.posting}\n` : ''}${setup.keyTerms.length ? `KEY TERMS (check under "terms"): ${setup.keyTerms.join(', ')}\n` : ''}
 ANSWER KEY:
 ${answerKey(setup, drills)}
 

@@ -183,8 +183,11 @@ export default async function LearnPage({ params }: PageProps) {
   // Lessons with drills practice inline (drills under each section, a Practice
   // step, the interview mock last); the others keep their playground.
   const practical = PRACTICAL_ROUTES[resourceId];
-  const practice = hasDrills
-    ? { drills, interviewConfig: (resource as Record<string, unknown>).interview ?? null }
+  // A lesson with an interview block and no drills (a mock job: the posting
+  // and its interviewers) gets the interview mock as its last step, nothing else.
+  const interviewConfig = (resource as Record<string, unknown>).interview ?? null;
+  const practice = hasDrills || interviewConfig
+    ? { drills, interviewConfig }
     : undefined;
   const guidedQuestions = READING_QUESTIONS[resourceId];
 

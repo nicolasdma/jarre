@@ -275,3 +275,85 @@ describe('presentation session (interview mode "presentation")', () => {
     expect(buildInterviewSession({ lesson, setup }).instruction).toContain('mock job interview');
   });
 });
+
+describe('real-call interview', () => {
+  const job = {
+    context: 'A first call with a recruiter at Talvero, a staffing company, for its client Pocketlark Games.',
+    posting: '## Senior HTML5 Game Developer\nPhaser, PixiJS, Node.js, Redis. B2B, USD 4,500 to 6,000 a month.',
+    key_terms: ['Brivel'],
+    questions: [
+      { id: 'links', kind: 'core', ask: 'How long does a link live?', tests: 'signed-urls', key_points: ['each link expires 120 seconds after it is signed'] },
+      { id: 'cb-own', kind: 'curveball', ask: 'Refunds and chargebacks?', tests: 'ledger', key_points: ['reversing ledger entries'] },
+    ],
+  };
+
+  it('sees only the job and the persona: no lesson, drills, answer key, curveballs or key terms', () => {
+    const setup = resolveInterviewSetup(job, { style: 'real-call', depth: 2 });
+    const { instruction, language, opener } = buildInterviewSession({ lesson, setup, random: () => 0 });
+    expect(language).toBe('en');
+    expect(opener).toBe('Hi!');
+    expect(instruction).toContain(job.context);
+    expect(instruction).toContain(job.posting);
+    expect(instruction).toContain(setup.persona.role);
+    expect(instruction).toContain(setup.persona.focus);
+    for (const prepared of [
+      ...lesson.sections.map((s) => s.content),
+      ...lesson.drills.map((d) => d.text_en),
+      ...lesson.drills.map((d) => d.title),
+      'each link expires 120 seconds',
+      'How long does a link live?',
+      'Brivel',
+      ...setup.curveballs.map((q) => q.ask),
+    ]) {
+      expect(instruction).not.toContain(prepared);
+    }
+    expect(instruction).not.toMatch(/prepared answer|answer key|curveball/i);
+  });
+
+  it('describes a real call: small talk, long turns, statements that expect a yes or only inform, money and process, unprepared and stack questions', () => {
+    const { instruction } = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'real-call' }) });
+    expect(instruction).toContain('small talk');
+    expect(instruction).toContain('can take a few minutes in a row');
+    expect(instruction).toContain('some of what you tell needs a yes from the candidate');
+    expect(instruction).toContain('some only informs them');
+    expect(instruction).toContain('the money');
+    expect(instruction).toContain('the process');
+    expect(instruction).toContain('the benefits');
+    expect(instruction).toContain('the ones a candidate rarely prepares');
+    expect(instruction).toContain('also when the candidate seems not to have it');
+    expect(instruction).toContain('you answer in character');
+    expect(instruction).toContain('You never coach, correct or evaluate the candidate out loud');
+    expect(instruction).toContain('interview complete');
+  });
+
+  it('gives the model no sentence to say: outside the persona data, the only quoted words are the end phrase', () => {
+    for (const personaId of ['recruiter', 'tech-lead', 'skeptical-client']) {
+      for (const depth of [1, 2, 3] as const) {
+        const setup = resolveInterviewSetup(job, { style: 'real-call', personaId, depth });
+        const { persona } = setup;
+        let own = buildInterviewSession({ lesson, setup }).instruction;
+        for (const field of [persona.role, persona.tone, persona.focus, persona.pushback]) own = own.split(field).join('');
+        expect(own.match(/"[^"]*"/g)).toEqual(['"interview complete"']);
+      }
+    }
+  });
+
+  it('presses by depth and talks about the stack by how technical the interviewer is', () => {
+    const soft = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'real-call', depth: 1 }) }).instruction;
+    const hard = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'real-call', depth: 3 }) }).instruction;
+    const lead = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'real-call', personaId: 'tech-lead' }) }).instruction;
+    expect(soft).toContain('a smooth, friendly call');
+    expect(hard).toContain('a demanding call');
+    expect(soft).toContain('the contract type; and the money');
+    expect(lead).toContain('every part of the stack in the posting, including the parts the candidate does not have');
+  });
+
+  it('keeps the guided style exactly as it was, with the prepared answers in it', () => {
+    const guided = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'guided' }), random: () => 0 }).instruction;
+    const byDefault = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job), random: () => 0 }).instruction;
+    expect(guided).toBe(byDefault);
+    expect(guided).toContain('Not Centrobill specifically.');
+    expect(guided).toContain('each link expires 120 seconds after it is signed');
+    expect(guided).not.toContain(job.posting);
+  });
+});

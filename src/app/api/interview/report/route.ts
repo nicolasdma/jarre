@@ -1,6 +1,6 @@
 /**
  * POST /api/interview/report
- * Body: { resourceId, personaId?, depth?, transcript: [{ role: 'user' | 'model', text }] }
+ * Body: { resourceId, personaId?, depth?, style?, transcript: [{ role: 'user' | 'model', text }] }
  * Response: { report: InterviewReport }
  *
  * The written report after an interview mock: a score per question against
@@ -29,6 +29,7 @@ const BodySchema = z.object({
   resourceId: z.string().min(1),
   personaId: z.string().nullish(),
   depth: z.number().int().min(1).max(3).nullish(),
+  style: z.string().nullish(),
   transcript: z
     .array(z.object({ role: z.enum(['user', 'model']), text: z.string().max(8000) }))
     .min(2)
@@ -38,7 +39,7 @@ const BodySchema = z.object({
 export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw badRequest('resourceId and a transcript are required');
-  const { resourceId, personaId, depth, transcript } = parsed.data;
+  const { resourceId, personaId, depth, style, transcript } = parsed.data;
   if (!hasAnswers(transcript)) throw badRequest('The interview has no answers to report on');
 
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
@@ -58,7 +59,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   ]);
   if (!resource) throw badRequest('Unknown resource');
 
-  const setup = resolveInterviewSetup((resource as Record<string, unknown>).interview ?? null, { personaId, depth });
+  const setup = resolveInterviewSetup((resource as Record<string, unknown>).interview ?? null, { personaId, depth, style });
   const lessonDrills = (drills ?? []) as { slug: string; title: string; text_en: string }[];
   const { system, user: prompt } = buildInterviewReportMessages({
     setup,

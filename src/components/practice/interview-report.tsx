@@ -17,6 +17,8 @@ interface InterviewReportProps {
   resourceId: string;
   personaId: string;
   depth: number;
+  /** The interview style (INTERVIEW_STYLES); the report reads its own setup from it. */
+  style: string;
   transcript: ReportTranscriptLine[];
   /** Drill titles by slug, for the practice links. */
   drillTitles: Map<string, string>;
@@ -34,7 +36,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function InterviewReport({ resourceId, personaId, depth, transcript, drillTitles, onPracticeDrill }: InterviewReportProps) {
+export function InterviewReport({ resourceId, personaId, depth, style, transcript, drillTitles, onPracticeDrill }: InterviewReportProps) {
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -45,7 +47,8 @@ export function InterviewReport({ resourceId, personaId, depth, transcript, dril
     fetch('/api/interview/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resourceId, personaId, depth, transcript }),
+      // Only role and text: the report route takes nothing else per line.
+      body: JSON.stringify({ resourceId, personaId, depth, style, transcript: transcript.map(({ role, text }) => ({ role, text })) }),
     })
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));

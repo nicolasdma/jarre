@@ -204,6 +204,13 @@ interface VoiceContext {
 interface TranscriptEntry {
   role: 'user' | 'model';
   text: string;
+  /**
+   * Wall clock (ISO, milliseconds) when the first and the latest fragment of
+   * this utterance's transcription arrived: when the text was received, not
+   * when its audio played. Read by the interview's turn notes.
+   */
+  startedAt?: string;
+  endedAt?: string;
 }
 
 interface VoiceSession {
@@ -814,10 +821,11 @@ export function useVoiceSession({
     if (role === 'user') lastLearnerTextRef.current = live;
 
     // Update React state for UI consumption: one line per utterance, growing.
+    const at = new Date().toISOString();
     setTranscript((prev) =>
       starting || prev.length === 0
-        ? [...prev, { role, text: live }]
-        : [...prev.slice(0, -1), { role, text: live }],
+        ? [...prev, { role, text: live, startedAt: at, endedAt: at }]
+        : [...prev.slice(0, -1), { role, text: live, startedAt: prev[prev.length - 1].startedAt ?? at, endedAt: at }],
     );
 
     // Detect AI-driven session completion from model transcript window.

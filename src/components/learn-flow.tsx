@@ -122,6 +122,8 @@ const STEP_LABELS: Record<Step, { key: Parameters<typeof t>[0] }> = {
 
 const STEP_ORDER_WITH_INTERVIEW: Step[] = [...STEP_ORDER, 'interview'];
 const STEP_ORDER_WITH_CODING: Step[] = [...STEP_ORDER_WITH_INTERVIEW, 'coding'];
+/** A mock job lesson (an interview block, no drills): read the posting, then the call. */
+const STEP_ORDER_INTERVIEW_ONLY: Step[] = ['activate', 'learn', 'interview'];
 
 // Question type labels/colors (duplicated from reading-questions to avoid circular dependency)
 const Q_TYPE_LABELS: Record<string, string> = {
@@ -423,8 +425,12 @@ function LearnFlowInner({
   const practice = useLessonPractice();
   const practiceProgress = usePracticeProgress();
   const hasPractice = !!practice;
+  // An interview block without drills (a mock job lesson): the interview mock as the last step, no drills.
+  const interviewOnly = !hasPractice && !!practiceData?.interviewConfig;
   const hasCoding = !!useCoding();
-  const steps = hasPractice ? (hasCoding ? STEP_ORDER_WITH_CODING : STEP_ORDER_WITH_INTERVIEW) : STEP_ORDER;
+  const steps = hasPractice
+    ? (hasCoding ? STEP_ORDER_WITH_CODING : STEP_ORDER_WITH_INTERVIEW)
+    : interviewOnly ? STEP_ORDER_INTERVIEW_ONLY : STEP_ORDER;
   const [currentStep, setCurrentStep] = useState<Step>(() => {
     if (linkedStep && steps.includes(linkedStep)) return linkedStep;
     const saved = (initialProgress?.currentStep as Step) ?? 'activate';
@@ -736,7 +742,7 @@ function LearnFlowInner({
         {currentStep === 'apply' && hasPractice && <PracticeStep onInterview={() => changeStep('interview')} />}
 
         {/* STEP 6: INTERVIEW — the mock call, last: everything learned, out loud, in English */}
-        {currentStep === 'interview' && hasPractice && (
+        {currentStep === 'interview' && (hasPractice || interviewOnly) && (
           <div className="py-16">
             <InterviewMode
               resourceId={resourceId}
@@ -894,10 +900,12 @@ function LearnFlowInner({
                     : 'You have completed all sections in this chapter.'}
                 </p>
                 <button
-                  onClick={() => changeStep('apply')}
+                  onClick={() => changeStep(interviewOnly ? 'interview' : 'apply')}
                   className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
                 >
-                  {hasPractice ? (language === 'es' ? 'Continuar a Practicar' : 'Continue to Practice') : t('learn.continueToApply', language)} →
+                  {interviewOnly
+                    ? (language === 'es' ? 'Continuar a la entrevista' : 'Continue to the interview')
+                    : hasPractice ? (language === 'es' ? 'Continuar a Practicar' : 'Continue to Practice') : t('learn.continueToApply', language)} →
                 </button>
               </div>
             )}

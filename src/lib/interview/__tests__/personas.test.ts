@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CURVEBALLS,
   DEFAULT_INTERVIEW_PERSONAS,
+  INTERVIEW_DEPTHS,
+  INTERVIEW_STYLES,
+  INTERVIEW_STYLE_IDS,
   interviewPersonas,
   parseInterviewConfig,
   pickCurveballs,
@@ -89,5 +92,36 @@ describe('interview personas', () => {
     expect(new Set(one).size).toBe(3);
     expect(one).not.toEqual(two);
     expect(pickCurveballs(DEFAULT_CURVEBALLS, 0, new Set())).toEqual([]);
+  });
+});
+
+describe('interview styles', () => {
+  it('defaults to the guided style, and a lesson can open in another', () => {
+    expect(resolveInterviewSetup(null).style).toBe('guided');
+    expect(resolveInterviewSetup({ default_style: 'real-call' }).style).toBe('real-call');
+    expect(INTERVIEW_STYLE_IDS).toEqual(['guided', 'real-call']);
+    expect(INTERVIEW_STYLES.guided.seesPrepared).toBe(true);
+    expect(INTERVIEW_STYLES['real-call'].seesPrepared).toBe(false);
+  });
+
+  it('takes the chosen style, ignores an unknown one, and keeps a presentation guided', () => {
+    expect(resolveInterviewSetup(null, { style: 'real-call' }).style).toBe('real-call');
+    expect(resolveInterviewSetup({ default_style: 'real-call' }, { style: 'guided' }).style).toBe('guided');
+    expect(resolveInterviewSetup({ default_style: 'real-call' }, { style: 'nonsense' }).style).toBe('real-call');
+    expect(resolveInterviewSetup({ mode: 'presentation' }, { style: 'real-call' }).style).toBe('guided');
+  });
+
+  it('carries the posting; an unknown default style makes the block fall back to the defaults', () => {
+    expect(resolveInterviewSetup({ posting: 'Senior Go engineer.' }).posting).toBe('Senior Go engineer.');
+    expect(resolveInterviewSetup(null).posting).toBeNull();
+    expect(parseInterviewConfig({ default_style: 'other' }).personas).toEqual([]);
+  });
+
+  it('describes every depth for the real call too, without quoted lines', () => {
+    for (const depth of [1, 2, 3] as const) {
+      expect(INTERVIEW_DEPTHS[depth].call.length).toBeGreaterThan(40);
+      expect(INTERVIEW_DEPTHS[depth].callBlurb.length).toBeGreaterThan(10);
+      expect(INTERVIEW_DEPTHS[depth].call).not.toMatch(/"/);
+    }
   });
 });

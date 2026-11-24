@@ -85,3 +85,23 @@ describe('presentation report', () => {
     expect(interview.system).toContain('rioplatense Spanish (vos)');
   });
 });
+
+describe('real-call report', () => {
+  const job = { context: 'A first call for a Go backend role.', posting: 'Senior Backend Engineer, Go, AWS, Kubernetes.' };
+
+  it('judges answers with no key by what this interviewer needs, sees the posting, and asks for no drills when there are none', () => {
+    const { system, user } = buildInterviewReportMessages({ setup: resolveInterviewSetup(job, { style: 'real-call' }), drills: [], sections: [], transcript: [] });
+    expect(system).toContain('This was a real-call mock');
+    expect(system).toContain('not for what it only told');
+    expect(system).toContain('an empty list: this lesson has no drills');
+    expect(system).not.toContain('Never invent a slug');
+    expect(user).toContain('JOB POSTING: Senior Backend Engineer, Go, AWS, Kubernetes.');
+  });
+
+  it('leaves the guided report as it was', () => {
+    const { system, user } = buildInterviewReportMessages({ setup: resolveInterviewSetup(job), drills, sections: [], transcript: [] });
+    expect(system).not.toContain('real-call');
+    expect(system).toContain('Never invent a slug');
+    expect(user).not.toContain('JOB POSTING');
+  });
+});
