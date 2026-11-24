@@ -157,7 +157,7 @@ export function dueCue(s: MockClockState, now: number): Cue | null {
     return {
       id: 'five-left',
       respond: true,
-      note: `[TIME ${mmss(elapsed)} · About five minutes left. Say so briefly. If they have not run or tested their code, ask them to walk you through a test case now; if they have, ask for the exact time and space complexity, then one senior follow-up.]`,
+      note: `[TIME ${mmss(elapsed)} · About five minutes left. Say so briefly. If they have not run or tested their code, ask them to walk you through a test case now; if they have and they said the code is done, ask for the exact time and space complexity, then one senior follow-up; if they are still working, let them work.]`,
     };
   }
 
