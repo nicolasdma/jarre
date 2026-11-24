@@ -7,7 +7,10 @@ import {
   type GeminiLiveClientInstance,
   type ConnectionState,
   preloadGeminiSdk,
+  MAX_RETRIES,
 } from '@/lib/voice/gemini-live';
+import { canResume, handoverAsksReply, planGoAway, reconnectLayer, resumeFailed } from '@/lib/voice/reconnect-plan';
+import { postLiveEvent, type LiveEvent } from '@/lib/voice/live-events';
 import { buildLearningSession, TUTOR_PROMPT_VERSION } from '@/lib/llm/voice-tutor-session';
 import { DEFAULT_LIVE_VOICE, resolveVoiceLiveModel, TURN_TAKING, type LiveVoice, type TurnTaking } from '@/lib/voice/live-models';
 import { formatMemoryForPrompt, type LearnerConceptMemory } from '@/lib/learner-memory';
@@ -385,6 +388,17 @@ export function useVoiceSession({
   const transcriptBufferRef = useRef<{ role: 'user' | 'model'; text: string; ts: number }[]>([]);
   // Pre-compressed summary from onGoAway — avoids waiting for API during reconnect
   const compressedSummaryRef = useRef<string | null>(null);
+  /**
+   * A handover after a GoAway that waits for the model's turn to end
+   * (reconnect-plan.ts, planGoAway): `go` runs it, `timer` is its deadline.
+   */
+  const handoverRef = useRef<{ go: (cutMidTurn: boolean) => void; timer: ReturnType<typeof setTimeout> | null } | null>(null);
+  /** Drop a handover that has not run (the session ended, or the socket closed first). */
+  const cancelHandover = useCallback(() => {
+    const h = handoverRef.current;
+    if (h?.timer) clearTimeout(h.timer);
+    handoverRef.current = null;
+  }, []);
 
   // Pre-fetch refs
   const prefetchedTokenRef = useRef<string | null>(null);
@@ -954,6 +968,7 @@ export function useVoiceSession({
     // Reset resilience refs for fresh session
     resumptionHandleRef.current = null;
     compressedSummaryRef.current = null;
+    cancelHandover();
     transcriptBufferRef.current = [];
     // A previous session's outbox keeps draining on its own; never clear it here.
     transcriptOutboxRef.current = null;
@@ -1104,6 +1119,105 @@ export function useVoiceSession({
         opener = session.opener;
       }
 
+      // The model this session runs on: what it accepts (resume or not) is read from it.
+      const model = resolveVoiceLiveModel();
+
+      /** What happened to the socket, logged by the server as it happens (live-events.ts). */
+      const report = (event: LiveEvent) => {
+        const tokenNow = sessionWriteTokenRef.current;
+        if (sessionIdRef.current !== sid || !tokenNow) return;
+        postLiveEvent(sid, tokenNow, {
+          ...event,
+          model,
+          sinceStartMs: Math.round(performance.now() - timeline.t0),
+          maxPromptTokens: timeline.maxPrompt(),
+        });
+      };
+
+      const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 160);
+
+      const fetchToken = async (reason: string): Promise<string> => {
+        const res = await fetchWithKeys('/api/voice/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason, sessionType: paramsRef.current.sessionType, model, voiceName: paramsRef.current.voiceName }),
+        });
+        if (!res.ok) throw new Error(`Failed to get a voice token (${reason}, ${res.status})`);
+        const { token: fresh } = await res.json();
+        return fresh as string;
+      };
+
+      /**
+       * One reconnect attempt after `attempt` counted ones, by the layer the
+       * plan picks (reconnect-plan.ts): resume only on a model that resumes and
+       * with a handle no earlier resume spent; otherwise a fresh session fed the
+       * transcript. The client counts the attempt; a socket that opens and is
+       * refused comes back through onReconnectNeeded with the next count.
+       */
+      const scheduleReconnect = (attempt: number) => {
+        const delay = 1000 * Math.pow(2, attempt); // 1s, 2s, 4s
+        log.info(`[Reconnect] Scheduling in ${delay}ms (attempt ${attempt + 1})`);
+        timeline.mark('reconnect_wait', { attempt: attempt + 1 });
+
+        // Clear stale playback
+        stopPlayback();
+
+        // Ensure only one reconnect timer is active at a time
+        if (reconnectTimerRef.current) {
+          clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
+
+        reconnectTimerRef.current = setTimeout(async () => {
+          reconnectTimerRef.current = null;
+          const handle = resumptionHandleRef.current;
+          const layer = reconnectLayer(model, handle);
+          try {
+            const freshToken = await fetchToken('reconnect');
+            const c = clientRef.current;
+            if (c !== client) return;
+
+            if (layer === 'resume' && handle) {
+              // Layer 1: resume with the handle
+              await c.reconnect(freshToken, handle);
+              log.info('[Reconnect] Layer 1 sent (session resumed with handle)');
+              resumed('layer1_reconnect');
+              return;
+            }
+
+            // Layer 2: a fresh session fed the conversation so far
+            await c.reconnect(freshToken);
+            const fallbackContext = await buildFallbackContext();
+            if (fallbackContext) {
+              c.sendText(fallbackContext);
+            }
+            log.info('[Reconnect] Layer 2 sent (context reconstructed from buffer)');
+            resumed('layer2_reconnect');
+          } catch (err) {
+            report({ kind: 'reconnect_failed', layer, attempt: client.retries(), maxAttempts: MAX_RETRIES, error: errorText(err) });
+            if (layer === 'resume') resumptionHandleRef.current = null;
+            // The socket never opened but the attempt is counted: try again while attempts remain.
+            if (clientRef.current === client && client.retries() > attempt && client.retries() < MAX_RETRIES) {
+              log.info('[Reconnect] Attempt failed before a socket opened, trying again:', err);
+              scheduleReconnect(client.retries());
+              return;
+            }
+            // Layer 3: All reconnect attempts exhausted — show honest error
+            const { language: currentLang } = paramsRef.current;
+            const msg = currentLang === 'es'
+              ? 'La sesión se interrumpió. Tu progreso está guardado.'
+              : 'The session was interrupted. Your progress is saved.';
+            log.error('[Reconnect] All layers exhausted:', err);
+            timeline.mark('reconnect_failed');
+            timeline.counters.lastError = `reconnect: ${errorText(err)}`.slice(0, 200);
+            logTransition('idle', 'reconnect_exhausted');
+            setError(msg);
+            setConnectionState('error');
+            setTutorState('idle');
+          }
+        }, delay);
+      };
+
       /** A new socket took over: the microphone, untouched, now feeds it. */
       const resumed = (how: string) => {
         onReconnectedRef.current?.();
@@ -1144,6 +1258,8 @@ export function useVoiceSession({
           audioInTurnRef.current = false;
           muteNudgedThisTurnRef.current = false;
           paramsRef.current.onModelTurnComplete?.();
+          // The turn a GoAway handover was waiting for ended: hand over now.
+          handoverRef.current?.go(false);
           // Slowed audio outlasts the turn the server just ended: the tutor is
           // "speaking" (nothing is sent over it, the page says so) until it stops.
           const tailMs = stretchLagRef.current * 1000 > SLOWED_TAIL_MIN_MS ? playbackRemainingMs() : 0;
@@ -1166,6 +1282,7 @@ export function useVoiceSession({
           stopPlayback();
           logTransition('listening', 'interrupted');
           setTutorState('listening');
+          handoverRef.current?.go(false);
         },
         onInputTranscriptionComplete: () => {
           // An input transcription came, even an empty one: the session takes the microphone.
@@ -1197,24 +1314,55 @@ export function useVoiceSession({
           paramsRef.current.onToolCall?.(functionCalls);
         },
         onUsage: (usage) => timeline.addUsage(usage),
-        onSocketClose: (code, reason) => {
-          socketDropsRef.current = { count: socketDropsRef.current.count + 1, lastCode: code };
-          timeline.mark('socket_close', { code, reason: reason.slice(0, 80) });
+        onSocketClose: (closed) => {
+          socketDropsRef.current = { count: socketDropsRef.current.count + 1, lastCode: closed.code };
+          timeline.mark('socket_close', {
+            code: closed.code,
+            reason: closed.reason.slice(0, 80),
+            opened: closed.opened,
+            setup: closed.setupDone,
+            attempt: closed.attempt,
+            retry: closed.willRetry,
+          });
+          report({
+            kind: 'socket_close',
+            code: closed.code,
+            reason: closed.reason,
+            opened: closed.opened,
+            attempt: closed.attempt,
+            maxAttempts: closed.maxAttempts,
+            setupDone: closed.setupDone,
+            hadContent: closed.hadContent,
+            goAwaySeen: closed.goAwaySeen,
+            willRetry: closed.willRetry,
+            ...(closed.sinceOpenMs === null ? {} : { sinceOpenMs: closed.sinceOpenMs }),
+          });
         },
+        onSetupComplete: (opened) => timeline.mark('setup_complete', { opened }),
         onResumptionUpdate: (handle, resumable) => {
+          // A model that cannot resume gets no Layer 1 (reconnect-plan.ts): its handles are never used.
+          if (!canResume(model)) return;
           // A handle sent mid-generation cannot resume the session: keep the last resumable one.
           if (!resumable) return;
           resumptionHandleRef.current = handle;
           log.info('Resumption handle stored');
         },
-        onGoAway: (timeLeftMs) => {
+        onGoAway: (timeLeftMs, sinceOpenMs) => {
           if (sessionEndDetectedRef.current || !sessionIdRef.current) {
             log.info('[Reconnect] GoAway ignored because session is ending/ended');
             return;
           }
-          log.info(`GoAway received, ${timeLeftMs}ms remaining — initiating proactive reconnect`);
+          const plan = planGoAway({
+            model,
+            handle: resumptionHandleRef.current,
+            timeLeftMs,
+            modelSpeaking: audioInTurnRef.current,
+          });
+          log.info(`GoAway received, ${timeLeftMs}ms remaining, socket open ${sinceOpenMs}ms: ${plan.kind}`);
+          timeline.mark('goaway', { timeLeft: timeLeftMs, socketAge: sinceOpenMs, plan: plan.kind });
+          report({ kind: 'goaway', timeLeftMs, sinceOpenMs, layer: plan.kind === 'resume' ? 'resume' : 'fresh' });
 
-          // Pre-compress buffer for Layer 2 in case Layer 1 fails
+          // Pre-compress buffer for Layer 2
           const buffer = transcriptBufferRef.current;
           if (buffer.length > VOICE_COMPRESS_THRESHOLD) {
             const { sectionTitle: st } = paramsRef.current;
@@ -1228,133 +1376,91 @@ export function useVoiceSession({
           }
 
           const handle = resumptionHandleRef.current;
-          if (!handle) {
-            log.info('No resumption handle available, letting onclose handle reconnect');
+          if (plan.kind === 'resume' && handle) {
+            // Proactive Layer 1 before the WebSocket drops. It is a counted
+            // attempt; a refused resume closes, and onclose goes to Layer 2.
+            (async () => {
+              try {
+                const freshToken = await fetchToken('goaway_reconnect');
+                if (clientRef.current !== client) return;
+                await client.reconnect(freshToken, handle);
+                log.info('[Reconnect] Proactive GoAway resume sent');
+                resumed('goaway_reconnect');
+              } catch (err) {
+                log.error('[Reconnect] Proactive GoAway failed, onclose will handle:', err);
+                report({ kind: 'reconnect_failed', layer: 'resume', attempt: client.retries(), maxAttempts: MAX_RETRIES, error: errorText(err) });
+              }
+            })();
             return;
           }
-          // Proactive reconnect before the WebSocket drops
-          (async () => {
-            try {
-              const res = await fetchWithKeys('/api/voice/token', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ reason: 'goaway_reconnect', sessionType: paramsRef.current.sessionType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName }),
-              });
-              if (!res.ok) throw new Error('Failed to get token for proactive reconnect');
-              const { token: freshToken } = await res.json();
-              const c = clientRef.current;
-              if (!c) return;
-              await c.reconnect(freshToken, handle);
-              c.resetRetryCount();
-              log.info('[Reconnect] Proactive GoAway succeeded (session resumed)');
-              resumed('goaway_reconnect');
-            } catch (err) {
-              log.error('[Reconnect] Proactive GoAway failed, onclose will handle:', err);
-              // Don't set error — let onclose trigger the normal 3-layer flow
-            }
-          })();
+
+          // Layer 2, planned: a fresh session fed the transcript, before the old
+          // socket closes. The token is fetched now, while the old one still
+          // works; the switch waits for the end of the model's turn (or the deadline).
+          cancelHandover();
+          const tokenPromise = fetchToken('goaway_handover');
+          tokenPromise.catch(() => {});
+          let started = false;
+          const go = (cutMidTurn: boolean) => {
+            if (started) return;
+            started = true;
+            cancelHandover();
+            void (async () => {
+              try {
+                const freshToken = await tokenPromise;
+                if (clientRef.current !== client || sessionEndDetectedRef.current || !sessionIdRef.current) return;
+                const context = await buildFallbackContext();
+                if (clientRef.current !== client) return;
+                await client.restart(freshToken);
+                if (context) {
+                  const lines = transcriptBufferRef.current;
+                  const lastRole = lines.length ? lines[lines.length - 1].role : null;
+                  client.sendText(context, handoverAsksReply({ lastRole, cutMidTurn }));
+                }
+                log.info(`[Reconnect] GoAway handover to a fresh session (cut mid-turn: ${cutMidTurn})`);
+                timeline.mark('handover', { ok: true, cut: cutMidTurn });
+                report({ kind: 'handover', layer: 'fresh', ok: true });
+                resumed('goaway_handover');
+              } catch (err) {
+                log.error('[Reconnect] GoAway handover failed:', err);
+                timeline.mark('handover', { ok: false, cut: cutMidTurn });
+                timeline.counters.lastError = `handover: ${errorText(err)}`.slice(0, 200);
+                report({ kind: 'handover', layer: 'fresh', ok: false, error: errorText(err) });
+                // The old socket, if still open, closes as announced and onclose
+                // retries. If the restart itself threw, nothing is open: retry here.
+                if (clientRef.current === client && client.getState() === 'error') {
+                  scheduleReconnect(client.retries());
+                }
+              }
+            })();
+          };
+          const timer = plan.kind === 'handover' && plan.waitMs > 0 ? setTimeout(() => go(audioInTurnRef.current), plan.waitMs) : null;
+          handoverRef.current = { go, timer };
+          if (!timer) go(audioInTurnRef.current);
         },
-        onReconnectNeeded: (attempt) => {
+        onReconnectNeeded: (attempt, closed) => {
           if (sessionEndDetectedRef.current || !sessionIdRef.current) {
             log.info('[Reconnect] Skipping reconnect because session is ending/ended');
             return;
           }
-          const delay = 1000 * Math.pow(2, attempt); // 1s, 2s, 4s
-          log.info(`[Reconnect] Scheduling in ${delay}ms (attempt ${attempt + 1})`);
-          timeline.mark('reconnect_wait', { attempt: attempt + 1 });
-
-          // Clear stale playback
-          stopPlayback();
-
-          // Ensure only one reconnect timer is active at a time
-          if (reconnectTimerRef.current) {
-            clearTimeout(reconnectTimerRef.current);
-            reconnectTimerRef.current = null;
+          // The socket closed before a planned handover ran: the reconnect replaces it.
+          cancelHandover();
+          if (resumeFailed(closed) && resumptionHandleRef.current) {
+            log.info(`[Reconnect] Layer 1 refused (code=${closed.code}): next attempt is Layer 2`);
+            resumptionHandleRef.current = null;
           }
-
-          reconnectTimerRef.current = setTimeout(async () => {
-            reconnectTimerRef.current = null;
-            try {
-              // Fetch a fresh ephemeral token
-              const res = await fetchWithKeys('/api/voice/token', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ reason: 'reconnect', sessionType: paramsRef.current.sessionType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName }),
-              });
-              if (!res.ok) throw new Error('Failed to get fresh token for reconnect');
-              const { token: freshToken } = await res.json();
-
-              const c = clientRef.current;
-              if (!c) return;
-
-              // Layer 1: Try resuming with handle
-              const handle = resumptionHandleRef.current;
-              if (handle) {
-                try {
-                  await c.reconnect(freshToken, handle);
-                  c.resetRetryCount();
-                  log.info('[Reconnect] Layer 1 succeeded (session resumed with handle)');
-                  resumed('layer1_reconnect');
-                  return;
-                } catch (layer1Err) {
-                  log.info('[Reconnect] Layer 1 failed (handle expired?), falling back to Layer 2:', layer1Err);
-                  resumptionHandleRef.current = null;
-                  // Need a fresh token since the previous one was consumed
-                  const res2 = await fetchWithKeys('/api/voice/token', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ reason: 'reconnect_layer2', sessionType: paramsRef.current.sessionType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName }),
-                  });
-                  if (!res2.ok) throw new Error('Failed to get token for Layer 2');
-                  const { token: freshToken2 } = await res2.json();
-                  await c.reconnect(freshToken2);
-                  c.resetRetryCount();
-                  // Send reconstructed context
-                  const fallbackContext = await buildFallbackContext();
-                  if (fallbackContext) {
-                    c.sendText(fallbackContext);
-                  }
-                  log.info('[Reconnect] Layer 2 succeeded (context reconstructed from buffer)');
-                  resumed('layer2_reconnect');
-                  return;
-                }
-              }
-
-              // No handle available — go straight to Layer 2
-              await c.reconnect(freshToken);
-              c.resetRetryCount();
-              const fallbackContext = await buildFallbackContext();
-              if (fallbackContext) {
-                c.sendText(fallbackContext);
-              }
-              log.info('[Reconnect] Layer 2 succeeded (no handle, context from buffer)');
-              resumed('layer2_reconnect');
-            } catch (err) {
-              // Layer 3: All reconnect attempts exhausted — show honest error
-              const { language: currentLang } = paramsRef.current;
-              const msg = currentLang === 'es'
-                ? 'La sesión se interrumpió. Tu progreso está guardado.'
-                : 'The session was interrupted. Your progress is saved.';
-              log.error('[Reconnect] All layers exhausted:', err);
-              timeline.mark('reconnect_failed');
-              timeline.counters.lastError = `reconnect: ${err instanceof Error ? err.message : String(err)}`.slice(0, 200);
-              logTransition('idle', 'reconnect_exhausted');
-              setError(msg);
-              setConnectionState('error');
-              setTutorState('idle');
-            }
-          }, delay);
+          scheduleReconnect(attempt);
         },
       });
       clientRef.current = client;
 
-      timeline.facts.model = resolveVoiceLiveModel();
+      timeline.facts.model = model;
       timeline.facts.instructionChars = systemInstruction.length;
       timeline.facts.promptVersion = TUTOR_PROMPT_VERSION;
 
       // 4. Connect WebSocket
       await client.connect(token, {
-        model: resolveVoiceLiveModel(),
+        model,
         systemInstruction,
         voiceName: paramsRef.current.voiceName,
         realtimeInputConfig: TURN_TAKING[paramsRef.current.turnTaking],
@@ -1402,11 +1508,12 @@ export function useVoiceSession({
       muteNudgeTimerRef.current = null;
     }
 
-    // Cancel any pending reconnect attempt
+    // Cancel any pending reconnect attempt, and a handover not yet run
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
     }
+    cancelHandover();
 
     // Freeze session refs immediately so no more transcript events are queued.
     // The outbox keeps its own session and drains below.
@@ -1442,7 +1549,7 @@ export function useVoiceSession({
 
     // NOTE: manual disconnect does NOT call onSessionComplete.
     // Only AI-driven completion (via transcript detection) unlocks the quiz.
-  }, [commitUtterance, logTransition, stopMic, stopPlayback, stopTimer]);
+  }, [cancelHandover, commitUtterance, logTransition, stopMic, stopPlayback, stopTimer]);
 
   // Keep disconnectRef in sync so saveTranscript can call it
   disconnectRef.current = disconnect;
@@ -1502,8 +1609,8 @@ export function useVoiceSession({
           const { token } = await res.json();
           if (clientRef.current !== client) return;
           resumptionHandleRef.current = null;
+          // A planned restart, not a retry: the count is the client's (setupComplete resets it).
           await client.restart(token);
-          client.resetRetryCount();
           const context = await buildFallbackContext();
           const sorry =
             paramsRef.current.language === 'es'
@@ -1649,6 +1756,7 @@ export function useVoiceSession({
         clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
       }
+      cancelHandover();
 
       commitUtterance();
       const sid = sessionIdRef.current;
@@ -1666,7 +1774,7 @@ export function useVoiceSession({
         clientRef.current = null;
       }
     };
-  }, [commitUtterance, stopMic, stopPlayback, stopTimer]);
+  }, [cancelHandover, commitUtterance, stopMic, stopPlayback, stopTimer]);
 
   return {
     connectionState,

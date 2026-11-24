@@ -33,6 +33,9 @@ export type TimelineKind =
   | 'turn_start'
   | 'turn_end'
   | 'socket_close'
+  | 'setup_complete'
+  | 'goaway'
+  | 'handover'
   | 'reconnect_wait'
   | 'reconnected'
   | 'reconnect_failed'
@@ -125,6 +128,11 @@ export class SessionTimeline {
     this.usage.responseAudio += u.responseAudio;
     this.usage.reports += 1;
     this.usage.maxPrompt = Math.max(this.usage.maxPrompt, u.promptTokens);
+  }
+
+  /** The largest prompt a usageMetadata report gave so far, in tokens. */
+  maxPrompt(): number {
+    return this.usage.maxPrompt;
   }
 
   toDiag(endReason: string): Record<string, unknown> {

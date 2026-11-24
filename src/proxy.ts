@@ -6,6 +6,7 @@ export async function proxy(request: NextRequest) {
   const passthroughPaths = new Set([
     '/api/voice/session/transcript',
     '/api/voice/session/end',
+    '/api/voice/session/event',
   ]);
 
   if (passthroughPaths.has(request.nextUrl.pathname)) {

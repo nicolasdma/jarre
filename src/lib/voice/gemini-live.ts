@@ -21,6 +21,7 @@ import type {
 } from '@google/genai';
 import { createLogger } from '@/lib/logger';
 import { voiceLiveModelProfile } from '@/lib/voice/live-models';
+import type { ClosedSocket } from '@/lib/voice/reconnect-plan';
 
 const log = createLogger('GeminiLive');
 
@@ -70,15 +71,34 @@ interface GeminiLiveCallbacks {
   onError: (error: string) => void;
   onTranscript?: (role: 'user' | 'model', text: string) => void;
   onInputTranscriptionComplete?: () => void;
-  onReconnectNeeded?: (attempt: number) => void;
-  onGoAway?: (timeLeftMs: number) => void;
+  /** A close that will be retried: `attempt` reconnects were already counted (0 for the first). */
+  onReconnectNeeded?: (attempt: number, closed: SocketClose) => void;
+  /** The server will close this socket in `timeLeftMs` (0: it did not say). */
+  onGoAway?: (timeLeftMs: number, sinceOpenMs: number) => void;
   onResumptionUpdate?: (handle: string, resumable: boolean, lastIndex?: string) => void;
+  /** The server confirmed the setup of the current socket. */
+  onSetupComplete?: (opened: SocketClose['opened']) => void;
   onToolCall?: (functionCalls: FunctionCall[]) => void;
   onToolCallCancellation?: (cancelledIds: string[]) => void;
   /** Token use the server reports (usageMetadata), as it comes. */
   onUsage?: (usage: LiveUsage) => void;
-  /** Every socket close that was not ours, with its code (before any retry). */
-  onSocketClose?: (code: number, reason: string) => void;
+  /** Every socket close that was not ours, with what is known about it (before any retry). */
+  onSocketClose?: (closed: SocketClose) => void;
+}
+
+/** What the client knows about a socket that closed, not by us. */
+export interface SocketClose extends ClosedSocket {
+  code: number;
+  reason: string;
+  /** Reconnect attempts counted when it closed, out of `maxAttempts`. */
+  attempt: number;
+  maxAttempts: number;
+  /** The server had sent a GoAway on it: the close was announced. */
+  goAwaySeen: boolean;
+  /** Ms between its open and its close (null: it never opened). */
+  sinceOpenMs: number | null;
+  /** Whether the client asks for a reconnect (onReconnectNeeded). */
+  willRetry: boolean;
 }
 
 /** What one usageMetadata message says, by modality. */
@@ -134,11 +154,31 @@ function parseTimeLeft(timeStr: string): number {
 // Client
 // ============================================================================
 
-const MAX_RETRIES = 3;
+/**
+ * Reconnect attempts in a row without a session that came up. An attempt
+ * counts when it is made and the count goes back to zero only when the server
+ * confirms a setup (setupComplete): a socket that opens and is then refused
+ * (a resume with a dead handle: 1008) is a failed attempt, not a success.
+ */
+export const MAX_RETRIES = 3;
 // Codes where retrying is pointless (structural/permanent errors).
 // Everything else triggers reconnection — safer than a whitelist since
 // unexpected codes (like 1008 from Gemini context limits) get retried by default.
+// After a GoAway every close is the one announced, and is retried.
 const NON_RETRYABLE_CLOSE_CODES = new Set([1000, 1002, 1003, 1007, 1009, 1010]);
+
+/** One socket: how it was opened and how far it got. */
+interface SocketRecord {
+  opened: SocketClose['opened'];
+  openedAt: number | null;
+  setupDone: boolean;
+  hadContent: boolean;
+  goAwaySeen: boolean;
+}
+
+function now(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
 
 export function createGeminiLiveClient(callbacks: GeminiLiveCallbacks) {
   let session: Session | null = null;
@@ -159,301 +199,344 @@ export function createGeminiLiveClient(callbacks: GeminiLiveCallbacks) {
     callbacks.onConnectionStateChange(next);
   }
 
-  return {
-    async connect(ephemeralToken: string, config: GeminiLiveConfig, opening: ConnectionState = 'connecting'): Promise<void> {
-      intentionalClose = false;
-      const epoch = ++connectionEpoch;
-      setState(opening);
-      lastConfig = config;
-      retryCount = 0;
+  /**
+   * Open a socket with this setup. The socket it replaces, if any, is closed
+   * as ours (the epoch makes its callbacks stale). Resolves when the socket is
+   * open and the setup is sent, before the server confirms it (onSetupComplete).
+   */
+  async function open(
+    ephemeralToken: string,
+    config: GeminiLiveConfig,
+    opened: SocketClose['opened'],
+    opening: ConnectionState,
+  ): Promise<void> {
+    intentionalClose = false;
+    const epoch = ++connectionEpoch;
+    const previous = session;
+    session = null;
+    try {
+      previous?.close();
+    } catch {
+      // Already closed
+    }
+    const record: SocketRecord = { opened, openedAt: null, setupDone: false, hadContent: false, goAwaySeen: false };
+    setState(opening);
+    lastConfig = config;
 
-      try {
-        // Ephemeral tokens (auth_tokens/...) only work on v1alpha's constrained endpoint.
-        const { GoogleGenAI } = await loadGeminiSdk();
-        const client = new GoogleGenAI({
-          apiKey: ephemeralToken,
-          ...(ephemeralToken.startsWith('auth_tokens/') ? { httpOptions: { apiVersion: 'v1alpha' } } : {}),
-        });
+    try {
+      // Ephemeral tokens (auth_tokens/...) only work on v1alpha's constrained endpoint.
+      const { GoogleGenAI } = await loadGeminiSdk();
+      const client = new GoogleGenAI({
+        apiKey: ephemeralToken,
+        ...(ephemeralToken.startsWith('auth_tokens/') ? { httpOptions: { apiVersion: 'v1alpha' } } : {}),
+      });
 
-        const nextSession = await client.live.connect({
-          model: config.model,
-          config: {
-            responseModalities: [AUDIO],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: {
-                  voiceName: config.voiceName ?? 'Kore',
-                },
+      const nextSession = await client.live.connect({
+        model: config.model,
+        config: {
+          responseModalities: [AUDIO],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: config.voiceName ?? 'Kore',
               },
             },
-            systemInstruction: {
-              parts: [{ text: config.systemInstruction }],
-            },
-            ...(config.tools ? { tools: config.tools } : {}),
-            ...(config.realtimeInputConfig ? { realtimeInputConfig: config.realtimeInputConfig } : {}),
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-            ...(config.resumptionHandle ? {
-              sessionResumption: { handle: config.resumptionHandle },
-            } : {}),
-            // NOTE: contextWindowCompression removed — not supported on native audio models
-            // (causes WebSocket 1008 "Operation is not implemented"). Sessions limited to ~15 min
-            // without compression. Our 3-layer reconnection handles this gracefully.
-            // gemini-3.8-live accepts compression and resumption in the setup, but a probe on
-            // 2026-11-17 (17 min, a ping every ~100 s) still closed at 14 min with 1011 and no
-            // GoAway, and every resume with the last resumable handle got 1008 "session not
-            // found or expired": on 3.8 only Layer 2 (a fresh session fed the transcript) works.
           },
-          callbacks: {
-            onopen: () => {
-              if (epoch !== connectionEpoch) return;
-              log.info('Session opened');
-              setState('connected');
-            },
-            onmessage: (message) => {
-              if (epoch !== connectionEpoch) return;
-              // Audio response from model
-              if (message.serverContent?.modelTurn?.parts) {
-                for (const part of message.serverContent.modelTurn.parts) {
-                  if (part.inlineData?.data) {
-                    audioInTurn = true;
-                    const audioBuffer = base64ToArrayBuffer(part.inlineData.data);
-                    callbacks.onAudioResponse(audioBuffer);
-                  }
-                }
-              }
-
-              // Audio transcriptions (both input and output come as separate fields)
-              const serverContent = (message as unknown as Record<string, unknown>).serverContent;
-              let sc: Record<string, unknown> | null = null;
-              if (serverContent && typeof serverContent === 'object') {
-                sc = serverContent as Record<string, unknown>;
-
-                // Model output audio transcription
-                if ('outputTranscription' in sc) {
-                  const transcription = sc.outputTranscription;
-                  if (
-                    transcription &&
-                    typeof transcription === 'object' &&
-                    'text' in (transcription as Record<string, unknown>)
-                  ) {
-                    const text = (transcription as Record<string, unknown>).text;
-                    // Chunks carry their own leading spaces: trimming them glued or split
-                    // words ("con sul ta") in every stored transcript.
-                    if (typeof text === 'string' && text.trim() && callbacks.onTranscript) {
-                      callbacks.onTranscript('model', text);
-                    }
-                  }
-                }
-
-                // User input audio transcription
-                if ('inputTranscription' in sc) {
-                  const transcription = sc.inputTranscription;
-                  if (
-                    transcription &&
-                    typeof transcription === 'object' &&
-                    'text' in (transcription as Record<string, unknown>)
-                  ) {
-                    const text = (transcription as Record<string, unknown>).text;
-                    if (typeof text === 'string' && text.trim() && callbacks.onTranscript) {
-                      callbacks.onTranscript('user', text);
-                    }
-                  }
-                  // Signal that user speech has been processed — model is now "thinking"
-                  callbacks.onInputTranscriptionComplete?.();
-                }
-              }
-
-              // Token use: the Live API bills every token in the context on every turn.
-              const usage = (message as unknown as Record<string, unknown>).usageMetadata as Record<string, unknown> | undefined;
-              if (usage && callbacks.onUsage) {
-                callbacks.onUsage({
-                  promptTokens: Number(usage.promptTokenCount) || 0,
-                  responseTokens: Number(usage.responseTokenCount) || 0,
-                  promptText: modalityTokens(usage.promptTokensDetails, 'TEXT'),
-                  promptAudio: modalityTokens(usage.promptTokensDetails, 'AUDIO'),
-                  responseAudio: modalityTokens(usage.responseTokensDetails, 'AUDIO'),
-                });
-              }
-
-              // Interruption: model was cut off by user speech
-              if (message.serverContent?.interrupted) {
-                audioInTurn = false;
-                callbacks.onInterrupted();
-              }
-
-              if (message.serverContent?.generationComplete) callbacks.onGenerationComplete?.();
-
-              // Turn complete: model finished speaking
-              if (message.serverContent?.turnComplete) {
-                audioInTurn = false;
-                callbacks.onTurnComplete();
-              }
-
-              // GoAway: server is about to close the session
-              const msg = message as unknown as Record<string, unknown>;
-              if (msg.goAway && callbacks.onGoAway) {
-                const goAway = msg.goAway as Record<string, unknown>;
-                const timeLeft = typeof goAway.timeLeft === 'string'
-                  ? parseTimeLeft(goAway.timeLeft)
-                  : 0;
-                log.info(`GoAway received, time left: ${timeLeft}ms`);
-                callbacks.onGoAway(timeLeft);
-              }
-
-              // Tool calls from model. Different SDK versions may place this either
-              // at the top-level message or nested under serverContent.
-              const toolCallPayload = msg.toolCall ?? (sc ? sc.toolCall : undefined);
-              if (toolCallPayload && callbacks.onToolCall) {
-                const toolCall = toolCallPayload as Record<string, unknown>;
-                const functionCalls = toolCall.functionCalls as FunctionCall[] | undefined;
-                if (functionCalls?.length) {
-                  const source = msg.toolCall ? 'root' : 'serverContent';
-                  log.info(
-                    `[ToolCall] Received ${functionCalls.length} call(s) from ${source}: ${functionCalls
-                      .map((c) => c.name || 'unknown')
-                      .join(', ')}`,
-                  );
-                  callbacks.onToolCall(functionCalls);
-                }
-              }
-
-              // Tool call cancellation (root or serverContent).
-              const cancellationPayload =
-                msg.toolCallCancellation ?? (sc ? sc.toolCallCancellation : undefined);
-              if (cancellationPayload && callbacks.onToolCallCancellation) {
-                const cancellation = cancellationPayload as Record<string, unknown>;
-                const ids = cancellation.ids as string[] | undefined;
-                if (ids?.length) {
-                  const source = msg.toolCallCancellation ? 'root' : 'serverContent';
-                  log.info(`[ToolCall] Cancellation from ${source}: ${ids.join(', ')}`);
-                  callbacks.onToolCallCancellation(ids);
-                }
-              }
-
-              // Session resumption update: new handle available
-              if (msg.sessionResumptionUpdate && callbacks.onResumptionUpdate) {
-                const update = msg.sessionResumptionUpdate as Record<string, unknown>;
-                const handle = typeof update.newHandle === 'string' ? update.newHandle : '';
-                const resumable = update.resumable === true;
-                const lastIndex = typeof update.lastContentIndex === 'string'
-                  ? update.lastContentIndex
-                  : undefined;
-                if (handle) {
-                  log.info(`Resumption handle updated (resumable: ${resumable})`);
-                  callbacks.onResumptionUpdate(handle, resumable, lastIndex);
-                }
-              }
-            },
-            onerror: (error) => {
-              if (epoch !== connectionEpoch) return;
-              log.error('Session error:', error);
-              setState('error');
-              const msg = error instanceof Error
-                ? error.message
-                : typeof error === 'object' && error !== null && 'message' in error
-                  ? String((error as unknown as Record<string, unknown>).message)
-                  : 'Session error';
-              callbacks.onError(msg);
-            },
-            onclose: (event) => {
-              if (epoch !== connectionEpoch) {
-                log.info('Ignoring close event from stale session');
-                return;
-              }
-              if (intentionalClose) {
-                log.info('Session closed (user disconnected)');
-                return;
-              }
-
-              const closeCode = event instanceof CloseEvent ? event.code : 0;
-              const reason = event instanceof CloseEvent
-                ? `code=${event.code} reason=${event.reason}`
-                : String(event);
-              callbacks.onSocketClose?.(closeCode, event instanceof CloseEvent ? event.reason : '');
-
-              // Retry unless the close code indicates a permanent/structural error
-              if (
-                !NON_RETRYABLE_CLOSE_CODES.has(closeCode) &&
-                retryCount < MAX_RETRIES &&
-                callbacks.onReconnectNeeded
-              ) {
-                log.info(`Retryable disconnect (${reason}), attempt ${retryCount + 1}/${MAX_RETRIES}`);
-                session = null;
-                setState('reconnecting');
-                callbacks.onReconnectNeeded(retryCount);
-                return;
-              }
-
-              log.error('Session closed unexpectedly:', reason);
-              if (state !== 'disconnected') {
-                callbacks.onError(`Disconnected: ${reason}`);
-                setState('disconnected');
-              }
-            },
+          systemInstruction: {
+            parts: [{ text: config.systemInstruction }],
           },
-        });
+          ...(config.tools ? { tools: config.tools } : {}),
+          ...(config.realtimeInputConfig ? { realtimeInputConfig: config.realtimeInputConfig } : {}),
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          ...(config.resumptionHandle ? {
+            sessionResumption: { handle: config.resumptionHandle },
+          } : {}),
+          // NOTE: contextWindowCompression removed — not supported on native audio models
+          // (causes WebSocket 1008 "Operation is not implemented"). Sessions limited to ~15 min
+          // without compression. Our 3-layer reconnection handles this gracefully.
+          // gemini-3.8-live accepts compression and resumption in the setup, but a probe on
+          // 2026-11-17 (17 min, a ping every ~100 s) still closed at 14 min with 1011 and no
+          // GoAway, and every resume with the last resumable handle got 1008 "session not
+          // found or expired": on 3.8 only Layer 2 (a fresh session fed the transcript) works.
+        },
+        callbacks: {
+          onopen: () => {
+            if (epoch !== connectionEpoch) return;
+            log.info('Session opened');
+            record.openedAt = now();
+            setState('connected');
+          },
+          onmessage: (message) => {
+            if (epoch !== connectionEpoch) return;
+            // The server took the setup: this socket is a session that came up.
+            if ((message as unknown as Record<string, unknown>).setupComplete && !record.setupDone) {
+              record.setupDone = true;
+              retryCount = 0;
+              callbacks.onSetupComplete?.(record.opened);
+            }
+            if (message.serverContent) record.hadContent = true;
+            // Audio response from model
+            if (message.serverContent?.modelTurn?.parts) {
+              for (const part of message.serverContent.modelTurn.parts) {
+                if (part.inlineData?.data) {
+                  audioInTurn = true;
+                  const audioBuffer = base64ToArrayBuffer(part.inlineData.data);
+                  callbacks.onAudioResponse(audioBuffer);
+                }
+              }
+            }
 
-        // If another connect/reconnect happened while awaiting this one, discard safely.
-        if (epoch !== connectionEpoch) {
-          try {
-            nextSession.close();
-          } catch {
-            // Session may already be closed
-          }
-          return;
+            // Audio transcriptions (both input and output come as separate fields)
+            const serverContent = (message as unknown as Record<string, unknown>).serverContent;
+            let sc: Record<string, unknown> | null = null;
+            if (serverContent && typeof serverContent === 'object') {
+              sc = serverContent as Record<string, unknown>;
+
+              // Model output audio transcription
+              if ('outputTranscription' in sc) {
+                const transcription = sc.outputTranscription;
+                if (
+                  transcription &&
+                  typeof transcription === 'object' &&
+                  'text' in (transcription as Record<string, unknown>)
+                ) {
+                  const text = (transcription as Record<string, unknown>).text;
+                  // Chunks carry their own leading spaces: trimming them glued or split
+                  // words ("con sul ta") in every stored transcript.
+                  if (typeof text === 'string' && text.trim() && callbacks.onTranscript) {
+                    callbacks.onTranscript('model', text);
+                  }
+                }
+              }
+
+              // User input audio transcription
+              if ('inputTranscription' in sc) {
+                const transcription = sc.inputTranscription;
+                if (
+                  transcription &&
+                  typeof transcription === 'object' &&
+                  'text' in (transcription as Record<string, unknown>)
+                ) {
+                  const text = (transcription as Record<string, unknown>).text;
+                  if (typeof text === 'string' && text.trim() && callbacks.onTranscript) {
+                    callbacks.onTranscript('user', text);
+                  }
+                }
+                // Signal that user speech has been processed — model is now "thinking"
+                callbacks.onInputTranscriptionComplete?.();
+              }
+            }
+
+            // Token use: the Live API bills every token in the context on every turn.
+            const usage = (message as unknown as Record<string, unknown>).usageMetadata as Record<string, unknown> | undefined;
+            if (usage && callbacks.onUsage) {
+              callbacks.onUsage({
+                promptTokens: Number(usage.promptTokenCount) || 0,
+                responseTokens: Number(usage.responseTokenCount) || 0,
+                promptText: modalityTokens(usage.promptTokensDetails, 'TEXT'),
+                promptAudio: modalityTokens(usage.promptTokensDetails, 'AUDIO'),
+                responseAudio: modalityTokens(usage.responseTokensDetails, 'AUDIO'),
+              });
+            }
+
+            // Interruption: model was cut off by user speech
+            if (message.serverContent?.interrupted) {
+              audioInTurn = false;
+              callbacks.onInterrupted();
+            }
+
+            if (message.serverContent?.generationComplete) callbacks.onGenerationComplete?.();
+
+            // Turn complete: model finished speaking
+            if (message.serverContent?.turnComplete) {
+              audioInTurn = false;
+              callbacks.onTurnComplete();
+            }
+
+            // GoAway: server is about to close the session
+            const msg = message as unknown as Record<string, unknown>;
+            if (msg.goAway && callbacks.onGoAway) {
+              const goAway = msg.goAway as Record<string, unknown>;
+              const timeLeft = typeof goAway.timeLeft === 'string'
+                ? parseTimeLeft(goAway.timeLeft)
+                : 0;
+              log.info(`GoAway received, time left: ${timeLeft}ms`);
+              record.goAwaySeen = true;
+              callbacks.onGoAway(timeLeft, record.openedAt === null ? 0 : Math.round(now() - record.openedAt));
+            } else if (msg.goAway) {
+              record.goAwaySeen = true;
+            }
+
+            // Tool calls from model. Different SDK versions may place this either
+            // at the top-level message or nested under serverContent.
+            const toolCallPayload = msg.toolCall ?? (sc ? sc.toolCall : undefined);
+            if (toolCallPayload && callbacks.onToolCall) {
+              const toolCall = toolCallPayload as Record<string, unknown>;
+              const functionCalls = toolCall.functionCalls as FunctionCall[] | undefined;
+              if (functionCalls?.length) {
+                const source = msg.toolCall ? 'root' : 'serverContent';
+                log.info(
+                  `[ToolCall] Received ${functionCalls.length} call(s) from ${source}: ${functionCalls
+                    .map((c) => c.name || 'unknown')
+                    .join(', ')}`,
+                );
+                callbacks.onToolCall(functionCalls);
+              }
+            }
+
+            // Tool call cancellation (root or serverContent).
+            const cancellationPayload =
+              msg.toolCallCancellation ?? (sc ? sc.toolCallCancellation : undefined);
+            if (cancellationPayload && callbacks.onToolCallCancellation) {
+              const cancellation = cancellationPayload as Record<string, unknown>;
+              const ids = cancellation.ids as string[] | undefined;
+              if (ids?.length) {
+                const source = msg.toolCallCancellation ? 'root' : 'serverContent';
+                log.info(`[ToolCall] Cancellation from ${source}: ${ids.join(', ')}`);
+                callbacks.onToolCallCancellation(ids);
+              }
+            }
+
+            // Session resumption update: new handle available
+            if (msg.sessionResumptionUpdate && callbacks.onResumptionUpdate) {
+              const update = msg.sessionResumptionUpdate as Record<string, unknown>;
+              const handle = typeof update.newHandle === 'string' ? update.newHandle : '';
+              const resumable = update.resumable === true;
+              const lastIndex = typeof update.lastContentIndex === 'string'
+                ? update.lastContentIndex
+                : undefined;
+              if (handle) {
+                log.info(`Resumption handle updated (resumable: ${resumable})`);
+                callbacks.onResumptionUpdate(handle, resumable, lastIndex);
+              }
+            }
+          },
+          onerror: (error) => {
+            if (epoch !== connectionEpoch) return;
+            log.error('Session error:', error);
+            setState('error');
+            const msg = error instanceof Error
+              ? error.message
+              : typeof error === 'object' && error !== null && 'message' in error
+                ? String((error as unknown as Record<string, unknown>).message)
+                : 'Session error';
+            callbacks.onError(msg);
+          },
+          onclose: (event) => {
+            if (epoch !== connectionEpoch) {
+              log.info('Ignoring close event from stale session');
+              return;
+            }
+            if (intentionalClose) {
+              log.info('Session closed (user disconnected)');
+              return;
+            }
+
+            const closeCode = typeof CloseEvent !== 'undefined' && event instanceof CloseEvent ? event.code : 0;
+            const closeReason = typeof CloseEvent !== 'undefined' && event instanceof CloseEvent ? event.reason : '';
+            const reason = closeCode ? `code=${closeCode} reason=${closeReason}` : String(event);
+
+            // Retry unless the close code indicates a permanent/structural error
+            // (an announced close, after a GoAway, always is retried).
+            const willRetry =
+              (record.goAwaySeen || !NON_RETRYABLE_CLOSE_CODES.has(closeCode)) &&
+              retryCount < MAX_RETRIES &&
+              !!callbacks.onReconnectNeeded;
+            const closed: SocketClose = {
+              code: closeCode,
+              reason: closeReason,
+              opened: record.opened,
+              setupDone: record.setupDone,
+              hadContent: record.hadContent,
+              goAwaySeen: record.goAwaySeen,
+              attempt: retryCount,
+              maxAttempts: MAX_RETRIES,
+              sinceOpenMs: record.openedAt === null ? null : Math.round(now() - record.openedAt),
+              willRetry,
+            };
+            callbacks.onSocketClose?.(closed);
+
+            if (willRetry && callbacks.onReconnectNeeded) {
+              log.info(`Retryable disconnect (${reason}), attempt ${retryCount + 1}/${MAX_RETRIES}`);
+              session = null;
+              setState('reconnecting');
+              callbacks.onReconnectNeeded(retryCount, closed);
+              return;
+            }
+
+            log.error('Session closed unexpectedly:', reason);
+            if (state !== 'disconnected') {
+              callbacks.onError(`Disconnected: ${reason}`);
+              setState('disconnected');
+            }
+          },
+        },
+      });
+
+      // If another connect/reconnect happened while awaiting this one, discard safely.
+      if (epoch !== connectionEpoch) {
+        try {
+          nextSession.close();
+        } catch {
+          // Session may already be closed
         }
-
-        session = nextSession;
-
-        // If onopen hasn't fired yet, session creation success means connected
-        if (state === 'connecting') {
-          setState('connected');
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Connection failed';
-        log.error('Connect failed:', msg);
-        setState('error');
-        throw err;
+        return;
       }
+
+      session = nextSession;
+
+      // If onopen hasn't fired yet, session creation success means connected
+      if (state === 'connecting') {
+        setState('connected');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Connection failed';
+      log.error('Connect failed:', msg);
+      setState('error');
+      throw err;
+    }
+  }
+
+  return {
+    /** The first socket of a session: the reconnect count starts at zero. */
+    async connect(ephemeralToken: string, config: GeminiLiveConfig, opening: ConnectionState = 'connecting'): Promise<void> {
+      retryCount = 0;
+      await open(ephemeralToken, config, 'connect', opening);
     },
 
+    /**
+     * One reconnect attempt, counted now: with a handle it resumes (Layer 1),
+     * without one it is a fresh session (Layer 2) and the caller feeds it the
+     * conversation. The count goes back to zero only when the server confirms
+     * the setup; a socket that opens and is then refused stays counted.
+     */
     async reconnect(ephemeralToken: string, resumptionHandle?: string): Promise<void> {
       if (!lastConfig) {
         throw new Error('No previous config to reconnect with');
       }
       retryCount++;
-      const savedRetryCount = retryCount;
       // Reuse the stored config with this handle, or none: a reconnect without a
       // handle is a fresh session, never the handle of an earlier resume.
-      const reconnectConfig = { ...lastConfig, resumptionHandle };
-      await this.connect(ephemeralToken, reconnectConfig);
-      // Restore retry count (connect() resets it, but during reconnect we need to keep tracking)
-      retryCount = savedRetryCount;
+      await open(ephemeralToken, { ...lastConfig, resumptionHandle }, resumptionHandle ? 'resume' : 'fresh', 'reconnecting');
     },
 
     /**
      * Drop this socket and open a fresh session with the same setup and no
-     * resumption handle: for a session that stopped hearing the microphone
-     * (src/lib/voice/mic-activity.ts, `unheard`). The caller feeds the new
-     * session the conversation so far.
+     * resumption handle, planned by the page (not a retry): for a session
+     * that stopped hearing the microphone (src/lib/voice/mic-activity.ts,
+     * `unheard`) and for the handover after a GoAway on a model that does not
+     * resume (reconnect-plan.ts). The caller feeds the new session the
+     * conversation so far.
      */
     async restart(ephemeralToken: string): Promise<void> {
       if (!lastConfig) throw new Error('No previous config to restart with');
-      const old = session;
-      session = null;
-      // Its close is ours: the epoch bump makes its callbacks stale.
-      connectionEpoch++;
-      try {
-        old?.close();
-      } catch {
-        // Already closed
-      }
-      await this.connect(ephemeralToken, { ...lastConfig, resumptionHandle: undefined }, 'reconnecting');
+      await open(ephemeralToken, { ...lastConfig, resumptionHandle: undefined }, 'restart', 'reconnecting');
     },
 
-    resetRetryCount() {
-      retryCount = 0;
+    /** Reconnect attempts counted since the last session that came up. */
+    retries(): number {
+      return retryCount;
     },
 
     sendAudio(base64Audio: string) {

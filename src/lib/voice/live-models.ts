@@ -36,13 +36,23 @@ export interface VoiceLiveModelProfile {
    * tools are declared without `behavior`, so they block and need none.
    */
   toolScheduling: boolean;
+  /**
+   * Whether a dropped session can be resumed with its last resumable handle
+   * (reconnect Layer 1). False on 3.8 Live: a probe on 2026-11-17 resumed
+   * with the last resumable handle every time and got 1008 "session not found
+   * or expired" every time (the note in gemini-live.ts), so a session on 3.8
+   * reconnects and hands over only to a fresh session fed the transcript
+   * (Layer 2). The one place that says it: src/lib/voice/reconnect-plan.ts reads it.
+   */
+  sessionResumption: boolean;
 }
 
 export const VOICE_LIVE_MODELS: Record<VoiceLiveModelId, VoiceLiveModelProfile> = {
-  'gemini-3.8-live': { id: 'gemini-3.8-live', toolScheduling: true },
+  'gemini-3.8-live': { id: 'gemini-3.8-live', toolScheduling: true, sessionResumption: false },
   'gemini-2.5-flash-native-audio-preview-12-2025': {
     id: 'gemini-2.5-flash-native-audio-preview-12-2025',
     toolScheduling: false,
+    sessionResumption: true,
   },
 };
 
