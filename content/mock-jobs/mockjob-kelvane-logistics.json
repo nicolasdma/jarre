@@ -1,0 +1,72 @@
+{
+  "id": "mockjob-kelvane-logistics",
+  "track": "ai",
+  "phase": "1",
+  "title": "Trabajo ficticio · Kelvane Logistics (Senior Backend Engineer, Go)",
+  "description": "Un trabajo inventado para el simulacro de llamada real: backend en Go, AWS y Kubernetes, lejos de tu stack. Sin respuestas preparadas: el entrevistador ve solo el aviso.",
+  "enroll_cards": false,
+  "activate": {
+    "summary": "Una empresa de software de logística busca un Senior Backend Engineer en Go sobre AWS y Kubernetes. Empleo a tiempo completo por medio de un Employer of Record, salario anual en dólares.",
+    "sections": [
+      {
+        "number": 1,
+        "title": "El aviso",
+        "description": "El aviso de Kelvane Logistics, como lo publicaron"
+      }
+    ],
+    "keyConcepts": [
+      "Go",
+      "AWS",
+      "Kubernetes",
+      "Kafka",
+      "Terraform"
+    ],
+    "insight": "La mayor parte del stack no es tuyo: la llamada te va a preguntar justo eso."
+  },
+  "interview": {
+    "context": "The hiring process for the role below at Kelvane Logistics. The stages: a 30-minute call with a talent partner, a 60-minute technical conversation with the engineering manager of the routing team, a system design interview, and a values interview. The candidate applied through the posting with a CV; this call is one of these conversations, held on a video call. Everything about the company and its people is fictional.",
+    "posting": "## Senior Backend Engineer, Go (Routing Platform) · Remote, Americas\n\n**Kelvane Logistics** builds the software that mid-sized carriers use to plan, dispatch and track deliveries: route planning, driver apps, live tracking for the end customer and billing. Founded in 2016 in Toronto, 210 people, Series C. Our platform plans about 1.8 million stops a day for 340 carriers in North and South America.\n\n## The team\n\nThe Routing Platform team (7 engineers, 1 engineering manager) owns the services that turn orders into routes and keep them up to date during the day: the route optimizer, the dispatch API used by carriers and partners, and the event pipeline that feeds live tracking.\n\n## What you will do\n\n- Design, build and run backend services in Go: gRPC between services, REST for partners.\n- Work with event streams on Kafka (Amazon MSK) and queues on SQS.\n- Run services on Kubernetes (Amazon EKS) with Helm and Argo CD; infrastructure in Terraform.\n- Own PostgreSQL (Amazon RDS) schemas and performance; DynamoDB for high-volume tracking data.\n- Keep the platform reliable: SLOs, dashboards and alerts in Datadog, incident response, postmortems; on-call one week in eight.\n- Review code, mentor two mid-level engineers and write design documents.\n\n## Requirements\n\n- 6+ years building backend services in production, 3+ of them in Go.\n- AWS in production: at least EKS or ECS, RDS, SQS or SNS, IAM.\n- Kubernetes: deployments, scaling, debugging pods in production.\n- Event-driven systems: Kafka or a similar broker, idempotency, retries, ordering.\n- SQL and relational data modeling; PostgreSQL preferred.\n- Infrastructure as code (Terraform).\n- Written and spoken English for design reviews and incidents.\n\n## Nice to have\n\n- Route optimization, operations research, or geospatial data (PostGIS, H3).\n- Rust or Python.\n- Experience in logistics, delivery or transportation.\n\n## What we offer\n\n- Full-time employment through our Employer of Record partner in your country.\n- USD 85,000 to 110,000 a year, depending on experience, paid monthly in your local payroll or in USD where the law allows.\n- Stock options.\n- 25 days of vacation plus public holidays; private health insurance for you and your family.\n- USD 1,500 home office budget, a new laptop, and USD 1,000 a year for learning.\n- Work hours with at least 4 hours of overlap with US Eastern time.\n\n## Our process\n\n1. Talent partner call (30 minutes).\n2. Technical conversation with the engineering manager (60 minutes).\n3. System design interview (75 minutes).\n4. Values interview with two people from other teams (45 minutes).\nWe decide within a week of the last interview.",
+    "default_style": "real-call",
+    "default_persona": "recruiter-kelvane",
+    "personas": [
+      {
+        "id": "recruiter-kelvane",
+        "name": "Rachel",
+        "label": "Rachel (talent partner de Kelvane, 30 min)",
+        "blurb": "Primera llamada: la empresa, el equipo, el stack que no tenés, el salario anual por EOR, horarios, proceso.",
+        "role": "a talent partner at Kelvane Logistics who runs the first call for the Senior Backend Engineer role and works closely with the routing team's manager",
+        "tone": "friendly, efficient and well prepared; explains the company and the team in detail; asks direct questions about each requirement and notes the answers",
+        "focus": "the candidate's backend experience, years of Go against the requirement, AWS and Kubernetes in production, Kafka and event-driven systems, Terraform, on-call and incidents, the salary expectation against the yearly range, employment through an Employer of Record, the overlap with US Eastern time, notice period and start date, why this role",
+        "pushback": "reads back each requirement the candidate does not meet and asks how much of it they have actually used; asks for a number when the candidate gives a range of experience; asks whether they would be comfortable with on-call",
+        "technical": "low",
+        "toughness": "standard",
+        "voice": "Kore"
+      },
+      {
+        "id": "tech-kelvane",
+        "name": "Tomasz",
+        "label": "Tomasz (engineering manager de Routing, 60 min)",
+        "blurb": "La ronda técnica: Go, Kafka, Kubernetes en EKS, Postgres, confiabilidad. Pregunta por todo lo del aviso aunque no lo tengas.",
+        "role": "the engineering manager of the Routing Platform team at Kelvane Logistics, a former backend engineer who still reviews code",
+        "tone": "calm, precise and fair; explains the system the team runs today and then asks how the candidate would work in it; values honesty about gaps",
+        "focus": "Go services and concurrency, gRPC and API design, Kafka consumers with idempotency and ordering, retries and dead-letter queues, Kubernetes deployments and debugging on EKS, Terraform, PostgreSQL schemas and slow queries, SLOs and incident response, and how the candidate would ramp up on what they have not used",
+        "pushback": "when the candidate answers from another stack, asks how it would be done in Go or on AWS; asks what they would look at first in a given incident; asks where exactly they used a tool they mention",
+        "technical": "high",
+        "toughness": "tough",
+        "voice": "Iapetus"
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "mockjob-kelvane-logistics-posting",
+      "name": "Kelvane Logistics: the posting",
+      "definition": "The job posting of Kelvane Logistics, a fictional company for the real-call interview mock.",
+      "section": {
+        "title": "Kelvane Logistics: the posting",
+        "markdown": "## Senior Backend Engineer, Go (Routing Platform) · Remote, Americas\n\n**Kelvane Logistics** builds the software that mid-sized carriers use to plan, dispatch and track deliveries: route planning, driver apps, live tracking for the end customer and billing. Founded in 2016 in Toronto, 210 people, Series C. Our platform plans about 1.8 million stops a day for 340 carriers in North and South America.\n\n## The team\n\nThe Routing Platform team (7 engineers, 1 engineering manager) owns the services that turn orders into routes and keep them up to date during the day: the route optimizer, the dispatch API used by carriers and partners, and the event pipeline that feeds live tracking.\n\n## What you will do\n\n- Design, build and run backend services in Go: gRPC between services, REST for partners.\n- Work with event streams on Kafka (Amazon MSK) and queues on SQS.\n- Run services on Kubernetes (Amazon EKS) with Helm and Argo CD; infrastructure in Terraform.\n- Own PostgreSQL (Amazon RDS) schemas and performance; DynamoDB for high-volume tracking data.\n- Keep the platform reliable: SLOs, dashboards and alerts in Datadog, incident response, postmortems; on-call one week in eight.\n- Review code, mentor two mid-level engineers and write design documents.\n\n## Requirements\n\n- 6+ years building backend services in production, 3+ of them in Go.\n- AWS in production: at least EKS or ECS, RDS, SQS or SNS, IAM.\n- Kubernetes: deployments, scaling, debugging pods in production.\n- Event-driven systems: Kafka or a similar broker, idempotency, retries, ordering.\n- SQL and relational data modeling; PostgreSQL preferred.\n- Infrastructure as code (Terraform).\n- Written and spoken English for design reviews and incidents.\n\n## Nice to have\n\n- Route optimization, operations research, or geospatial data (PostGIS, H3).\n- Rust or Python.\n- Experience in logistics, delivery or transportation.\n\n## What we offer\n\n- Full-time employment through our Employer of Record partner in your country.\n- USD 85,000 to 110,000 a year, depending on experience, paid monthly in your local payroll or in USD where the law allows.\n- Stock options.\n- 25 days of vacation plus public holidays; private health insurance for you and your family.\n- USD 1,500 home office budget, a new laptop, and USD 1,000 a year for learning.\n- Work hours with at least 4 hours of overlap with US Eastern time.\n\n## Our process\n\n1. Talent partner call (30 minutes).\n2. Technical conversation with the engineering manager (60 minutes).\n3. System design interview (75 minutes).\n4. Values interview with two people from other teams (45 minutes).\nWe decide within a week of the last interview."
+      }
+    }
+  ],
+  "drills": []
+}

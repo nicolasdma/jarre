@@ -116,6 +116,60 @@ The practice page's **Entrevista** tab runs a voice mock interview in English on
 - `mode` (optional): `interview` (default) or `presentation`, for a short talk to rehearse instead of a call. In a presentation the persona is the audience: it invites the learner to give the whole talk without interrupting (only "Mm-hm." if it must take a turn), then asks 3, 4 or 5 questions by depth (one more for a tough persona), judged silently as in an interview. The first item of `questions` is the talk itself (its key points are what the talk must cover); the written report judges it as the first entry and writes its summary in neutral Spanish. Only the lesson's own personas and curveballs are used, never the freelance-call defaults. The learn view calls the step "Simulacro". Example: `~/Desktop/demaria/50-aprender/presentaciones/2026-11-alcoa-plus/build-leccion-alcoa.mjs`.
 - Needs `supabase/migrations/20261111020000_resource_interview.sql` applied before seeding a lesson that has the block. Without the column the tab works with the defaults.
 
+### Real-call style, mock jobs and turn notes (2026-11-23)
+
+Above the interviewer, the learner picks **how the call is** (`INTERVIEW_STYLES` in `src/lib/interview/personas.ts`):
+
+- **Preguntas de la lección** (`guided`, the default): everything above, unchanged. One question per turn, chosen from what the candidate prepared: the drills and the answer key are in the prompt.
+- **Llamada real** (`real-call`): the call as it happens at a real company (`buildRealCallSession` in `src/lib/llm/voice-tutor-session.ts`). Small talk first, then the interviewer frames the call; it presents the company, the client, the team and the role, sometimes for minutes in a row; it mixes questions with statements, some that need a yes and some that only inform, without saying which; it covers the process, the benefits, the logistics, the contract and the money (a recruiter) or the team, the work and every part of the stack in the posting (an engineer, `technical: high`); it asks in its own words, including what candidates rarely prepare and the stack the candidate does not have; it follows up and answers the candidate's questions in character. It never coaches or evaluates out loud; the written report stays. Its prompt carries **only the job and the persona**: `context`, `posting` and the persona's fields. No lesson sections, drills, answer key, curveballs or key terms, since all of them come from what the candidate prepared. The prompt describes a manner and has no line to say (owner: "every time you put specific things in, something fails"; a test checks that the only quoted words are the end phrase). Depth sets how hard it presses (`INTERVIEW_DEPTHS[d].call`). The report judges questions with no entry in the key by what this interviewer needs for this job, and sees the posting.
+
+Two optional keys of the block go with it:
+
+- `posting`: the job posting as the company published it (English, markdown): role, stack, seniority, contract, pay, process, benefits.
+- `default_style`: `guided` or `real-call`, the style the picker opens on.
+
+**Mock jobs.** `content/mock-jobs/` has four fictional jobs (every company and person invented) for the real-call style, with no drills, cards or answer key: that is the point, nothing the interviewer asks comes from a prepared answer. The posting is also the lesson's only section, so the learn view shows it; a lesson with an interview block and no drills gets the steps Activate, Learn and Entrevista.
+
+| Lesson | Role | Interviewers |
+|---|---|---|
+| `mockjob-pocketlark-games` | Senior HTML5 Game Developer through a staffing firm (Phaser, PixiJS, Node, WebSockets, Redis; B2B in USD) | recruiter Camila, lead game engineer Nikolai |
+| `mockjob-kelvane-logistics` | Senior Backend Engineer, Go (AWS, EKS, Kafka, Terraform; employment through an EOR) | talent partner Rachel, engineering manager Tomasz (tough) |
+| `mockjob-oakhollow-learning` | Senior Front-End Engineer (React 19, Next.js App Router, accessibility, GraphQL; hourly contractor) | recruiter Priya |
+| `mockjob-threadmoss-ai` | Product Engineer, AI (Next.js, Python, LLMs, RAG, evals, pgvector; salary and equity) | head of talent Diego |
+
+Seed one with `npx tsx scripts/seed-lesson.ts content/mock-jobs/<id>.json` (`--dry-run` validates only). `src/lib/lessons/__tests__/mock-jobs.test.ts` validates the four against the lesson schema.
+
+**Turn notes.** After a real-call mock, every interviewer turn is labeled and the page offers **Descargar JSON** (`src/lib/interview/turn-notes.ts`, `POST /api/interview/turn-notes`, `src/components/practice/interview-turn-notes.tsx`). The labels are written after the call from Jarre's own transcript of the interviewer, by one call to the evaluation model (`TOKEN_BUDGETS.INTERVIEW_TURN_NOTES`), and not by a tool the interviewer calls during the call: on Gemini 3.8 Live a tool call in the middle of the voice ends the answer at that word (44 of 44 cases) and a silent tool response before the first word leaves the turn mute (`docs/tutor/02-arquitectura.md` §2), so a tool per turn would cut exactly the long turns this style wants. The model returns labels by turn number only; text and times are the transcript's. The file (`turn-notes_<lesson>_<persona>_<first time>.json`):
+
+```json
+{
+  "format": "jarre.interview-turn-notes",
+  "version": 1,
+  "exported_at": "2026-11-23T15:31:02.418Z",
+  "labeled_by": "after-call-transcript",
+  "labels_error": null,
+  "session_id": "<voice_sessions id>",
+  "lesson": { "id": "mockjob-pocketlark-games", "title": "…" },
+  "style": "real-call",
+  "depth": 2,
+  "interviewer": { "id": "recruiter-talvero", "name": "Camila", "role": "…" },
+  "notes": [
+    { "turn": 2, "line": 3, "started_at": "2026-11-23T15:00:07.000Z", "ended_at": "2026-11-23T15:00:12.500Z",
+      "text": "the interviewer's words, as transcribed",
+      "kind": "statement_expects_confirmation", "topic": "B2B contract", "asks_for": "confirm the B2B contract" }
+  ],
+  "transcript": [
+    { "line": 0, "role": "candidate", "started_at": "…", "ended_at": "…", "text": "…" }
+  ]
+}
+```
+
+- `kind`: `question`, `statement_expects_confirmation`, `statement_informs`, `small_talk`, `logistics` or `closing`; `null` when the labeling model gave none (the turn stays, with its text and times). A turn that does several things takes the kind of what it asks at its end.
+- `topic`: 2 to 6 words. `asks_for`: what the turn wants from the candidate, or `""`.
+- `started_at` / `ended_at`: wall clock (ISO, milliseconds) when the first and the latest transcription fragment of the line reached the page (`use-voice-session.ts`). That is when the text arrived, not when its audio played; the interviewer's audio can trail its text.
+- When the labeling fails, the download still works: `labels_error` says why and every note has `kind: null`.
+- The notes are not stored in the database (the transcript is, in `voice_transcripts`, as for every session): download them before leaving the page.
+
 ## Coding round
 
 A lesson for a live-coding interview adds `interview.coding` (stored with the interview block in `resources.interview`, no migration). Schema: `src/lib/coding/format.ts`. It drives two things in the learn view:

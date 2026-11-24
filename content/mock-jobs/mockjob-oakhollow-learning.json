@@ -1,0 +1,59 @@
+{
+  "id": "mockjob-oakhollow-learning",
+  "track": "ai",
+  "phase": "1",
+  "title": "Trabajo ficticio · Oakhollow Learning (Senior Front-End Engineer, React y Next.js)",
+  "description": "Un trabajo inventado para el simulacro de llamada real: front-end en React y Next.js en una empresa de educación. Sin respuestas preparadas: el entrevistador ve solo el aviso.",
+  "enroll_cards": false,
+  "activate": {
+    "summary": "Una empresa de educación en línea busca un Senior Front-End Engineer en React, Next.js y TypeScript, con foco en accesibilidad y sistema de diseño. Contratista por hora, remoto.",
+    "sections": [
+      {
+        "number": 1,
+        "title": "El aviso",
+        "description": "El aviso de Oakhollow Learning, como lo publicaron"
+      }
+    ],
+    "keyConcepts": [
+      "Next.js",
+      "React",
+      "TypeScript",
+      "accessibility",
+      "GraphQL"
+    ],
+    "insight": "Tu stack, pero con preguntas que no preparaste: accesibilidad, testing, GraphQL, el pago por hora."
+  },
+  "interview": {
+    "context": "The hiring process for the role below at Oakhollow Learning: a 30-minute call with an in-house recruiter, a 90-minute pairing session with two front-end engineers, and a call with the head of product engineering. The candidate applied through the posting with a CV; this call is the first one, on a video call. Everything about the company and its people is fictional.",
+    "posting": "## Senior Front-End Engineer (React, Next.js) · Remote contractor, Latin America\n\n**Oakhollow Learning** makes online courses and live classes for adult learners who are changing careers: data, design and project management. Founded in 2018 in Austin, 120 people, about 90,000 active students. Our learning platform is a Next.js app used every day on laptops and phones, often on slow connections.\n\n## The role\n\nYou join the Learner Experience team (5 engineers, a product designer and a product manager) that owns everything a student sees: the course player, live class pages, assignments, progress and the community space. This year we are moving the last pages from our old React single-page app to the Next.js App Router and rolling out a new design system.\n\n## What you will do\n\n- Build features end to end on the front end with React 19, Next.js (App Router, Server Components) and TypeScript.\n- Grow our design system with Tailwind CSS and Radix primitives, documented in Storybook.\n- Make every page accessible: WCAG 2.2 AA, keyboard and screen reader support, audited before each release.\n- Talk to our backend through a GraphQL API (Apollo Client), with a small amount of REST.\n- Keep pages fast: Core Web Vitals, bundle size, images and caching on Vercel.\n- Write tests that catch real bugs: Vitest and Testing Library, Playwright for the main flows.\n- Join product discussions and estimate work with the product manager and designer.\n\n## Requirements\n\n- 5+ years of professional front-end development, 3+ with React and TypeScript.\n- Next.js in production, ideally with the App Router.\n- Real experience with accessibility (you have fixed screen reader and keyboard issues yourself).\n- CSS at a deep level; Tailwind CSS.\n- GraphQL from the client side.\n- Automated testing on the front end, including end-to-end tests.\n- Fluent English: you will present your work in English every two weeks.\n\n## Nice to have\n\n- Experience with video players or live streaming on the web.\n- Internationalization; we are adding Spanish and Portuguese.\n- Some Node.js on the server.\n\n## Pay and terms\n\n- Independent contractor, full time, 40 hours a week, invoiced monthly.\n- USD 38 to 50 an hour, depending on experience.\n- 15 paid days off a year after the first three months, and your country's public holidays.\n- A yearly learning budget of USD 800 and free access to all our courses.\n- Core hours 10:00 to 15:00 US Central time.\n\n## Process\n\n1. Call with our recruiter (30 minutes).\n2. Pairing session on a small feature in our codebase (90 minutes).\n3. Call with the head of product engineering (45 minutes).\nOffers go out within ten days of the first call.",
+    "default_style": "real-call",
+    "default_persona": "recruiter-oakhollow",
+    "personas": [
+      {
+        "id": "recruiter-oakhollow",
+        "name": "Priya",
+        "label": "Priya (reclutadora de Oakhollow, 30 min)",
+        "blurb": "Primera llamada: la empresa y sus estudiantes, el equipo, React y Next.js, accesibilidad, tarifa por hora, horarios.",
+        "role": "an in-house recruiter at Oakhollow Learning who runs the first call for the front-end roles and knows the team well",
+        "tone": "enthusiastic and talkative about the company's mission; relaxed small talk; organized about the process; asks for examples",
+        "focus": "the candidate's front-end experience, React and Next.js in production, the App Router, accessibility work they did themselves, design systems, GraphQL, testing, the hourly rate against the range, the contractor terms, core hours in US Central time, availability and start date, why education",
+        "pushback": "asks for a concrete example when the candidate claims a skill; asks about each requirement of the posting the candidate did not mention; asks the candidate to give one number for the rate when they give a range",
+        "technical": "low",
+        "toughness": "standard",
+        "voice": "Kore"
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "mockjob-oakhollow-learning-posting",
+      "name": "Oakhollow Learning: the posting",
+      "definition": "The job posting of Oakhollow Learning, a fictional company for the real-call interview mock.",
+      "section": {
+        "title": "Oakhollow Learning: the posting",
+        "markdown": "## Senior Front-End Engineer (React, Next.js) · Remote contractor, Latin America\n\n**Oakhollow Learning** makes online courses and live classes for adult learners who are changing careers: data, design and project management. Founded in 2018 in Austin, 120 people, about 90,000 active students. Our learning platform is a Next.js app used every day on laptops and phones, often on slow connections.\n\n## The role\n\nYou join the Learner Experience team (5 engineers, a product designer and a product manager) that owns everything a student sees: the course player, live class pages, assignments, progress and the community space. This year we are moving the last pages from our old React single-page app to the Next.js App Router and rolling out a new design system.\n\n## What you will do\n\n- Build features end to end on the front end with React 19, Next.js (App Router, Server Components) and TypeScript.\n- Grow our design system with Tailwind CSS and Radix primitives, documented in Storybook.\n- Make every page accessible: WCAG 2.2 AA, keyboard and screen reader support, audited before each release.\n- Talk to our backend through a GraphQL API (Apollo Client), with a small amount of REST.\n- Keep pages fast: Core Web Vitals, bundle size, images and caching on Vercel.\n- Write tests that catch real bugs: Vitest and Testing Library, Playwright for the main flows.\n- Join product discussions and estimate work with the product manager and designer.\n\n## Requirements\n\n- 5+ years of professional front-end development, 3+ with React and TypeScript.\n- Next.js in production, ideally with the App Router.\n- Real experience with accessibility (you have fixed screen reader and keyboard issues yourself).\n- CSS at a deep level; Tailwind CSS.\n- GraphQL from the client side.\n- Automated testing on the front end, including end-to-end tests.\n- Fluent English: you will present your work in English every two weeks.\n\n## Nice to have\n\n- Experience with video players or live streaming on the web.\n- Internationalization; we are adding Spanish and Portuguese.\n- Some Node.js on the server.\n\n## Pay and terms\n\n- Independent contractor, full time, 40 hours a week, invoiced monthly.\n- USD 38 to 50 an hour, depending on experience.\n- 15 paid days off a year after the first three months, and your country's public holidays.\n- A yearly learning budget of USD 800 and free access to all our courses.\n- Core hours 10:00 to 15:00 US Central time.\n\n## Process\n\n1. Call with our recruiter (30 minutes).\n2. Pairing session on a small feature in our codebase (90 minutes).\n3. Call with the head of product engineering (45 minutes).\nOffers go out within ten days of the first call."
+      }
+    }
+  ],
+  "drills": []
+}

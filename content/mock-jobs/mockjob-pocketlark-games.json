@@ -1,0 +1,72 @@
+{
+  "id": "mockjob-pocketlark-games",
+  "track": "ai",
+  "phase": "1",
+  "title": "Trabajo ficticio · Talvero Systems para Pocketlark Games (Senior HTML5 Game Developer)",
+  "description": "Un trabajo inventado para el simulacro de llamada real: una empresa de staffing coloca a un desarrollador de juegos HTML5 en un estudio de juegos de navegador. Sin respuestas preparadas: el entrevistador ve solo el aviso.",
+  "enroll_cards": false,
+  "activate": {
+    "summary": "Una consultora de staffing busca un Senior HTML5 Game Developer para un estudio cliente de juegos casuales multijugador en el navegador. Contrato B2B en dólares, remoto en Latinoamérica.",
+    "sections": [
+      {
+        "number": 1,
+        "title": "El aviso",
+        "description": "El aviso de Talvero Systems · Pocketlark Games, como lo publicaron"
+      }
+    ],
+    "keyConcepts": [
+      "Phaser",
+      "PixiJS",
+      "WebSockets",
+      "Redis",
+      "B2B"
+    ],
+    "insight": "Una llamada con alguien que no sabe qué preparaste: escuchá qué pregunta, qué afirma y qué te pide que confirmes."
+  },
+  "interview": {
+    "context": "The hiring process for the role below at Talvero Systems, a software staffing company that places developers inside client teams, here with its client Pocketlark Games. The stages: a 30-minute first call with a Talvero recruiter, a 60-minute technical conversation with Pocketlark's lead game engineer, a take-home or live exercise, and a short final call with Pocketlark's head of studio. The candidate applied through the posting with a CV; this call is one of these conversations, held on a video call. Everything about both companies and their people is fictional.",
+    "posting": "## Senior HTML5 Game Developer (B2B, remote, Latin America)\n\n**Talvero Systems** is a software services company founded in 2009, with about 650 engineers in nine countries. We place senior developers inside our clients' teams for the long term: you work with the client every day, and Talvero takes care of your contract, payments, equipment budget and career.\n\n**Our client, Pocketlark Games**, is an independent studio founded in 2011 that makes casual and social browser games: card games, word games and real-time party games for up to eight players. Its games run on its own portal and inside partner media sites, with about 4 million monthly players and peaks of 60,000 concurrent players on weekend evenings. The team is 35 people, 14 of them engineers, spread between the US East Coast and Latin America.\n\n## The role\n\nYou join the multiplayer team that builds Pocketlark's new real-time party games and moves two older titles to a new engine. You own features from the game client to the server: gameplay, lobbies and matchmaking, leaderboards, and the performance of the game on low-end phones.\n\n## What you will do\n\n- Build game clients in TypeScript with Phaser 3, and PixiJS where the studio needs custom rendering.\n- Write and run the Node.js game servers: authoritative game state over WebSockets, client prediction and reconciliation, rooms and matchmaking.\n- Keep the games fast on old Android phones and in in-app browsers: frame time, memory, texture atlases, asset loading.\n- Work with PostgreSQL for accounts and progress, and Redis for sessions, leaderboards and pub/sub between servers.\n- Get the servers through traffic spikes: load tests before launches, autoscaling, monitoring and on-call once a month.\n- Use AI coding agents in your daily work and review what they produce, as the rest of the team does.\n\n## Requirements\n\n- 6+ years of professional software development, 4+ of them shipping HTML5 or browser games.\n- Strong TypeScript and JavaScript; Canvas or WebGL.\n- Phaser or PixiJS in production; Three.js is a plus.\n- Real-time multiplayer with WebSockets, including prediction and reconciliation.\n- Node.js on the server; PostgreSQL and Redis.\n- English at a level to discuss technical decisions every day with a US team.\n- Overlap of at least 5 hours with US Eastern time (9:00 to 14:00 ET).\n\n## Nice to have\n\n- Go or C# on the server.\n- Experience with ad SDKs and web monetization.\n- Docker and a cloud provider (the studio runs on Google Cloud).\n\n## Contract and pay\n\n- B2B contractor agreement with Talvero, full time, 40 hours a week.\n- USD 4,500 to 6,000 a month, paid monthly in US dollars to your company or personal account.\n- 20 paid days off a year, paid public holidays of your country, and 5 paid sick days.\n- USD 1,200 a year for equipment and USD 600 for courses and conferences.\n- English classes, a yearly performance review with a rate review.\n\n## Process\n\n1. First call with a Talvero recruiter (30 minutes).\n2. Technical conversation with Pocketlark's lead game engineer (60 minutes).\n3. A short exercise: a take-home of about four hours, or a live 60-minute session, your choice.\n4. Final call with Pocketlark's head of studio (30 minutes).\nThe process takes two to three weeks. We start within two weeks of the offer.",
+    "default_style": "real-call",
+    "default_persona": "recruiter-talvero",
+    "personas": [
+      {
+        "id": "recruiter-talvero",
+        "name": "Camila",
+        "label": "Camila (reclutadora de Talvero, 30 min)",
+        "blurb": "Primera llamada: la consultora, el estudio cliente, el rol, B2B, la plata, horarios, proceso. Habla mucho y confirma condiciones.",
+        "role": "a senior technical recruiter at Talvero Systems who runs the first call for the Pocketlark Games role and has placed several developers with this client before",
+        "tone": "warm, chatty and organized; tells the story of the company and the client at length, with pride; checks English and clarity; confirms each condition of the contract before moving on",
+        "focus": "the candidate's background and the games they shipped, years of HTML5 games against the requirement, Phaser and PixiJS, real-time multiplayer, the B2B contractor model and payment in dollars, the pay range against their expectation, the overlap with US Eastern time, notice period and start date, working through a staffing company with an end client, why they are looking now",
+        "pushback": "asks for a concrete example when an answer stays general; reads back a requirement the candidate does not meet and asks how they see it; comes back to the money and the start date until they are clear",
+        "technical": "low",
+        "toughness": "standard",
+        "voice": "Kore"
+      },
+      {
+        "id": "tech-pocketlark",
+        "name": "Nikolai",
+        "label": "Nikolai (líder técnico de Pocketlark, 60 min)",
+        "blurb": "La ronda técnica: netcode, Phaser y PixiJS, rendimiento en celulares, Redis, picos de tráfico, agentes.",
+        "role": "the lead game engineer at Pocketlark Games, who runs the technical conversation and would be the candidate's lead",
+        "tone": "direct, friendly, curious; comfortable with silence; tells how the team works today before asking how the candidate would do it",
+        "focus": "authoritative servers, prediction and reconciliation, rooms and matchmaking, Phaser and PixiJS internals, frame time and memory on old phones, texture atlases and loading, Redis for leaderboards and pub/sub, load tests and traffic spikes, how the candidate works with AI coding agents and checks their output",
+        "pushback": "asks how something was measured; asks what would break first with ten times the players; when the candidate has not used something in the posting, asks how they would ramp up on it",
+        "technical": "high",
+        "toughness": "standard",
+        "voice": "Schedar"
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "mockjob-pocketlark-games-posting",
+      "name": "Talvero Systems · Pocketlark Games: the posting",
+      "definition": "The job posting of Talvero Systems · Pocketlark Games, a fictional company for the real-call interview mock.",
+      "section": {
+        "title": "Talvero Systems · Pocketlark Games: the posting",
+        "markdown": "## Senior HTML5 Game Developer (B2B, remote, Latin America)\n\n**Talvero Systems** is a software services company founded in 2009, with about 650 engineers in nine countries. We place senior developers inside our clients' teams for the long term: you work with the client every day, and Talvero takes care of your contract, payments, equipment budget and career.\n\n**Our client, Pocketlark Games**, is an independent studio founded in 2011 that makes casual and social browser games: card games, word games and real-time party games for up to eight players. Its games run on its own portal and inside partner media sites, with about 4 million monthly players and peaks of 60,000 concurrent players on weekend evenings. The team is 35 people, 14 of them engineers, spread between the US East Coast and Latin America.\n\n## The role\n\nYou join the multiplayer team that builds Pocketlark's new real-time party games and moves two older titles to a new engine. You own features from the game client to the server: gameplay, lobbies and matchmaking, leaderboards, and the performance of the game on low-end phones.\n\n## What you will do\n\n- Build game clients in TypeScript with Phaser 3, and PixiJS where the studio needs custom rendering.\n- Write and run the Node.js game servers: authoritative game state over WebSockets, client prediction and reconciliation, rooms and matchmaking.\n- Keep the games fast on old Android phones and in in-app browsers: frame time, memory, texture atlases, asset loading.\n- Work with PostgreSQL for accounts and progress, and Redis for sessions, leaderboards and pub/sub between servers.\n- Get the servers through traffic spikes: load tests before launches, autoscaling, monitoring and on-call once a month.\n- Use AI coding agents in your daily work and review what they produce, as the rest of the team does.\n\n## Requirements\n\n- 6+ years of professional software development, 4+ of them shipping HTML5 or browser games.\n- Strong TypeScript and JavaScript; Canvas or WebGL.\n- Phaser or PixiJS in production; Three.js is a plus.\n- Real-time multiplayer with WebSockets, including prediction and reconciliation.\n- Node.js on the server; PostgreSQL and Redis.\n- English at a level to discuss technical decisions every day with a US team.\n- Overlap of at least 5 hours with US Eastern time (9:00 to 14:00 ET).\n\n## Nice to have\n\n- Go or C# on the server.\n- Experience with ad SDKs and web monetization.\n- Docker and a cloud provider (the studio runs on Google Cloud).\n\n## Contract and pay\n\n- B2B contractor agreement with Talvero, full time, 40 hours a week.\n- USD 4,500 to 6,000 a month, paid monthly in US dollars to your company or personal account.\n- 20 paid days off a year, paid public holidays of your country, and 5 paid sick days.\n- USD 1,200 a year for equipment and USD 600 for courses and conferences.\n- English classes, a yearly performance review with a rate review.\n\n## Process\n\n1. First call with a Talvero recruiter (30 minutes).\n2. Technical conversation with Pocketlark's lead game engineer (60 minutes).\n3. A short exercise: a take-home of about four hours, or a live 60-minute session, your choice.\n4. Final call with Pocketlark's head of studio (30 minutes).\nThe process takes two to three weeks. We start within two weeks of the offer."
+      }
+    }
+  ],
+  "drills": []
+}

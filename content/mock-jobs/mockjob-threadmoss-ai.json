@@ -1,0 +1,59 @@
+{
+  "id": "mockjob-threadmoss-ai",
+  "track": "ai",
+  "phase": "1",
+  "title": "Trabajo ficticio · Threadmoss (Product Engineer, AI)",
+  "description": "Un trabajo inventado para el simulacro de llamada real: un producto de IA para equipos de soporte, en una startup chica. Sin respuestas preparadas: el entrevistador ve solo el aviso.",
+  "enroll_cards": false,
+  "activate": {
+    "summary": "Una startup que hace un asistente de IA para equipos de atención al cliente busca un Product Engineer: TypeScript, Next.js, Python, LLMs, RAG y evaluaciones. Salario más acciones.",
+    "sections": [
+      {
+        "number": 1,
+        "title": "El aviso",
+        "description": "El aviso de Threadmoss, como lo publicaron"
+      }
+    ],
+    "keyConcepts": [
+      "LLM",
+      "RAG",
+      "evals",
+      "pgvector",
+      "equity"
+    ],
+    "insight": "Una startup chica pregunta distinto: producto, velocidad, cómo medís si la IA anda, y la parte en acciones."
+  },
+  "interview": {
+    "context": "The hiring process for the role below at Threadmoss, a small startup: a 30-minute call with the head of talent, a technical conversation with the CTO, a paid one-day trial project, and a call with the CEO. The candidate applied through the posting with a CV; this call is the first one, on a video call. Everything about the company and its people is fictional.",
+    "posting": "## Product Engineer, AI · Remote (Americas)\n\n**Threadmoss** builds an AI assistant for customer support teams. It reads a company's help center, past tickets and internal docs, drafts answers for agents, and resolves simple tickets on its own. Founded in 2024, 18 people, seed round of USD 9 million. 140 companies use it, from online stores to software companies, in English, Spanish and Portuguese.\n\n## The role\n\nA product engineer here owns features from the first conversation with a customer to the metric that shows they work. You will work on the parts of the product where the AI meets the user: the agent inbox, the answer drafts, the knowledge sources and the tools that tell a team how well the assistant is doing.\n\n## What you will do\n\n- Build product features in TypeScript with Next.js and React, and APIs in Node.js.\n- Work on our AI services in Python (FastAPI): retrieval over customer documents, prompts, tool calls and model routing between providers.\n- Build and run evaluations: test sets from real tickets, automatic grading, and checks before every prompt or model change.\n- Work with PostgreSQL and pgvector for retrieval, Redis for queues, and background jobs.\n- Talk to customers every week, watch how their agents use the product, and turn that into what we build next.\n- Ship small changes every day; we deploy many times a day.\n\n## Requirements\n\n- 4+ years building web products in production, end to end.\n- Strong TypeScript and React; Next.js.\n- Hands-on work with LLM APIs in a product: prompts, structured output, tool calling, streaming.\n- Retrieval-augmented generation: chunking, embeddings, vector search, and knowing when it fails.\n- A way of measuring whether an AI feature works, beyond trying it by hand.\n- Python at a working level.\n- English for daily work; Spanish or Portuguese is a plus, since many of our customers use them.\n\n## Nice to have\n\n- Experience in customer support tools or helpdesks.\n- Fine-tuning or running open models.\n- You have built a product of your own.\n\n## Compensation\n\n- USD 90,000 to 120,000 a year as a full-time contractor, paid monthly.\n- Equity: 0.10 % to 0.25 % in stock options, four-year vesting with a one-year cliff.\n- 4 weeks of paid time off; flexible hours with 4 hours of overlap with US Eastern time.\n- A yearly team trip, a laptop, and a monthly budget for AI tools.\n\n## Process\n\n1. Call with our head of talent (30 minutes).\n2. Technical conversation with our CTO (60 minutes).\n3. A paid trial day on a real, small problem (USD 600).\n4. Call with our CEO (30 minutes).\nWe move fast: usually two weeks from first call to offer.",
+    "default_style": "real-call",
+    "default_persona": "recruiter-threadmoss",
+    "personas": [
+      {
+        "id": "recruiter-threadmoss",
+        "name": "Diego",
+        "label": "Diego (head of talent de Threadmoss, 30 min)",
+        "blurb": "Primera llamada en una startup: la historia, el producto, IA en producción, evaluaciones, salario y acciones, velocidad.",
+        "role": "the head of talent at Threadmoss, an early employee who runs every first call and knows the product, the customers and the founders well",
+        "tone": "casual, fast and friendly; tells the founding story and the product at length and with energy; jokes a little; checks fit with a small, fast team",
+        "focus": "products the candidate built end to end, LLMs in production, retrieval and its failures, how they measure whether an AI feature works, Python, talking to customers, working fast in a small team, the salary expectation, how they see the equity, the overlap with US Eastern time, start date, Spanish or Portuguese, why a startup now",
+        "pushback": "asks what the result was and how they knew; asks about each requirement the candidate did not bring up; asks how they would feel about a paid trial day; comes back to the salary and the equity until both are clear",
+        "technical": "medium",
+        "toughness": "standard",
+        "voice": "Schedar"
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "mockjob-threadmoss-ai-posting",
+      "name": "Threadmoss: the posting",
+      "definition": "The job posting of Threadmoss, a fictional company for the real-call interview mock.",
+      "section": {
+        "title": "Threadmoss: the posting",
+        "markdown": "## Product Engineer, AI · Remote (Americas)\n\n**Threadmoss** builds an AI assistant for customer support teams. It reads a company's help center, past tickets and internal docs, drafts answers for agents, and resolves simple tickets on its own. Founded in 2024, 18 people, seed round of USD 9 million. 140 companies use it, from online stores to software companies, in English, Spanish and Portuguese.\n\n## The role\n\nA product engineer here owns features from the first conversation with a customer to the metric that shows they work. You will work on the parts of the product where the AI meets the user: the agent inbox, the answer drafts, the knowledge sources and the tools that tell a team how well the assistant is doing.\n\n## What you will do\n\n- Build product features in TypeScript with Next.js and React, and APIs in Node.js.\n- Work on our AI services in Python (FastAPI): retrieval over customer documents, prompts, tool calls and model routing between providers.\n- Build and run evaluations: test sets from real tickets, automatic grading, and checks before every prompt or model change.\n- Work with PostgreSQL and pgvector for retrieval, Redis for queues, and background jobs.\n- Talk to customers every week, watch how their agents use the product, and turn that into what we build next.\n- Ship small changes every day; we deploy many times a day.\n\n## Requirements\n\n- 4+ years building web products in production, end to end.\n- Strong TypeScript and React; Next.js.\n- Hands-on work with LLM APIs in a product: prompts, structured output, tool calling, streaming.\n- Retrieval-augmented generation: chunking, embeddings, vector search, and knowing when it fails.\n- A way of measuring whether an AI feature works, beyond trying it by hand.\n- Python at a working level.\n- English for daily work; Spanish or Portuguese is a plus, since many of our customers use them.\n\n## Nice to have\n\n- Experience in customer support tools or helpdesks.\n- Fine-tuning or running open models.\n- You have built a product of your own.\n\n## Compensation\n\n- USD 90,000 to 120,000 a year as a full-time contractor, paid monthly.\n- Equity: 0.10 % to 0.25 % in stock options, four-year vesting with a one-year cliff.\n- 4 weeks of paid time off; flexible hours with 4 hours of overlap with US Eastern time.\n- A yearly team trip, a laptop, and a monthly budget for AI tools.\n\n## Process\n\n1. Call with our head of talent (30 minutes).\n2. Technical conversation with our CTO (60 minutes).\n3. A paid trial day on a real, small problem (USD 600).\n4. Call with our CEO (30 minutes).\nWe move fast: usually two weeks from first call to offer."
+      }
+    }
+  ],
+  "drills": []
+}
