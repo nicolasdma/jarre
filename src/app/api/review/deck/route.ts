@@ -25,41 +25,49 @@ export const GET = withAuth(async (_request, { supabase, user }) => {
   try {
     const now = new Date().toISOString();
 
-    // Get all concepts with their phases
-    const { data: concepts, error: conceptError } = await supabase
-      .from(TABLES.concepts)
-      .select('id, name, phase')
-      .order('phase', { ascending: true });
+    // Four independent reads: one round trip instead of four in a row.
+    const [
+      { data: concepts, error: conceptError },
+      { data: progressRows },
+      { data: questionSchedules },
+      { data: cardSchedules },
+    ] = await Promise.all([
+      // Get all concepts with their phases
+      supabase
+        .from(TABLES.concepts)
+        .select('id, name, phase')
+        .order('phase', { ascending: true }),
+
+      // Get user's mastery levels
+      supabase
+        .from(TABLES.conceptProgress)
+        .select('concept_id, level')
+        .eq('user_id', user.id),
+
+      // Count total cards per concept (both question_bank + concept_cards in review_schedule)
+      // We need to do two queries: one for question_bank and one for concept_cards
+      supabase
+        .from(TABLES.reviewSchedule)
+        .select('question_id, next_review_at, question_bank!inner(concept_id)')
+        .eq('user_id', user.id)
+        .not('question_id', 'is', null),
+
+      supabase
+        .from(TABLES.reviewSchedule)
+        .select('card_id, next_review_at, concept_cards!inner(concept_id)')
+        .eq('user_id', user.id)
+        .not('card_id', 'is', null),
+    ]);
 
     if (conceptError) {
       log.error('Error fetching concepts:', conceptError);
       return NextResponse.json({ error: 'Failed to fetch concepts' }, { status: 500 });
     }
 
-    // Get user's mastery levels
-    const { data: progressRows } = await supabase
-      .from(TABLES.conceptProgress)
-      .select('concept_id, level')
-      .eq('user_id', user.id);
-
     const masteryMap = new Map<string, number>();
     for (const row of (progressRows || [])) {
       masteryMap.set(row.concept_id, parseMasteryLevel(row.level));
     }
-
-    // Count total cards per concept (both question_bank + concept_cards in review_schedule)
-    // We need to do two queries: one for question_bank and one for concept_cards
-    const { data: questionSchedules } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('question_id, next_review_at, question_bank!inner(concept_id)')
-      .eq('user_id', user.id)
-      .not('question_id', 'is', null);
-
-    const { data: cardSchedules } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('card_id, next_review_at, concept_cards!inner(concept_id)')
-      .eq('user_id', user.id)
-      .not('card_id', 'is', null);
 
     // Build per-concept counts
     const conceptStats = new Map<string, { total: number; due: number; nextDue: string | null }>();

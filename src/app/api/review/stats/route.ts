@@ -15,34 +15,38 @@ export const GET = withAuth(async (_request, { supabase, user }) => {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
-    // Count due cards
-    const { count: totalDue } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .lte('next_review_at', now);
+    // Four independent reads: one round trip instead of four in a row.
+    const [{ count: totalDue }, { count: completedToday }, { data: streakData }, { count: totalCards }] =
+      await Promise.all([
+        // Count due cards
+        supabase
+          .from(TABLES.reviewSchedule)
+          .select('*', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .lte('next_review_at', now),
 
-    // Count cards reviewed today
-    const { count: completedToday } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .gte('last_reviewed_at', todayStart.toISOString());
+        // Count cards reviewed today
+        supabase
+          .from(TABLES.reviewSchedule)
+          .select('*', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .gte('last_reviewed_at', todayStart.toISOString()),
 
-    // Get longest current streak across all cards
-    const { data: streakData } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('streak')
-      .eq('user_id', user.id)
-      .order('streak', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+        // Get longest current streak across all cards
+        supabase
+          .from(TABLES.reviewSchedule)
+          .select('streak')
+          .eq('user_id', user.id)
+          .order('streak', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
 
-    // Total cards in schedule
-    const { count: totalCards } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id);
+        // Total cards in schedule
+        supabase
+          .from(TABLES.reviewSchedule)
+          .select('*', { count: 'exact', head: true })
+          .eq('user_id', user.id),
+      ]);
 
     return NextResponse.json({
       totalDue: totalDue || 0,

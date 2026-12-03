@@ -25,12 +25,77 @@ export const GET = withAuth(async (_request, { supabase, user }) => {
   try {
     const now = new Date().toISOString();
 
-    // Daily cap: check how many cards were already reviewed today
-    const { count: reviewedToday } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .gte('last_reviewed_at', todayStart());
+    // The daily count and both due lists are read at once: one round trip
+    // instead of three in a row. The lists are read at the largest size the
+    // cap allows and trimmed to what the count leaves (below), which is the
+    // same prefix a query limited to that size returns.
+    const maxFetch = REVIEW_SESSION_CAP * 3;
+    const [{ count: reviewedToday }, questionResult, cardResult] = await Promise.all([
+      // Daily cap: check how many cards were already reviewed today
+      supabase
+        .from(TABLES.reviewSchedule)
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .gte('last_reviewed_at', todayStart()),
+
+      // Fetch question_bank-based due cards
+      supabase
+        .from(TABLES.reviewSchedule)
+        .select(`
+          id,
+          question_id,
+          streak,
+          repetition_count,
+          next_review_at,
+          question_bank!inner (
+            id,
+            concept_id,
+            question_text,
+            type,
+            difficulty,
+            format,
+            options,
+            correct_answer,
+            explanation,
+            expected_answer,
+            concepts!concept_id (
+              name
+            )
+          )
+        `)
+        .eq('user_id', user.id)
+        .lte('next_review_at', now)
+        .not('question_id', 'is', null)
+        .order('next_review_at', { ascending: true })
+        .limit(maxFetch),
+
+      // Fetch concept_card-based due cards
+      supabase
+        .from(TABLES.reviewSchedule)
+        .select(`
+          id,
+          card_id,
+          streak,
+          repetition_count,
+          next_review_at,
+          concept_cards!inner (
+            id,
+            concept_id,
+            card_type,
+            front_content,
+            back_content,
+            difficulty,
+            concepts!concept_id (
+              name
+            )
+          )
+        `)
+        .eq('user_id', user.id)
+        .lte('next_review_at', now)
+        .not('card_id', 'is', null)
+        .order('next_review_at', { ascending: true })
+        .limit(maxFetch),
+    ]);
 
     const dailyRemaining = Math.max(0, REVIEW_SESSION_CAP - (reviewedToday || 0));
 
@@ -40,68 +105,15 @@ export const GET = withAuth(async (_request, { supabase, user }) => {
 
     const fetchLimit = dailyRemaining * 3;
 
-    // Fetch question_bank-based due cards
-    const { data: questionDue, error: qError } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select(`
-        id,
-        question_id,
-        streak,
-        repetition_count,
-        next_review_at,
-        question_bank!inner (
-          id,
-          concept_id,
-          question_text,
-          type,
-          difficulty,
-          format,
-          options,
-          correct_answer,
-          explanation,
-          expected_answer,
-          concepts!concept_id (
-            name
-          )
-        )
-      `)
-      .eq('user_id', user.id)
-      .lte('next_review_at', now)
-      .not('question_id', 'is', null)
-      .order('next_review_at', { ascending: true })
-      .limit(fetchLimit);
-
+    const { error: qError } = questionResult;
     if (qError) {
       log.error('Error fetching question due cards:', qError);
       return NextResponse.json({ error: 'Failed to fetch due cards' }, { status: 500 });
     }
+    const questionDue = (questionResult.data || []).slice(0, fetchLimit);
 
-    // Fetch concept_card-based due cards
-    const { data: cardDue, error: cError } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select(`
-        id,
-        card_id,
-        streak,
-        repetition_count,
-        next_review_at,
-        concept_cards!inner (
-          id,
-          concept_id,
-          card_type,
-          front_content,
-          back_content,
-          difficulty,
-          concepts!concept_id (
-            name
-          )
-        )
-      `)
-      .eq('user_id', user.id)
-      .lte('next_review_at', now)
-      .not('card_id', 'is', null)
-      .order('next_review_at', { ascending: true })
-      .limit(fetchLimit);
+    const { error: cError } = cardResult;
+    const cardDue = (cardResult.data || []).slice(0, fetchLimit);
 
     if (cError) {
       log.error('Error fetching concept card due cards:', cError);
