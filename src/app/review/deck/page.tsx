@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
-import { Header } from '@/components/header';
+import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
 import type { Language } from '@/lib/translations';
 import { DeckOverview } from './deck-overview';
@@ -12,17 +12,15 @@ export const metadata: Metadata = {
 };
 
 export default async function DeckPage() {
-  const { supabase, user } = await getSession();
+  const { user } = await getSession();
 
   if (!user) {
     redirect('/login');
   }
 
-  const { data: profile } = await supabase
-    .from('user_profiles')
-    .select('language')
-    .eq('id', user.id)
-    .single();
+  // The header's queries start now; the profile is the one it reads too.
+  preloadHeader();
+  const profile = await getProfile();
 
   const lang = (profile?.language || 'es') as Language;
 

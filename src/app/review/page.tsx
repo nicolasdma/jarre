@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
-import { Header } from '@/components/header';
+import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
 import { t, type Language } from '@/lib/translations';
 import { REVIEW_SESSION_CAP, todayStart } from '@/lib/review-scoring';
@@ -19,42 +19,34 @@ export default async function ReviewPage() {
     redirect('/login');
   }
 
-  // Get user language
-  const { data: profile } = await supabase
-    .from('user_profiles')
-    .select('language')
-    .eq('id', user.id)
-    .single();
+  preloadHeader();
 
-  const lang = (profile?.language || 'es') as Language;
-
+  // One round of parallel queries: the profile (shared with the header), the
+  // cards reviewed today (daily cap), the cards due now and the total.
   const now = new Date().toISOString();
-
-  // Count cards reviewed today (daily cap)
-  const { count: reviewedToday } = await supabase
-    .from('review_schedule')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .gte('last_reviewed_at', todayStart());
-
-  const dailyRemaining = Math.max(0, REVIEW_SESSION_CAP - (reviewedToday || 0));
-
-  // Count actually due cards, capped by daily remaining
-  let dueCount = 0;
-  if (dailyRemaining > 0) {
-    const { count } = await supabase
+  const [profile, { count: reviewedToday }, { count: due }, { count: totalCards }] = await Promise.all([
+    getProfile(),
+    supabase
       .from('review_schedule')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', user.id)
-      .lte('next_review_at', now);
-    dueCount = Math.min(count || 0, dailyRemaining);
-  }
+      .gte('last_reviewed_at', todayStart()),
+    supabase
+      .from('review_schedule')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .lte('next_review_at', now),
+    supabase
+      .from('review_schedule')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id),
+  ]);
 
-  // Get total cards in the system
-  const { count: totalCards } = await supabase
-    .from('review_schedule')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', user.id);
+  const lang = (profile?.language || 'es') as Language;
+
+  // Due cards, capped by what is left of today's session.
+  const dailyRemaining = Math.max(0, REVIEW_SESSION_CAP - (reviewedToday || 0));
+  const dueCount = dailyRemaining > 0 ? Math.min(due || 0, dailyRemaining) : 0;
 
   return (
     <div className="min-h-screen bg-j-bg">
