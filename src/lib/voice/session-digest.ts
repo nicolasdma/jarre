@@ -74,18 +74,20 @@ export interface FinalizeResult {
 
 /** Closes a session. Idempotent: an `ended_at` already set is kept. */
 export async function finalizeSession(admin: SupabaseClient, p: FinalizeParams): Promise<FinalizeResult> {
-  const { data: session, error } = await admin
-    .from(TABLES.voiceSessions)
-    .select('started_at, ended_at, session_type')
-    .eq('id', p.sessionId)
-    .eq('user_id', p.userId)
-    .single();
+  // The session and its transcript count are read at the same time.
+  const [{ data: session, error }, { count }] = await Promise.all([
+    admin
+      .from(TABLES.voiceSessions)
+      .select('started_at, ended_at, session_type')
+      .eq('id', p.sessionId)
+      .eq('user_id', p.userId)
+      .single(),
+    admin
+      .from(TABLES.voiceTranscripts)
+      .select('id', { count: 'exact', head: true })
+      .eq('session_id', p.sessionId),
+  ]);
   if (error || !session) throw new Error(`session not found: ${p.sessionId}`);
-
-  const { count } = await admin
-    .from(TABLES.voiceTranscripts)
-    .select('id', { count: 'exact', head: true })
-    .eq('session_id', p.sessionId);
 
   const endedAt = session.ended_at ?? p.endedAt ?? new Date().toISOString();
   const base = {

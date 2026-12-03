@@ -12,7 +12,7 @@
  * - Uses admin client to avoid per-chunk auth overhead in the hot path
  */
 
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { badRequest, errorResponse, jsonOk } from '@/lib/api/errors';
 import { TABLES } from '@/lib/db/tables';
 import { createAdminClient } from '@/lib/supabase/server';
@@ -133,15 +133,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     // When anything last happened: lets the next context request close a
-    // session the client never ended (tab killed, crash). Best effort.
-    const { error: touchError } = await admin
-      .from(TABLES.voiceSessions)
-      .update({ last_activity_at: new Date().toISOString() })
-      .eq('id', sessionId)
-      .eq('user_id', tokenPayload.uid);
-    if (touchError && !isMissingSchema(touchError)) {
-      log.warn(`last_activity_at not updated sid=${sessionId}: ${touchError.message}`);
-    }
+    // session the client never ended (tab killed, crash). Best effort, so it
+    // is written after the response (`after`), not before it. Losing it
+    // (the function dies first) costs nothing until the session has had no
+    // other activity for STALE_SESSION_MS (15 min).
+    const touchedAt = new Date().toISOString();
+    after(async () => {
+      const { error: touchError } = await admin
+        .from(TABLES.voiceSessions)
+        .update({ last_activity_at: touchedAt })
+        .eq('id', sessionId)
+        .eq('user_id', tokenPayload.uid);
+      if (touchError && !isMissingSchema(touchError)) {
+        log.warn(`last_activity_at not updated sid=${sessionId}: ${touchError.message}`);
+      }
+    });
 
     return jsonOk({ ok: true, accepted: rows.length });
   } catch (error) {
