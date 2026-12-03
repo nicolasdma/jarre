@@ -4,6 +4,14 @@
  *
  *   npx tsx scripts/seed-lesson.ts <lesson.json> [--user <uuid>] [--tts] [--dry-run] [--enroll | --no-enroll]
  *
+ * Library tab and folder: the lesson's `track` and `phase` (docs/lesson-format.md).
+ *   track "entrevistas": phase "1" real interviews, "2" your projects, "3" calls
+ *     and sales, "4" videos and presentations, "5" fictional jobs, "6" technical
+ *     topics. Every interview lesson goes here.
+ *   track "ana": phase "1" data integrity (ALCOA+), for Ana's practice.
+ *   track "ai" / "travel" / "aventura": the curricula of those tabs.
+ * A new lesson goes first in its phase; a re-seeded one keeps its place.
+ *
  * Writes: concepts, resources, resource_concepts, resource_sections,
  * inline_quizzes, question_bank, concept_cards, lesson_drills, drill audio in
  * the `lesson-audio` bucket; for the owner, unless enrollment is off:
@@ -40,6 +48,7 @@ import {
   cardContentKey,
   drillAudioPath,
   drillSegments,
+  lessonSortOrder,
   mapCard,
   mapQuiz,
   normalizeSectionMarkdown,
@@ -82,7 +91,14 @@ function parseArgs(argv: string[]): Args {
     else if (!a.startsWith('--')) args.file = a;
     else throw new Error(`Unknown flag ${a}`);
   }
-  if (!args.file) throw new Error('Usage: npx tsx scripts/seed-lesson.ts <lesson.json> [--user <uuid>] [--tts] [--dry-run] [--enroll | --no-enroll]');
+  if (!args.file) {
+    throw new Error([
+      'Usage: npx tsx scripts/seed-lesson.ts <lesson.json> [--user <uuid>] [--tts] [--dry-run] [--enroll | --no-enroll]',
+      'The tab comes from the lesson\'s "track" and "phase": interviews go to "entrevistas"',
+      '(phase 1 real interviews, 2 projects, 3 calls and sales, 4 videos, 5 fictional jobs, 6 technical topics),',
+      'Ana\'s lessons to "ana" (phase 1).',
+    ].join('\n'));
+  }
   return args;
 }
 
@@ -246,6 +262,16 @@ async function main() {
     updated_at: now,
   })), { onConflict: 'id' }));
 
+  // Its place in the phase: kept when re-seeding, first in the phase when new.
+  const existing = await must('resources (sort order)', db.from(TABLES.resources)
+    .select('sort_order').eq('id', resourceId).maybeSingle());
+  const phaseRows = existing ? [] : await must('resources (phase order)', db.from(TABLES.resources)
+    .select('sort_order').eq('track', lesson.track).eq('phase', lesson.phase).is('created_by', null));
+  const sortOrder = lessonSortOrder(
+    (existing as { sort_order: number } | null)?.sort_order,
+    ((phaseRows ?? []) as Array<{ sort_order: number }>).map((r) => r.sort_order),
+  );
+
   // Resource: core curriculum (created_by NULL), no source URL (nothing to ingest).
   await must('resources', db.from(TABLES.resources).upsert({
     id: resourceId,
@@ -256,7 +282,7 @@ async function main() {
     phase: lesson.phase,
     description: lesson.description,
     estimated_hours: Math.max(0.5, Math.round(lesson.concepts.length * 0.25 * 2) / 2),
-    sort_order: 0,
+    sort_order: sortOrder,
     curriculum_source: 'core',
     is_archived: false,
     created_by: null,

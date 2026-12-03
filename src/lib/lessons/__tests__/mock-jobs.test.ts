@@ -19,6 +19,7 @@ describe('mock job lessons', () => {
   it('have no drills, cards or answer key, and open in the real-call style', () => {
     for (const { lesson } of lessons) {
       expect(lesson.id.startsWith('mockjob-')).toBe(true);
+      expect([lesson.track, lesson.phase]).toEqual(['entrevistas', '5']);
       expect(lesson.drills).toEqual([]);
       expect(lesson.enroll_cards).toBe(false);
       expect(lesson.concepts.flatMap((c) => [...c.cards, ...c.quizzes, ...c.open])).toEqual([]);

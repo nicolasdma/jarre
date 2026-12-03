@@ -14,7 +14,7 @@ import { InterviewConfigSchema } from '../interview/personas';
 import { drillPhrases, segmentsFit } from '../practice/phrase-segments';
 
 const PHASES = ['0', '1', '1.5', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'] as const;
-const TRACKS = ['ai', 'travel', 'aventura'] as const;
+const TRACKS = ['ai', 'travel', 'aventura', 'entrevistas', 'ana'] as const;
 const CARD_TYPES = ['recall', 'fill_blank', 'true_false', 'connect', 'scenario_micro'] as const;
 const QUESTION_TYPES = [
   'definition', 'fact', 'property', 'guarantee', 'complexity', 'comparison',
@@ -155,6 +155,17 @@ export type Lesson = z.infer<typeof LessonSchema>;
 export type LessonConcept = Lesson['concepts'][number];
 export type LessonQuiz = LessonConcept['quizzes'][number];
 export type LessonCard = LessonConcept['cards'][number];
+
+/**
+ * The resource's place in its library phase (lower comes first). A lesson
+ * already seeded keeps its own, so re-seeding never reshuffles a phase; a new
+ * one goes on top of its track and phase: the newest interview is the first
+ * one in Entrevistas.
+ */
+export function lessonSortOrder(existing: number | null | undefined, phaseSortOrders: number[]): number {
+  if (existing !== null && existing !== undefined) return existing;
+  return phaseSortOrders.length > 0 ? Math.min(...phaseSortOrders) - 10 : 10;
+}
 
 /**
  * Stable UUID from a key, so re-seeding updates rows in place instead of

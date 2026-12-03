@@ -1,7 +1,7 @@
 {
   "id": "mockjob-kelvane-logistics",
-  "track": "ai",
-  "phase": "1",
+  "track": "entrevistas",
+  "phase": "5",
   "title": "Trabajo ficticio · Kelvane Logistics (Senior Backend Engineer, Go)",
   "description": "Un trabajo inventado para el simulacro de llamada real: backend en Go, AWS y Kubernetes, lejos de tu stack. Sin respuestas preparadas: el entrevistador ve solo el aviso.",
   "enroll_cards": false,

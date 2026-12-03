@@ -104,10 +104,23 @@ const translations = {
   // Phases (Aventura track — expedition preparation)
   'phase.aventura.1': { es: 'Cruzar el Darién en kayak', en: 'Crossing the Darién by kayak' },
 
+  // Phases (Entrevistas track — interviews, projects, calls, videos)
+  'phase.entrevistas.1': { es: 'Entrevistas reales', en: 'Real interviews' },
+  'phase.entrevistas.2': { es: 'Tus proyectos, como experto', en: 'Your projects, as an expert' },
+  'phase.entrevistas.3': { es: 'Llamadas y ventas', en: 'Calls and sales' },
+  'phase.entrevistas.4': { es: 'Videos y presentaciones', en: 'Videos and presentations' },
+  'phase.entrevistas.5': { es: 'Práctica: trabajos ficticios', en: 'Practice: fictional jobs' },
+  'phase.entrevistas.6': { es: 'Temas técnicos', en: 'Technical topics' },
+
+  // Phases (Ana track — what Ana asks for)
+  'phase.ana.1': { es: 'Data integrity (ALCOA+)', en: 'Data integrity (ALCOA+)' },
+
   // Track names (segmented selector)
   'track.ai': { es: 'IA', en: 'AI' },
   'track.travel': { es: 'Viajes', en: 'Travel' },
   'track.aventura': { es: 'Aventura', en: 'Adventure' },
+  'track.entrevistas': { es: 'Entrevistas', en: 'Interviews' },
+  'track.ana': { es: 'Culona 🍑', en: 'Culona 🍑' },
 
   // Common
   'common.loading': { es: 'Cargando...', en: 'Loading...' },
@@ -327,7 +340,7 @@ export function t(key: TranslationKey, language: Language): string {
   return translations[key]?.[language] || translations[key]?.en || key;
 }
 
-export type CurriculumTrack = 'ai' | 'travel' | 'aventura';
+export type CurriculumTrack = 'ai' | 'travel' | 'aventura' | 'entrevistas' | 'ana';
 
 export function getPhaseNames(
   language: Language,
@@ -352,6 +365,23 @@ export function getPhaseNames(
   if (track === 'aventura') {
     return {
       '1': t('phase.aventura.1', language),
+    };
+  }
+
+  if (track === 'entrevistas') {
+    return {
+      '1': t('phase.entrevistas.1', language),
+      '2': t('phase.entrevistas.2', language),
+      '3': t('phase.entrevistas.3', language),
+      '4': t('phase.entrevistas.4', language),
+      '5': t('phase.entrevistas.5', language),
+      '6': t('phase.entrevistas.6', language),
+    };
+  }
+
+  if (track === 'ana') {
+    return {
+      '1': t('phase.ana.1', language),
     };
   }
 

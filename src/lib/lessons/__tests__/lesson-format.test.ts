@@ -3,6 +3,7 @@ import {
   cardContentKey,
   drillSegments,
   LessonSchema,
+  lessonSortOrder,
   mapCard,
   mapQuiz,
   normalizeSectionMarkdown,
@@ -143,5 +144,18 @@ describe('review enrollment', () => {
   it('reads enroll_cards from the lesson (absent means the old behavior)', () => {
     expect(LessonSchema.parse(sample).enroll_cards).toBeUndefined();
     expect(LessonSchema.parse({ ...sample, enroll_cards: false }).enroll_cards).toBe(false);
+  });
+
+  it('accepts the Entrevistas and Ana tracks, and rejects an unknown one', () => {
+    expect(LessonSchema.parse({ ...sample, track: 'entrevistas', phase: '5' }).track).toBe('entrevistas');
+    expect(LessonSchema.parse({ ...sample, track: 'ana' }).track).toBe('ana');
+    expect(LessonSchema.safeParse({ ...sample, track: 'interviews' }).success).toBe(false);
+  });
+
+  it('keeps a seeded lesson in its place and puts a new one first in its phase', () => {
+    expect(lessonSortOrder(70, [10, 20])).toBe(70);
+    expect(lessonSortOrder(0, [10, 20])).toBe(0);
+    expect(lessonSortOrder(null, [10, 20, 140])).toBe(0);
+    expect(lessonSortOrder(undefined, [])).toBe(10);
   });
 });

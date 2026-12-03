@@ -138,7 +138,11 @@ export function LibraryContent({
       ? (language === 'es' ? 'Sudamérica' : 'South America')
       : track === 'aventura'
         ? (language === 'es' ? 'Expediciones' : 'Expeditions')
-        : 'AI Engineering';
+        : track === 'entrevistas'
+          ? (language === 'es' ? 'Entrevistas' : 'Interviews')
+          : track === 'ana'
+            ? t('track.ana', language)
+            : 'AI Engineering';
   const [activeCurriculumPhase, setActiveCurriculumPhase] = useState<ActiveCurriculumPhase>('all');
   const [hydrated, setHydrated] = useState(false);
 
@@ -190,7 +194,7 @@ export function LibraryContent({
           <div
             role="tablist"
             aria-label={language === 'es' ? 'Selector de currícula' : 'Curriculum selector'}
-            className="mt-3 flex border border-j-border bg-j-bg"
+            className="mt-3 flex flex-wrap border border-j-border bg-j-bg"
           >
             <TrackTab
               active={track === 'ai'}
@@ -206,6 +210,16 @@ export function LibraryContent({
               active={track === 'aventura'}
               label={t('track.aventura', language)}
               onClick={() => handleTrackChange('aventura')}
+            />
+            <TrackTab
+              active={track === 'entrevistas'}
+              label={t('track.entrevistas', language)}
+              onClick={() => handleTrackChange('entrevistas')}
+            />
+            <TrackTab
+              active={track === 'ana'}
+              label={t('track.ana', language)}
+              onClick={() => handleTrackChange('ana')}
             />
           </div>
 

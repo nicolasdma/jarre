@@ -1,7 +1,7 @@
 {
   "id": "mockjob-threadmoss-ai",
-  "track": "ai",
-  "phase": "1",
+  "track": "entrevistas",
+  "phase": "5",
   "title": "Trabajo ficticio · Threadmoss (Product Engineer, AI)",
   "description": "Un trabajo inventado para el simulacro de llamada real: un producto de IA para equipos de soporte, en una startup chica. Sin respuestas preparadas: el entrevistador ve solo el aviso.",
   "enroll_cards": false,

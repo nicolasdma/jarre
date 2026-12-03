@@ -1,7 +1,7 @@
 {
   "id": "mockjob-oakhollow-learning",
-  "track": "ai",
-  "phase": "1",
+  "track": "entrevistas",
+  "phase": "5",
   "title": "Trabajo ficticio · Oakhollow Learning (Senior Front-End Engineer, React y Next.js)",
   "description": "Un trabajo inventado para el simulacro de llamada real: front-end en React y Next.js en una empresa de educación. Sin respuestas preparadas: el entrevistador ve solo el aviso.",
   "enroll_cards": false,

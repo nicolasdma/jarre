@@ -18,7 +18,7 @@ The schema lives in `src/lib/lessons/lesson-format.ts` (Zod); a minimal example 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | slug | Resource id. Prefix with the track's topic (`interview-…`) so it never collides. |
-| `track` | `ai` \| `travel` \| `aventura` | Library tab where it appears. |
+| `track` | `ai` \| `travel` \| `aventura` \| `entrevistas` \| `ana` | Library tab where it appears. Every interview lesson goes to `entrevistas`, by phase: `'1'` real interviews, `'2'` your projects, `'3'` calls and sales, `'4'` videos and presentations, `'5'` fictional jobs (`content/mock-jobs`), `'6'` technical topics. `ana` (tab "Culona 🍑") holds Ana's lessons, phase `'1'` data integrity (ALCOA+). |
 | `phase` | `'0'`…`'11'`, `'1.5'` | Default `'1'`. Unlocking only depends on prerequisite concepts, and lesson concepts are never prerequisites, so any phase is unlocked; `'0'` and `'11'` are hidden in the AI library. |
 | `title`, `description` | string | Shown in the library and the learn view. |
 | `language` | string | Language of the sections. Default `es`. |
