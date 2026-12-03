@@ -1,5 +1,6 @@
+import { cache } from 'react';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { LogoutButton } from '@/components/logout-button';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { MobileNav } from '@/components/mobile-nav';
@@ -11,48 +12,50 @@ interface HeaderProps {
   currentPage?: 'home' | 'library' | 'review' | 'mi-sistema';
 }
 
-export async function Header({ currentPage }: HeaderProps) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+/**
+ * What the header shows about the user: profile badges and how many cards are
+ * due today. Read once per render, three queries at once. A page that renders
+ * the header calls `preloadHeader()` first thing, so these run alongside the
+ * page's own queries instead of after them.
+ */
+const getHeaderData = cache(async () => {
+  const { supabase, user } = await getSession();
+  if (!user) return { user, lang: 'es' as Language, dueCount: 0, streakDays: 0, totalXp: 0, xpLevel: 1 };
 
-  let lang: Language = 'es';
-  let dueCount = 0;
-  let streakDays = 0;
-  let totalXp = 0;
-  let xpLevel = 1;
-
-  if (user) {
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('language, streak_days, total_xp, xp_level')
-      .eq('id', user.id)
-      .single();
-    lang = (profile?.language || 'es') as Language;
-    streakDays = profile?.streak_days ?? 0;
-    totalXp = profile?.total_xp ?? 0;
-    xpLevel = profile?.xp_level ?? 1;
-
-    // Count cards reviewed today
-    const { count: reviewedToday } = await supabase
+  const [profile, { count: reviewedToday }, { count: due }] = await Promise.all([
+    getProfile(),
+    // Cards reviewed today
+    supabase
       .from('review_schedule')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', user.id)
-      .gte('last_reviewed_at', todayStart());
+      .gte('last_reviewed_at', todayStart()),
+    // Cards actually due
+    supabase
+      .from('review_schedule')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .lte('next_review_at', new Date().toISOString()),
+  ]);
 
-    const dailyRemaining = Math.max(0, REVIEW_SESSION_CAP - (reviewedToday || 0));
+  // Due cards, capped by what is left of today's session.
+  const dailyRemaining = Math.max(0, REVIEW_SESSION_CAP - (reviewedToday || 0));
+  return {
+    user,
+    lang: (profile?.language || 'es') as Language,
+    dueCount: Math.min(due || 0, dailyRemaining),
+    streakDays: profile?.streak_days ?? 0,
+    totalXp: profile?.total_xp ?? 0,
+    xpLevel: profile?.xp_level ?? 1,
+  };
+});
 
-    if (dailyRemaining > 0) {
-      // Count actually due cards, capped by daily remaining
-      const { count } = await supabase
-        .from('review_schedule')
-        .select('*', { count: 'exact', head: true })
-        .eq('user_id', user.id)
-        .lte('next_review_at', new Date().toISOString());
-      dueCount = Math.min(count || 0, dailyRemaining);
-    }
-  }
+export function preloadHeader(): void {
+  void getHeaderData();
+}
+
+export async function Header({ currentPage }: HeaderProps) {
+  const { user, lang, dueCount, streakDays, totalXp, xpLevel } = await getHeaderData();
 
   return (
     <ScrollHeader>
