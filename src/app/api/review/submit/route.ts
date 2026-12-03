@@ -14,7 +14,7 @@ import {
   getDomainForPhase,
 } from '@/lib/llm/review-prompts';
 import { scoreToRating, deriveFromRubric } from '@/lib/review-scoring';
-import { applyScheduleAndMastery } from '@/lib/review/apply-schedule';
+import { applyScheduleAndMastery, readScheduleRow } from '@/lib/review/apply-schedule';
 import { getRubricForQuestionType } from '@/lib/llm/rubrics';
 import { awardXP } from '@/lib/xp';
 import { XP_REWARDS, TOKEN_BUDGETS } from '@/lib/constants';
@@ -65,6 +65,12 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     const confidenceLevel: number | null =
       confidence != null && [1, 2, 3].includes(confidence) ? confidence : null;
 
+    // The learner's schedule row for this question is read alongside the
+    // question itself (MC/TF use it right away; the open path, graded after a
+    // model call, reads it again then).
+    const scheduleRead = readScheduleRow(supabase, user.id, 'question', questionId);
+    scheduleRead.catch(() => {}); // awaited below, unless the request ends first
+
     // Fetch the question with format + grading fields
     const { data: question, error: qError } = await supabase
       .from(TABLES.questionBank)
@@ -95,29 +101,31 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       const score = isCorrect ? 100 : 0;
       const feedback = question.explanation || '';
 
-      // FSRS schedule update
-      const smResult = await applyScheduleAndMastery({
-        supabase,
-        userId: user.id,
-        itemType: 'question',
-        itemId: questionId,
-        conceptId: question.concept_id,
-        rating,
-        isCorrect,
-        confidenceLevel,
-      });
+      // FSRS schedule update, and the XP for a right answer at the same time
+      // (award_xp touches only the profile; the mastery XP waits for the result)
+      const [smResult, xpResult] = await Promise.all([
+        applyScheduleAndMastery({
+          supabase,
+          userId: user.id,
+          itemType: 'question',
+          itemId: questionId,
+          conceptId: question.concept_id,
+          rating,
+          isCorrect,
+          confidenceLevel,
+          scheduleRead,
+        }),
+        isCorrect
+          ? awardXP(supabase, user.id, XP_REWARDS.REVIEW_CORRECT, 'review_correct', questionId)
+          : Promise.resolve(null),
+      ]);
 
       log.info(
         `MC/TF: question=${questionId}, format=${format}, correct=${isCorrect}, interval=${smResult.intervalDays}d`
       );
 
-      // Award XP (fire-and-forget)
-      let xpResult = null;
-      if (isCorrect) {
-        xpResult = await awardXP(supabase, user.id, XP_REWARDS.REVIEW_CORRECT, 'review_correct', questionId);
-        if (smResult.masteryAdvanced) {
-          await awardXP(supabase, user.id, XP_REWARDS.MASTERY_ADVANCE, 'mastery_advance', question.concept_id);
-        }
+      if (isCorrect && smResult.masteryAdvanced) {
+        await awardXP(supabase, user.id, XP_REWARDS.MASTERY_ADVANCE, 'mastery_advance', question.concept_id);
       }
 
       return NextResponse.json({
@@ -140,9 +148,6 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       return NextResponse.json({ error: 'Missing userAnswer for open question' }, { status: 400 });
     }
 
-    // Get user language
-    const language = await getUserLanguage(supabase, user.id);
-
     let score: number;
     let feedback: string;
     let isCorrect: boolean;
@@ -151,8 +156,12 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     let reasoning: string | undefined;
     let tokensUsed: number;
 
-    // Rate limit check (only open questions use DeepSeek)
-    const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+    // Rate limit check (only open questions use DeepSeek), and the user
+    // language, read at the same time
+    const [language, budget] = await Promise.all([
+      getUserLanguage(supabase, user.id),
+      checkTokenBudget(supabase, user.id, !!byokKeys.deepseek),
+    ]);
     if (!budget.allowed) {
       return NextResponse.json(
         { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },
@@ -227,17 +236,23 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       rating = scoreToRating(legacyResult.score);
     }
 
-    // FSRS schedule update + mastery check
-    const smResult = await applyScheduleAndMastery({
-      supabase,
-      userId: user.id,
-      itemType: 'question',
-      itemId: questionId,
-      conceptId: question.concept_id,
-      rating,
-      isCorrect,
-      confidenceLevel,
-    });
+    // FSRS schedule update + mastery check, and the XP for a right answer at
+    // the same time (the mastery XP waits for the result)
+    const [smResult, xpResult] = await Promise.all([
+      applyScheduleAndMastery({
+        supabase,
+        userId: user.id,
+        itemType: 'question',
+        itemId: questionId,
+        conceptId: question.concept_id,
+        rating,
+        isCorrect,
+        confidenceLevel,
+      }),
+      isCorrect
+        ? awardXP(supabase, user.id, XP_REWARDS.REVIEW_CORRECT_OPEN, 'review_correct_open', questionId)
+        : Promise.resolve(null),
+    ]);
 
     logTokenUsage({ userId: user.id, category: 'review', tokens: tokensUsed });
 
@@ -245,13 +260,8 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       `Open: question=${questionId}, score=${score}, rating=${rating}, interval=${smResult.intervalDays}d, tokens=${tokensUsed}`
     );
 
-    // Award XP (fire-and-forget)
-    let xpResult = null;
-    if (isCorrect) {
-      xpResult = await awardXP(supabase, user.id, XP_REWARDS.REVIEW_CORRECT_OPEN, 'review_correct_open', questionId);
-      if (smResult.masteryAdvanced) {
-        await awardXP(supabase, user.id, XP_REWARDS.MASTERY_ADVANCE, 'mastery_advance', question.concept_id);
-      }
+    if (isCorrect && smResult.masteryAdvanced) {
+      await awardXP(supabase, user.id, XP_REWARDS.MASTERY_ADVANCE, 'mastery_advance', question.concept_id);
     }
 
     return NextResponse.json({
@@ -296,6 +306,10 @@ async function handleConceptCardSubmit({
   selfRating,
   selectedAnswer,
 }: ConceptCardSubmitParams) {
+  // The learner's schedule row for this card is read alongside the card.
+  const scheduleRead = readScheduleRow(supabase, userId, 'card', cardId);
+  scheduleRead.catch(() => {}); // awaited below, unless the request ends first
+
   // Fetch the concept card
   const { data: card, error: cardError } = await supabase
     .from(TABLES.conceptCards)
@@ -375,26 +389,25 @@ async function handleConceptCardSubmit({
       return NextResponse.json({ error: `Unknown card type: ${cardType}` }, { status: 400 });
   }
 
-  // FSRS schedule update for concept card
-  const scheduleResult = await applyScheduleAndMastery({
-    supabase,
-    userId,
-    itemType: 'card',
-    itemId: cardId,
-    conceptId: card.concept_id,
-    rating,
-    isCorrect,
-  });
+  // FSRS schedule update for concept card, and the XP for a right answer at
+  // the same time (award_xp touches only the profile)
+  const [scheduleResult, xpResult] = await Promise.all([
+    applyScheduleAndMastery({
+      supabase,
+      userId,
+      itemType: 'card',
+      itemId: cardId,
+      conceptId: card.concept_id,
+      rating,
+      isCorrect,
+      scheduleRead,
+    }),
+    isCorrect ? awardXP(supabase, userId, XP_REWARDS.REVIEW_CORRECT, 'review_correct', cardId) : Promise.resolve(null),
+  ]);
 
   log.info(
     `ConceptCard: card=${cardId}, type=${cardType}, rating=${rating}, interval=${scheduleResult.intervalDays}d`
   );
-
-  // Award XP for correct answers
-  let xpResult = null;
-  if (isCorrect) {
-    xpResult = await awardXP(supabase, userId, XP_REWARDS.REVIEW_CORRECT, 'review_correct', cardId);
-  }
 
   return NextResponse.json({
     score,
