@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { StudyView } from './study-view';
@@ -20,11 +20,7 @@ interface PageProps {
 
 export default async function ResourcePage({ params }: PageProps) {
   const { resourceId } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/resource/${resourceId}`);

@@ -12,6 +12,7 @@
  * Response: { ok: true }
  */
 
+import { verifiedUser } from '@/lib/supabase/verified-user';
 import { NextResponse, after } from 'next/server';
 import { badRequest, errorResponse, jsonOk } from '@/lib/api/errors';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
@@ -43,10 +44,7 @@ async function resolveUserIdFromRequest(
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user?.id ?? null;
+  return (await verifiedUser(supabase))?.id ?? null;
 }
 
 export async function POST(request: Request): Promise<NextResponse> {

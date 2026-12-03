@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Instrument_Serif } from "next/font/google";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
-import { createClient } from "@/lib/supabase/server";
+import { getSession } from "@/lib/supabase/session";
 import { AppShell } from "@/components/app-shell";
 import { TutorContextProvider } from "@/lib/tutor-context";
 import { ByokProvider } from "@/components/contexts/byok-provider";
@@ -44,8 +44,7 @@ export default async function RootLayout({
   let sessionToken: string | undefined;
   let userId: string | undefined;
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const { supabase, user } = await getSession();
     if (user) {
       userId = user.id;
       const { data: sessionData } = await supabase.auth.getSession();

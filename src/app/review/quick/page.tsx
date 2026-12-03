@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import { Header } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
@@ -12,8 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function QuickReviewPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
 
   if (!user) {
     redirect('/login');

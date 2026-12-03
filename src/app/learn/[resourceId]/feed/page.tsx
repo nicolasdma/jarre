@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 import { TABLES } from '@/lib/db/tables';
 import { fetchPracticeDrills } from '@/lib/lessons/drills';
 import { buildFeedGraph, type GraphCardRow, type GraphConceptRow, type GraphQuizRow } from '@/lib/feed/feed-graph';
@@ -25,11 +25,7 @@ export const metadata: Metadata = {
  */
 export default async function FeedPage({ params }: PageProps) {
   const { resourceId } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
   if (!user) redirect(`/login?redirect=/learn/${resourceId}/feed`);
 
   const [resourceResult, conceptsResult, sectionsResult, drills] = await Promise.all([

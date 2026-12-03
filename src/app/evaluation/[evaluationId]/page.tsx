@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/header';
@@ -78,11 +78,7 @@ function getQuestionTypeLabel(type: EvaluationType, lang: Language): string {
 
 export default async function EvaluationDetailPage({ params }: PageProps) {
   const { evaluationId } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/evaluation/${evaluationId}`);

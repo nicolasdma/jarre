@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { SectionLabel } from '@/components/ui/section-label';
@@ -34,11 +34,7 @@ const NEXT_STEP: Record<string, { label: string; href: string }> = {
 
 export default async function QuestionsPage({ params }: PageProps) {
   const { resourceId } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/learn/${resourceId}/questions`);

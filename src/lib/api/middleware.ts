@@ -9,7 +9,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { ApiError, errorResponse } from './errors';
-import type { User } from '@supabase/supabase-js';
+import { verifiedUser, type SessionUser } from '@/lib/supabase/verified-user';
 import { isAllowedUser } from './allow-list';
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -21,7 +21,7 @@ export interface ByokKeys {
 
 interface AuthContext<P = undefined> {
   supabase: SupabaseClient;
-  user: User;
+  user: SessionUser;
   params: P;
   byokKeys: ByokKeys;
 }
@@ -44,9 +44,7 @@ export function withAuth<P extends Record<string, string> = Record<string, strin
   ): Promise<NextResponse> => {
     try {
       const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const user = await verifiedUser(supabase);
 
       if (!user) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 import { Header } from '@/components/header';
 import { ForceGraphVisualization } from '@/components/system-viz/force-graph-visualization';
 import { redirect } from 'next/navigation';
@@ -12,11 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MiSistemaPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
 
   if (!user) redirect('/login');
 

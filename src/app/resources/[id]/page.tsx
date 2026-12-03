@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import { Header } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
@@ -12,9 +12,7 @@ import type { Language } from '@/lib/translations';
 
 export default async function UserResourcePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const supabase = await createClient();
-
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
   if (!user) redirect('/login');
 
   // Get user language

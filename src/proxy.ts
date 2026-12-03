@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { isAllowedUser, signupOpen } from '@/lib/api/allow-list';
+import { verifiedUser } from '@/lib/supabase/verified-user';
 
 export async function proxy(request: NextRequest) {
   const passthroughPaths = new Set([
@@ -40,10 +41,8 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  // Refresh session if expired
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Verifies the token on this server and refreshes it if expired (session.ts).
+  const user = await verifiedUser(supabase);
 
   const path = request.nextUrl.pathname;
 

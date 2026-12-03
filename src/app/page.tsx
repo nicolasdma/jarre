@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { getSession } from '@/lib/supabase/session';
 
 export const metadata: Metadata = {
   title: 'Jarre — Deep Technical Learning',
@@ -12,11 +12,7 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { getMasteryLevels } from '@/lib/translations';
 
 export default async function Home() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
 
   // Unauthenticated — landing page
   if (!user) {
