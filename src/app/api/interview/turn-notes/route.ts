@@ -45,13 +45,18 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   const { resourceId, personaId, depth, style, transcript } = parsed.data;
   if (interviewerTurns(transcript).length === 0) throw badRequest('The interviewer said nothing to label');
 
+  // The lesson is read while the budget is checked: one round trip instead
+  // of two before the model call.
+  // `*`: `interview` exists only once its migration is applied.
+  const resourceRead = Promise.resolve(supabase.from(TABLES.resources).select('*').eq('id', resourceId).single());
+  resourceRead.catch(() => {}); // awaited below unless the budget refuses
+
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }
 
-  // `*`: `interview` exists only once its migration is applied.
-  const { data: resource } = await supabase.from(TABLES.resources).select('*').eq('id', resourceId).single();
+  const { data: resource } = await resourceRead;
   if (!resource) throw badRequest('Unknown resource');
   const setup = resolveInterviewSetup((resource as Record<string, unknown>).interview ?? null, { personaId, depth, style });
   const { system, user: prompt } = buildTurnNotesMessages({ setup, transcript });

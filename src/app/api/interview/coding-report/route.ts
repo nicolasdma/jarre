@@ -59,15 +59,20 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   const { resourceId, problemId, transcript, finalCode, facts } = parsed.data;
   if (!hasCandidateSpeech(transcript)) throw badRequest('The session has no answers to report on');
 
+  // The lesson is read while the budget is checked: one round trip instead
+  // of two before the model call.
+  const lessonReads = Promise.all([
+    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
+    supabase.from(TABLES.lessonDrills).select('slug, title').eq('resource_id', resourceId).order('priority'),
+  ]);
+  lessonReads.catch(() => {}); // awaited below unless the budget refuses
+
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }
 
-  const [{ data: resource }, { data: drills }] = await Promise.all([
-    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
-    supabase.from(TABLES.lessonDrills).select('slug, title').eq('resource_id', resourceId).order('priority'),
-  ]);
+  const [{ data: resource }, { data: drills }] = await lessonReads;
   if (!resource) throw badRequest('Unknown resource');
   const config = parseCodingConfig((resource as Record<string, unknown>).interview ?? null);
   const problem = config ? findProblem(config, problemId) : null;

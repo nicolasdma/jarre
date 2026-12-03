@@ -42,13 +42,10 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   const { resourceId, personaId, depth, style, transcript } = parsed.data;
   if (!hasAnswers(transcript)) throw badRequest('The interview has no answers to report on');
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
-  if (!budget.allowed) {
-    return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
-  }
-
+  // The lesson is read while the budget is checked: one round trip instead
+  // of two before the model call.
   // `*`: `interview` exists only once its migration is applied.
-  const [{ data: resource }, { data: drills }, { data: sections }] = await Promise.all([
+  const lessonReads = Promise.all([
     supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
     supabase.from(TABLES.lessonDrills).select('slug, title, text_en').eq('resource_id', resourceId).order('priority'),
     supabase
@@ -57,6 +54,14 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       .eq('resource_id', resourceId)
       .order('sort_order', { ascending: true }),
   ]);
+  lessonReads.catch(() => {}); // awaited below unless the budget refuses
+
+  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  if (!budget.allowed) {
+    return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
+  }
+
+  const [{ data: resource }, { data: drills }, { data: sections }] = await lessonReads;
   if (!resource) throw badRequest('Unknown resource');
 
   const setup = resolveInterviewSetup((resource as Record<string, unknown>).interview ?? null, { personaId, depth, style });
