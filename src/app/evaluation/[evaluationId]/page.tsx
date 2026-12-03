@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { Header } from '@/components/header';
+import { Header, preloadHeader } from '@/components/header';
 import { t, type Language } from '@/lib/translations';
 import type { EvaluationType } from '@/types';
 
@@ -84,29 +84,41 @@ export default async function EvaluationDetailPage({ params }: PageProps) {
     redirect(`/login?redirect=/evaluation/${evaluationId}`);
   }
 
-  // Get user's language preference
-  const { data: profile } = await supabase
-    .from('user_profiles')
-    .select('language')
-    .eq('id', user.id)
-    .single();
+  preloadHeader();
+
+  // One round of parallel queries: the profile (shared with the header), the
+  // evaluation, and its questions with their responses embedded (they were
+  // read one after another, the responses by the question ids).
+  const [profile, { data: evaluation, error: evalError }, { data: questions }] = await Promise.all([
+    getProfile(),
+    supabase
+      .from('evaluations')
+      .select(`
+        id,
+        user_id,
+        overall_score,
+        created_at,
+        completed_at,
+        status,
+        resource:resources(id, title, type, author)
+      `)
+      .eq('id', evaluationId)
+      .single(),
+    supabase
+      .from('evaluation_questions')
+      .select(`
+        id,
+        type,
+        question,
+        concept_id,
+        concept:concepts(id, name),
+        evaluation_responses(question_id, user_answer, score, feedback, is_correct)
+      `)
+      .eq('evaluation_id', evaluationId)
+      .order('id', { ascending: true }),
+  ]);
 
   const lang = (profile?.language || 'es') as Language;
-
-  // Fetch evaluation via API route logic (inline for Server Component)
-  const { data: evaluation, error: evalError } = await supabase
-    .from('evaluations')
-    .select(`
-      id,
-      user_id,
-      overall_score,
-      created_at,
-      completed_at,
-      status,
-      resource:resources(id, title, type, author)
-    `)
-    .eq('id', evaluationId)
-    .single();
 
   if (evalError || !evaluation || evaluation.user_id !== user.id) {
     return (
@@ -122,44 +134,28 @@ export default async function EvaluationDetailPage({ params }: PageProps) {
     );
   }
 
-  // Fetch questions
-  const { data: questions } = await supabase
-    .from('evaluation_questions')
-    .select(`
-      id,
-      type,
-      question,
-      concept_id,
-      concept:concepts(id, name)
-    `)
-    .eq('evaluation_id', evaluationId)
-    .order('id', { ascending: true });
-
-  // Fetch responses
-  const questionIds = questions?.map(q => q.id) || [];
-  let responsesMap: Record<string, {
+  // Each question's response (the last one, as when they were read apart).
+  const responsesMap: Record<string, {
     userAnswer: string;
     score: number;
     feedback: string;
     isCorrect: boolean;
   }> = {};
-
-  if (questionIds.length > 0) {
-    const { data: responses } = await supabase
-      .from('evaluation_responses')
-      .select('question_id, user_answer, score, feedback, is_correct')
-      .in('question_id', questionIds);
-
-    if (responses) {
-      responsesMap = responses.reduce((acc, r) => {
-        acc[r.question_id] = {
-          userAnswer: r.user_answer,
-          score: r.score,
-          feedback: r.feedback,
-          isCorrect: r.is_correct,
-        };
-        return acc;
-      }, {} as typeof responsesMap);
+  for (const q of questions || []) {
+    const responses = (q.evaluation_responses ?? []) as {
+      question_id: string;
+      user_answer: string;
+      score: number;
+      feedback: string;
+      is_correct: boolean;
+    }[];
+    for (const r of responses) {
+      responsesMap[r.question_id] = {
+        userAnswer: r.user_answer,
+        score: r.score,
+        feedback: r.feedback,
+        isCorrect: r.is_correct,
+      };
     }
   }
 
