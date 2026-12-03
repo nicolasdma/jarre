@@ -34,7 +34,7 @@ const NEXT_STEP: Record<string, { label: string; href: string }> = {
 
 export default async function QuestionsPage({ params }: PageProps) {
   const { resourceId } = await params;
-  const { supabase, user } = await getSession();
+  const { user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/learn/${resourceId}/questions`);

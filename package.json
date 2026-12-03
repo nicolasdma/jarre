@@ -15,6 +15,7 @@
     "dev:clean": "npm run clean:next && next dev",
     "build": "next build",
     "start": "next start",
+    "serve": "next build && next start -p 3005",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run test && npm run typecheck && npm run build",

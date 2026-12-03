@@ -12,7 +12,7 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { getMasteryLevels } from '@/lib/translations';
 
 export default async function Home() {
-  const { supabase, user } = await getSession();
+  const { user } = await getSession();
 
   // Unauthenticated — landing page
   if (!user) {
