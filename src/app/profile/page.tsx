@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { Check } from 'lucide-react';
-import { getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
-import { Header } from '@/components/header';
+import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
 import { TABLES } from '@/lib/db/tables';
 import { IS_MANAGED } from '@/lib/config';
@@ -35,22 +35,22 @@ export default async function ProfilePage() {
     redirect('/login');
   }
 
-  const { data: profile } = await supabase
-    .from(TABLES.userProfiles)
-    .select('subscription_status')
-    .eq('id', user.id)
-    .single();
-
-  const subscriptionStatus = profile?.subscription_status || 'free';
+  preloadHeader();
 
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
-  const { data: rows } = await supabase
-    .from(TABLES.tokenUsage)
-    .select('tokens, created_at')
-    .eq('user_id', user.id)
-    .gte('created_at', monthStart.toISOString());
+  // The profile (shared with the header) and this month's token usage, at once.
+  const [profile, { data: rows }] = await Promise.all([
+    getProfile(),
+    supabase
+      .from(TABLES.tokenUsage)
+      .select('tokens, created_at')
+      .eq('user_id', user.id)
+      .gte('created_at', monthStart.toISOString()),
+  ]);
+
+  const subscriptionStatus = profile?.subscription_status || 'free';
 
   let currentMonth = 0;
   for (const row of rows || []) {
