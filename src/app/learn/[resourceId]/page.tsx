@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createClient } from '@/lib/supabase/server';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { DDIAChapter1 } from './ddia-ch1';
@@ -90,25 +90,28 @@ const AVAILABLE_RESOURCES = new Set(Object.keys(EXPLANATION_COMPONENTS));
 
 export default async function LearnPage({ params }: PageProps) {
   const { resourceId } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/learn/${resourceId}`);
   }
 
-  // Drills do not depend on anything below: start them now, alongside the first
-  // batch (they were three round trips in a row after it). A failed read means
-  // a lesson without practice, as resourcesWithDrills already treated it.
-  const drillsPromise = fetchPracticeDrills(supabase, resourceId).catch(() => [] as PracticeDrill[]);
-
-  // Get resource + user language + resource sections + learn progress + concepts in parallel
-  const [resourceResult, profileResult, sectionsResult, progressResult, conceptsResult] = await Promise.all([
-    supabase.from('resources').select('*').eq('id', resourceId).single(),
-    supabase.from('user_profiles').select('language').eq('id', user.id).single(),
+  // Everything the lesson reads, in one round of parallel queries: none needs
+  // another's answer (quizzes and video segments find their sections by the
+  // resource, not by a list of section ids read first). A failed drill read
+  // means a lesson without practice.
+  const [
+    resourceResult,
+    profile,
+    sectionsResult,
+    progressResult,
+    conceptsResult,
+    quizzesResult,
+    videoSegmentsResult,
+    drills,
+  ] = await Promise.all([
+    supabase.from('resources').select('title, type, url, interview').eq('id', resourceId).single(),
+    getProfile(),
     supabase
       .from('resource_sections')
       .select('id, resource_id, concept_id, section_title, content_markdown, sort_order')
@@ -124,10 +127,22 @@ export default async function LearnPage({ params }: PageProps) {
       .from('resource_concepts')
       .select('concept_id, is_prerequisite, concepts (id, name, canonical_definition)')
       .eq('resource_id', resourceId),
+    supabase
+      .from('inline_quizzes')
+      .select('*, resource_sections!inner (resource_id)')
+      .eq('resource_sections.resource_id', resourceId)
+      .eq('is_active', true)
+      .order('sort_order'),
+    supabase
+      .from('video_segments')
+      .select('*, resource_sections!inner (resource_id)')
+      .eq('resource_sections.resource_id', resourceId)
+      .order('sort_order'),
+    fetchPracticeDrills(supabase, resourceId).catch(() => [] as PracticeDrill[]),
   ]);
 
   const resource = resourceResult.data;
-  const language = (profileResult.data?.language || 'es') as Language;
+  const language = (profile?.language || 'es') as Language;
   const sections = sectionsResult.data || [];
 
   // Extract concepts taught (not prerequisites) for evaluation
@@ -158,34 +173,13 @@ export default async function LearnPage({ params }: PageProps) {
   }
 
   const renderContent = EXPLANATION_COMPONENTS[resourceId];
-  const sectionIds = sections.map((s) => s.id);
-  // Quizzes and video segments need the section ids; they go together, and
-  // the drills started above finish meanwhile.
-  const [drills, quizzesResult, videoSegmentsResult] = await Promise.all([
-    drillsPromise,
-    sections.length > 0
-      ? supabase
-          .from('inline_quizzes')
-          .select('*')
-          .in('section_id', sectionIds)
-          .eq('is_active', true)
-          .order('sort_order')
-      : Promise.resolve({ data: null }),
-    sections.length > 0
-      ? supabase
-          .from('video_segments')
-          .select('*')
-          .in('section_id', sectionIds)
-          .order('sort_order')
-      : Promise.resolve({ data: null }),
-  ]);
   const hasDrills = drills.length > 0;
   // Lessons with drills practice inline (drills under each section, a Practice
   // step, the interview mock last); the others keep their playground.
   const practical = PRACTICAL_ROUTES[resourceId];
   // A lesson with an interview block and no drills (a mock job: the posting
   // and its interviewers) gets the interview mock as its last step, nothing else.
-  const interviewConfig = (resource as Record<string, unknown>).interview ?? null;
+  const interviewConfig = resource.interview ?? null;
   const practice = hasDrills || interviewConfig
     ? { drills, interviewConfig }
     : undefined;
