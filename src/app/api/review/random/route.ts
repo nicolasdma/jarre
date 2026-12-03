@@ -45,15 +45,16 @@ export const GET = withAuth(async (request, { supabase, user }) => {
       return NextResponse.json({ empty: true, error: 'No hay conceptos para repasar.' });
     }
 
-    // Helper: count + fetch a random question with given filters
-    const fetchRandom = async (filters: { useSectionId?: boolean }) => {
+    // How many questions match: section-scoped (when a section is given)
+    // and concept-scoped, counted at the same time.
+    const countMatching = async (useSectionId: boolean) => {
       let cq = supabase
         .from(TABLES.questionBank)
         .select('*', { count: 'exact', head: true })
         .eq('is_active', true)
         .in('concept_id', conceptIds);
 
-      if (filters.useSectionId && sectionId) {
+      if (useSectionId && sectionId) {
         cq = cq.eq('resource_section_id', sectionId);
       }
       if (excludeId) {
@@ -61,6 +62,11 @@ export const GET = withAuth(async (request, { supabase, user }) => {
       }
 
       const { count } = await cq;
+      return count;
+    };
+
+    // Fetch one random question among the `count` that match
+    const fetchRandom = async (useSectionId: boolean, count: number | null) => {
       if (!count || count === 0) return null;
 
       const randomOffset = Math.floor(Math.random() * count);
@@ -79,7 +85,7 @@ export const GET = withAuth(async (request, { supabase, user }) => {
         .eq('is_active', true)
         .in('concept_id', conceptIds);
 
-      if (filters.useSectionId && sectionId) {
+      if (useSectionId && sectionId) {
         qq = qq.eq('resource_section_id', sectionId);
       }
       if (excludeId) {
@@ -94,10 +100,16 @@ export const GET = withAuth(async (request, { supabase, user }) => {
       return data;
     };
 
-    // Try section-scoped first, then fall back to concept-scoped
+    // Try section-scoped first, then fall back to concept-scoped. Both counts
+    // are read up front: a section without questions (most of them) no
+    // longer waits for its own count before the fallback is counted.
+    const [sectionCount, conceptCount] = await Promise.all([
+      sectionId ? countMatching(true) : null,
+      countMatching(false),
+    ]);
     const question = sectionId
-      ? (await fetchRandom({ useSectionId: true })) ?? (await fetchRandom({ useSectionId: false }))
-      : await fetchRandom({ useSectionId: false });
+      ? (await fetchRandom(true, sectionCount)) ?? (await fetchRandom(false, conceptCount))
+      : await fetchRandom(false, conceptCount);
 
     if (!question) {
       return NextResponse.json({ empty: true, error: 'No hay preguntas disponibles para estos conceptos.' });
