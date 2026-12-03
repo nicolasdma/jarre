@@ -66,13 +66,20 @@ export const GET = withAuth(async (_request, { supabase, user }) => {
   let resourceNames: Record<string, string> = {};
   let userResourceNames: Record<string, { title: string; type: string }> = {};
 
+  // Both title lookups at once
+  const [resourceRows, userResourceRows] = await Promise.all([
+    resourceIds.length > 0
+      ? supabase.from(TABLES.resources).select('id, title').in('id', resourceIds).then(({ data }) => data)
+      : null,
+    userResourceIds.length > 0
+      ? supabase.from(TABLES.userResources).select('id, title, type').in('id', userResourceIds).then(({ data }) => data)
+      : null,
+  ]);
   if (resourceIds.length > 0) {
-    const { data } = await supabase.from(TABLES.resources).select('id, title').in('id', resourceIds);
-    resourceNames = (data || []).reduce((acc: any, r: any) => { acc[r.id] = r.title; return acc; }, {});
+    resourceNames = (resourceRows || []).reduce((acc: any, r: any) => { acc[r.id] = r.title; return acc; }, {});
   }
   if (userResourceIds.length > 0) {
-    const { data } = await supabase.from(TABLES.userResources).select('id, title, type').in('id', userResourceIds);
-    userResourceNames = (data || []).reduce((acc: any, r: any) => { acc[r.id] = { title: r.title, type: r.type }; return acc; }, {});
+    userResourceNames = (userResourceRows || []).reduce((acc: any, r: any) => { acc[r.id] = { title: r.title, type: r.type }; return acc; }, {});
   }
 
   const recentActivity = (activityResult.data || []).map((e: any) => {

@@ -64,28 +64,32 @@ export const GET = withAuth(async (request, { supabase, user }) => {
     const resource = resourceResult.data;
     const links = linksResult.data || [];
 
-    // Fetch concept names + definitions for links
+    // Concept names + definitions and the learner's progress for the links,
+    // read at the same time
     const linkConceptIds = links.map((l: { concept_id: string }) => l.concept_id);
+    const [{ data: concepts }, { data: progress }] =
+      linkConceptIds.length > 0
+        ? await Promise.all([
+            supabase.from(TABLES.concepts).select('id, name, definition').in('id', linkConceptIds),
+            supabase
+              .from(TABLES.conceptProgress)
+              .select('concept_id, level')
+              .eq('user_id', user.id)
+              .in('concept_id', linkConceptIds),
+          ])
+        : [{ data: null }, { data: null }];
+
     let conceptDetails: Record<string, { name: string; definition: string }> = {};
     if (linkConceptIds.length > 0) {
-      const { data: concepts } = await supabase
-        .from(TABLES.concepts)
-        .select('id, name, definition')
-        .in('id', linkConceptIds);
       conceptDetails = (concepts || []).reduce((acc: Record<string, { name: string; definition: string }>, c: { id: string; name: string; definition: string }) => {
         acc[c.id] = { name: c.name, definition: c.definition };
         return acc;
       }, {} as Record<string, { name: string; definition: string }>);
     }
 
-    // Fetch concept progress
+    // Concept progress
     let progressMap: Record<string, number> = {};
     if (linkConceptIds.length > 0) {
-      const { data: progress } = await supabase
-        .from(TABLES.conceptProgress)
-        .select('concept_id, level')
-        .eq('user_id', user.id)
-        .in('concept_id', linkConceptIds);
       progressMap = (progress || []).reduce((acc: Record<string, number>, p: { concept_id: string; level: string }) => {
         acc[p.concept_id] = parseInt(p.level);
         return acc;
@@ -113,9 +117,26 @@ export const GET = withAuth(async (request, { supabase, user }) => {
     }
   });
 
+  // Reads that do not wait for the lesson's section ids start first: the
+  // concept memory, whether the section's lesson has English drills (two
+  // reads in a row of its own) and the lesson's evidence (read for any
+  // `resourceId`, used only when the section belongs to that lesson).
+  const resourceId = url.searchParams.get('resourceId');
+
+  let memoryPromise: Promise<LearnerConceptMemory[]> = Promise.resolve([]);
+  if (conceptIdsParam) {
+    const conceptIds = conceptIdsParam.split(',').filter(Boolean);
+    if (conceptIds.length > 0) {
+      memoryPromise = getLearnerConceptMemory(supabase, user.id, conceptIds);
+    }
+  }
+  const practicesEnglishPromise = sectionPracticesEnglish(supabase, sectionId);
+  const lessonMemoryPromise = resourceId ? readLessonMemory(supabase, user.id, resourceId) : Promise.resolve(null);
+  // Awaited below unless the request fails first.
+  for (const p of [memoryPromise, practicesEnglishPromise, lessonMemoryPromise]) p.catch(() => {});
+
   // The memory is per lesson, not per section: with `resourceId`, the last
   // summary of any section of the lesson, and the learner's evidence.
-  const resourceId = url.searchParams.get('resourceId');
   let lessonSectionIds: string[] | null = null;
   if (resourceId) {
     const { data: rows } = await supabase.from(TABLES.resourceSections).select('id').eq('resource_id', resourceId);
@@ -133,19 +154,11 @@ export const GET = withAuth(async (request, { supabase, user }) => {
   summaryQuery = lessonSectionIds?.length ? summaryQuery.in('section_id', lessonSectionIds) : summaryQuery.eq('section_id', sectionId);
   const summaryPromise = summaryQuery.order('started_at', { ascending: false }).limit(1).maybeSingle();
 
-  let memoryPromise: Promise<LearnerConceptMemory[]> = Promise.resolve([]);
-  if (conceptIdsParam) {
-    const conceptIds = conceptIdsParam.split(',').filter(Boolean);
-    if (conceptIds.length > 0) {
-      memoryPromise = getLearnerConceptMemory(supabase, user.id, conceptIds);
-    }
-  }
-
   const [summaryResult, learnerMemory, practicesEnglish, lessonMemory] = await Promise.all([
     summaryPromise,
     memoryPromise,
-    sectionPracticesEnglish(supabase, sectionId),
-    lessonSectionIds ? readLessonMemory(supabase, user.id, resourceId!) : Promise.resolve(null),
+    practicesEnglishPromise,
+    lessonSectionIds ? lessonMemoryPromise : Promise.resolve(null),
   ]);
 
   const summary = summaryResult.data?.cached_summary || null;
