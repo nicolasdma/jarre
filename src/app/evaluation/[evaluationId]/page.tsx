@@ -111,7 +111,7 @@ export default async function EvaluationDetailPage({ params }: PageProps) {
         type,
         question,
         concept_id,
-        concept:concepts(id, name),
+        concept:concepts!evaluation_questions_concept_id_fkey(id, name),
         evaluation_responses(question_id, user_answer, score, feedback, is_correct)
       `)
       .eq('evaluation_id', evaluationId)
