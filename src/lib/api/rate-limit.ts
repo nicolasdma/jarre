@@ -281,32 +281,27 @@ export function decideVoiceBudget(input: {
   };
 }
 
+/** What checkVoiceTimeBudget reads from the database (readVoiceUsage). */
+export type VoiceUsageRead =
+  | {
+      ok: true;
+      sessionsToday: number;
+      secondsToday: number;
+      monthly: { usedSeconds: number; limitSeconds: number } | null;
+    }
+  | { ok: false; log: string; error: string };
+
 /**
- * Check if a user may open one more voice session (a Gemini Live token).
- *
- * Always: the per-minute token limit and the 24-hour cap on sessions and
- * seconds. Managed free tier without BYOK: the monthly voice minutes too.
+ * The voice usage reads behind checkVoiceTimeBudget, without its rate limit:
+ * a route can start them alongside another check and hand the promise to
+ * checkVoiceTimeBudget, which still takes the rate-limit slot itself, at the
+ * same point as before.
  */
-export async function checkVoiceTimeBudget(
+export async function readVoiceUsage(
   supabase: SupabaseClient,
   userId: string,
   hasByokKeys: boolean,
-): Promise<VoiceTimeBudget> {
-  const limits = spendLimits();
-
-  const rate = takeRateLimit(`voice:${userId}`, limits.voiceTokensPerMinute, 60_000);
-  if (!rate.allowed) {
-    log.info(`User ${userId} hit the voice token rate limit`);
-    return {
-      allowed: false,
-      usedSeconds: 0,
-      limitSeconds: 0,
-      remainingSeconds: 0,
-      reason: 'rate_limit',
-      message: 'Too many voice requests. Try again in a minute.',
-    };
-  }
-
+): Promise<VoiceUsageRead> {
   const db = trustedClient(supabase);
   const since = new Date(Date.now() - DAY_MS).toISOString();
   const { data: dayRows, error: dayError } = await db
@@ -316,8 +311,7 @@ export async function checkVoiceTimeBudget(
     .gte('started_at', since);
 
   if (dayError) {
-    log.error('Failed to check daily voice cap:', dayError.message);
-    return { allowed: false, usedSeconds: 0, limitSeconds: 0, remainingSeconds: 0, reason: 'check_failed', message: 'Usage check failed' };
+    return { ok: false, log: 'Failed to check daily voice cap:', error: dayError.message };
   }
   const sessionsToday = (dayRows || []).length;
   const secondsToday = (dayRows || []).reduce((sum, row) => sum + Math.max(0, row.duration_seconds || 0), 0);
@@ -341,13 +335,50 @@ export async function checkVoiceTimeBudget(
         .gte('started_at', monthStart.toISOString())
         .lt('started_at', monthEnd.toISOString());
       if (error) {
-        log.error('Failed to check voice time budget:', error.message);
-        return { allowed: false, usedSeconds: 0, limitSeconds: 0, remainingSeconds: 0, reason: 'check_failed', message: 'Usage check failed' };
+        return { ok: false, log: 'Failed to check voice time budget:', error: error.message };
       }
       const usedSeconds = (data || []).reduce((sum, row) => sum + Math.max(0, row.duration_seconds || 0), 0);
       monthly = { usedSeconds, limitSeconds: FREE_VOICE_HARD_LIMIT_SECONDS };
     }
   }
+
+  return { ok: true, sessionsToday, secondsToday, monthly };
+}
+
+/**
+ * Check if a user may open one more voice session (a Gemini Live token).
+ *
+ * Always: the per-minute token limit and the 24-hour cap on sessions and
+ * seconds. Managed free tier without BYOK: the monthly voice minutes too.
+ * `usage`: the reads already started with readVoiceUsage (same arguments).
+ */
+export async function checkVoiceTimeBudget(
+  supabase: SupabaseClient,
+  userId: string,
+  hasByokKeys: boolean,
+  usage?: Promise<VoiceUsageRead>,
+): Promise<VoiceTimeBudget> {
+  const limits = spendLimits();
+
+  const rate = takeRateLimit(`voice:${userId}`, limits.voiceTokensPerMinute, 60_000);
+  if (!rate.allowed) {
+    log.info(`User ${userId} hit the voice token rate limit`);
+    return {
+      allowed: false,
+      usedSeconds: 0,
+      limitSeconds: 0,
+      remainingSeconds: 0,
+      reason: 'rate_limit',
+      message: 'Too many voice requests. Try again in a minute.',
+    };
+  }
+
+  const read = await (usage ?? readVoiceUsage(supabase, userId, hasByokKeys));
+  if (!read.ok) {
+    log.error(read.log, read.error);
+    return { allowed: false, usedSeconds: 0, limitSeconds: 0, remainingSeconds: 0, reason: 'check_failed', message: 'Usage check failed' };
+  }
+  const { sessionsToday, secondsToday, monthly } = read;
 
   const result = decideVoiceBudget({
     sessionsToday,

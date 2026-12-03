@@ -14,7 +14,7 @@ import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { jsonOk } from '@/lib/api/errors';
 import { createLogger } from '@/lib/logger';
-import { checkTokenBudget, checkVoiceTimeBudget } from '@/lib/api/rate-limit';
+import { checkTokenBudget, checkVoiceTimeBudget, readVoiceUsage } from '@/lib/api/rate-limit';
 import { DEFAULT_LIVE_VOICE, DEFAULT_VOICE_LIVE_MODEL, isLiveVoice, isVoiceLiveModel } from '@/lib/voice/live-models';
 import { buildVoiceTokenConfig } from '@/lib/voice/live-token';
 
@@ -26,6 +26,11 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   const sessionType = typeof body?.sessionType === 'string' ? body.sessionType.slice(0, 40) : 'unknown';
   const model = isVoiceLiveModel(body?.model) ? body.model : DEFAULT_VOICE_LIVE_MODEL;
 
+  // The voice usage is read while the token budget is checked (one round
+  // trip, not two); the voice rate-limit slot is still taken only once the
+  // token budget allows it (checkVoiceTimeBudget).
+  const voiceUsage = readVoiceUsage(supabase, user.id, !!byokKeys.gemini);
+  voiceUsage.catch(() => {}); // awaited below unless the token budget refuses
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json(
@@ -34,7 +39,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     );
   }
 
-  const voiceBudget = await checkVoiceTimeBudget(supabase, user.id, !!byokKeys.gemini);
+  const voiceBudget = await checkVoiceTimeBudget(supabase, user.id, !!byokKeys.gemini, voiceUsage);
   if (!voiceBudget.allowed) {
     return NextResponse.json(
       { error: voiceBudget.message, reason: voiceBudget.reason, remainingSeconds: 0 },
