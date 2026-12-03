@@ -1,6 +1,6 @@
-import { getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
-import { Header } from '@/components/header';
+import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
 import { TABLES } from '@/lib/db/tables';
 import Link from 'next/link';
@@ -15,22 +15,29 @@ export default async function UserResourcePage({ params }: { params: Promise<{ i
   const { supabase, user } = await getSession();
   if (!user) redirect('/login');
 
-  // Get user language
-  const { data: profile } = await supabase
-    .from('user_profiles')
-    .select('language')
-    .eq('id', user.id)
-    .single();
+  preloadHeader();
+
+  // One round of parallel queries: the profile (shared with the header), the
+  // resource, and its concept links with each concept's name, definition and
+  // this user's progress embedded (they were three more rounds in a row).
+  const [profile, { data: resource }, { data: links }] = await Promise.all([
+    getProfile(),
+    supabase
+      .from(TABLES.userResources)
+      .select('title, type, status, summary, url, user_notes, created_at')
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .single(),
+    supabase
+      .from(TABLES.userResourceConcepts)
+      .select(
+        'id, concept_id, relationship, relevance_score, extracted_concept_name, explanation, source, concepts (id, name, canonical_definition, concept_progress (level))',
+      )
+      .eq('user_resource_id', id)
+      .eq('concepts.concept_progress.user_id', user.id),
+  ]);
   const lang = (profile?.language || 'es') as Language;
   const isEs = lang === 'es';
-
-  // Fetch resource
-  const { data: resource } = await supabase
-    .from(TABLES.userResources)
-    .select('*')
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .single();
 
   if (!resource) {
     redirect('/library');
@@ -67,32 +74,15 @@ export default async function UserResourcePage({ params }: { params: Promise<{ i
     );
   }
 
-  // Fetch links with concept details
-  const { data: links } = await supabase
-    .from(TABLES.userResourceConcepts)
-    .select('id, concept_id, relationship, relevance_score, extracted_concept_name, explanation, source')
-    .eq('user_resource_id', id);
-
-  // Fetch concept names and definitions
   const conceptIds = (links || []).map((l: any) => l.concept_id);
-  let conceptMap: Record<string, { name: string; definition: string }> = {};
-  let progressMap: Record<string, number> = {};
-
-  if (conceptIds.length > 0) {
-    const [{ data: concepts }, { data: progress }] = await Promise.all([
-      supabase.from(TABLES.concepts).select('id, name, canonical_definition').in('id', conceptIds),
-      supabase.from(TABLES.conceptProgress).select('concept_id, level').eq('user_id', user.id).in('concept_id', conceptIds),
-    ]);
-
-    conceptMap = (concepts || []).reduce((acc: any, c: any) => {
-      acc[c.id] = { name: c.name, definition: c.canonical_definition };
-      return acc;
-    }, {});
-
-    progressMap = (progress || []).reduce((acc: any, p: any) => {
-      acc[p.concept_id] = parseInt(p.level);
-      return acc;
-    }, {});
+  const conceptMap: Record<string, { name: string; definition: string }> = {};
+  const progressMap: Record<string, number> = {};
+  for (const link of (links || []) as any[]) {
+    const c = Array.isArray(link.concepts) ? link.concepts[0] : link.concepts;
+    if (!c) continue;
+    conceptMap[c.id] = { name: c.name, definition: c.canonical_definition };
+    const p = Array.isArray(c.concept_progress) ? c.concept_progress[0] : c.concept_progress;
+    if (p) progressMap[c.id] = parseInt(p.level);
   }
 
   // Find debate-eligible concepts (mastery >= 2)
