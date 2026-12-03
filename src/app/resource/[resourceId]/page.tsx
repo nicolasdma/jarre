@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { StudyView } from './study-view';
@@ -26,21 +26,27 @@ export default async function ResourcePage({ params }: PageProps) {
     redirect(`/login?redirect=/resource/${resourceId}`);
   }
 
-  // Get user's language preference
-  const { data: profile } = await supabase
-    .from('user_profiles')
-    .select('language')
-    .eq('id', user.id)
-    .single();
+  // Everything the page reads, in one round of parallel queries: the profile
+  // (language), the resource, the user's notes for it and whether it has drills.
+  const [profile, { data: resource, error: resourceError }, { data: notesData }, drillResources] =
+    await Promise.all([
+      getProfile(),
+      supabase
+        .from('resources')
+        .select('title, url, start_page, end_page')
+        .eq('id', resourceId)
+        .single(),
+      // The user's notes for this resource (canvas data and split position)
+      supabase
+        .from('resource_notes')
+        .select('canvas_data, split_position')
+        .eq('user_id', user.id)
+        .eq('resource_id', resourceId)
+        .single(),
+      resourcesWithDrills(supabase, [resourceId]),
+    ]);
 
   const lang = (profile?.language || 'es') as Language;
-
-  // Get resource
-  const { data: resource, error: resourceError } = await supabase
-    .from('resources')
-    .select('*')
-    .eq('id', resourceId)
-    .single();
 
   if (resourceError || !resource) {
     return (
@@ -55,15 +61,7 @@ export default async function ResourcePage({ params }: PageProps) {
     );
   }
 
-  // Get user's notes for this resource (including canvas data and split position)
-  const { data: notesData } = await supabase
-    .from('resource_notes')
-    .select('canvas_data, split_position')
-    .eq('user_id', user.id)
-    .eq('resource_id', resourceId)
-    .single();
-
-  const hasDrills = (await resourcesWithDrills(supabase, [resourceId])).has(resourceId);
+  const hasDrills = drillResources.has(resourceId);
 
   const canvasData = notesData?.canvas_data ?? null;
   const splitPosition = notesData?.split_position ?? 50;
