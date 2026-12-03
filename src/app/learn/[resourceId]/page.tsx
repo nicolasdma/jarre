@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getProfile, getSession } from '@/lib/supabase/session';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import Link from 'next/link';
 import { DDIAChapter1 } from './ddia-ch1';
 
@@ -35,7 +36,8 @@ import { FIGURE_REGISTRY } from '@/lib/figure-registry';
 import type { Language } from '@/lib/translations';
 import type { LearnProgress } from '@/lib/learn-progress';
 import type { InlineQuiz, VideoSegment } from '@/types';
-import { fetchPracticeDrills } from '@/lib/lessons/drills';
+import { toPracticeDrills } from '@/lib/lessons/drills';
+import { loadLessonContent } from '@/lib/lessons/lesson-content';
 import type { PracticeDrill } from '@/components/practice/types';
 
 interface PageProps {
@@ -96,63 +98,32 @@ export default async function LearnPage({ params }: PageProps) {
     redirect(`/login?redirect=/learn/${resourceId}`);
   }
 
-  // Everything the lesson reads, in one round of parallel queries: none needs
-  // another's answer (quizzes and video segments find their sections by the
-  // resource, not by a list of section ids read first). A failed drill read
-  // means a lesson without practice.
-  const [
-    resourceResult,
-    profile,
-    sectionsResult,
-    progressResult,
-    conceptsResult,
-    quizzesResult,
-    videoSegmentsResult,
-    drills,
-  ] = await Promise.all([
-    supabase.from('resources').select('title, type, url, interview').eq('id', resourceId).single(),
+  // The lesson's content (the same for every learner, kept in memory:
+  // lesson-content.ts) and this learner's language and progress, all at once.
+  const [content, profile, progressResult] = await Promise.all([
+    loadLessonContent(supabase, resourceId, after),
     getProfile(),
-    supabase
-      .from('resource_sections')
-      .select('id, resource_id, concept_id, section_title, content_markdown, sort_order')
-      .eq('resource_id', resourceId)
-      .order('sort_order', { ascending: true }),
     supabase
       .from('learn_progress')
       .select('current_step, active_section, completed_sections, section_state, review_state')
       .eq('user_id', user.id)
       .eq('resource_id', resourceId)
       .single(),
-    supabase
-      .from('resource_concepts')
-      .select('concept_id, is_prerequisite, concepts (id, name, canonical_definition)')
-      .eq('resource_id', resourceId),
-    supabase
-      .from('inline_quizzes')
-      .select('*, resource_sections!inner (resource_id)')
-      .eq('resource_sections.resource_id', resourceId)
-      .eq('is_active', true)
-      .order('sort_order'),
-    supabase
-      .from('video_segments')
-      .select('*, resource_sections!inner (resource_id)')
-      .eq('resource_sections.resource_id', resourceId)
-      .order('sort_order'),
-    fetchPracticeDrills(supabase, resourceId).catch(() => [] as PracticeDrill[]),
   ]);
+  // Signed audio URLs are reused while fresh (drills.ts); a failed signing
+  // means a lesson without practice.
+  const drills = await toPracticeDrills(supabase, content.drillRows).catch(() => [] as PracticeDrill[]);
 
-  const resource = resourceResult.data;
+  const resource = content.resource;
   const language = (profile?.language || 'es') as Language;
-  const sections = sectionsResult.data || [];
+  const sections = content.sections;
 
   // Extract concepts taught (not prerequisites) for evaluation
   // Supabase returns `concepts` as an array from the join; we take the first element
-  const conceptsTaught = (conceptsResult.data || [])
-    .filter((rc: { is_prerequisite: boolean }) => !rc.is_prerequisite)
-    .map((rc: { concepts: { id: string; name: string; canonical_definition: string }[] }) =>
-      Array.isArray(rc.concepts) ? rc.concepts[0] : rc.concepts
-    )
-    .filter(Boolean) as { id: string; name: string; canonical_definition: string }[];
+  const conceptsTaught = content.concepts
+    .filter((rc) => !rc.is_prerequisite)
+    .map((rc) => (Array.isArray(rc.concepts) ? rc.concepts[0] : rc.concepts))
+    .filter((concept) => concept != null);
 
   const initialProgress: LearnProgress | undefined = progressResult.data
     ? {
@@ -187,8 +158,8 @@ export default async function LearnPage({ params }: PageProps) {
 
   // NEW FLOW: If resource has sections in DB, use the ACTIVATE → LEARN → APPLY → EVALUATE sequence
   if (sections.length > 0) {
-    const quizzesRaw = quizzesResult.data;
-    const videoSegmentsRaw = videoSegmentsResult.data;
+    const quizzesRaw = content.quizzes;
+    const videoSegmentsRaw = content.videoSegments;
 
     // Group quizzes by section_id
     const quizzesBySectionId: Record<string, InlineQuiz[]> = {};

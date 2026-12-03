@@ -62,7 +62,7 @@ export function clearSignedAudioCache(): void {
   signedUrlCache.clear();
 }
 
-interface DrillRow {
+export interface DrillRow {
   slug: string;
   title: string;
   priority: number;
@@ -82,7 +82,8 @@ function storedSegments(text: string, value: unknown): PhraseSegment[] | null {
   return segmentsFit(text, segments) ? segments : null;
 }
 
-export async function fetchPracticeDrills(supabase: SupabaseClient, resourceId: string): Promise<PracticeDrill[]> {
+/** A lesson's drill rows as stored. The same for every learner. */
+export async function fetchDrillRows(supabase: SupabaseClient, resourceId: string): Promise<DrillRow[]> {
   const { data, error } = await supabase
     .from(TABLES.lessonDrills)
     // `*`: concept_id and segments exist only once their migrations are applied.
@@ -91,8 +92,11 @@ export async function fetchPracticeDrills(supabase: SupabaseClient, resourceId: 
     .order('priority', { ascending: true })
     .order('slug', { ascending: true });
   if (error) throw new Error(`lesson_drills: ${error.message}`);
-  const rows = (data ?? []) as DrillRow[];
+  return (data ?? []) as DrillRow[];
+}
 
+/** Drill rows as the practice views take them, each with a signed URL for its audio. */
+export async function toPracticeDrills(supabase: SupabaseClient, rows: DrillRow[]): Promise<PracticeDrill[]> {
   const paths = rows.map((r) => r.audio_path).filter((p): p is string => Boolean(p));
   const signed = paths.length > 0 ? await signLessonAudio(supabase, paths) : new Map<string, string>();
 
@@ -106,6 +110,10 @@ export async function fetchPracticeDrills(supabase: SupabaseClient, resourceId: 
     conceptId: r.concept_id ?? null,
     segments: storedSegments(r.text_en, r.segments),
   }));
+}
+
+export async function fetchPracticeDrills(supabase: SupabaseClient, resourceId: string): Promise<PracticeDrill[]> {
+  return toPracticeDrills(supabase, await fetchDrillRows(supabase, resourceId));
 }
 
 /** Which of these resources have practice drills. Missing table → none. */
