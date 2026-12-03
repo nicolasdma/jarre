@@ -28,8 +28,11 @@ export default async function FeedPage({ params }: PageProps) {
   const { supabase, user } = await getSession();
   if (!user) redirect(`/login?redirect=/learn/${resourceId}/feed`);
 
-  const [resourceResult, conceptsResult, sectionsResult, drills] = await Promise.all([
-    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
+  // One round of parallel queries. Quizzes find their sections by the resource
+  // and recall cards their concepts by the resource's taught concepts, through
+  // embedded relations, instead of waiting for the section and concept ids.
+  const [resourceResult, conceptsResult, sectionsResult, drills, quizzesRaw, cardsRaw] = await Promise.all([
+    supabase.from(TABLES.resources).select('interview').eq('id', resourceId).single(),
     supabase
       .from(TABLES.resourceConcepts)
       .select('concept_id, is_prerequisite, concepts (id, name, canonical_definition)')
@@ -40,6 +43,23 @@ export default async function FeedPage({ params }: PageProps) {
       .eq('resource_id', resourceId)
       .order('sort_order', { ascending: true }),
     fetchPracticeDrills(supabase, resourceId),
+    // Inline quizzes (tap-quiz), mapped to concept via the section below.
+    supabase
+      .from(TABLES.inlineQuizzes)
+      .select('*, resource_sections!inner (resource_id)')
+      .eq('resource_sections.resource_id', resourceId)
+      .eq('is_active', true)
+      .order('sort_order'),
+    // Recall cards (predict) of the concepts this resource teaches.
+    supabase
+      .from(TABLES.conceptCards)
+      .select(
+        'id, concept_id, card_type, front_content, back_content, is_active, concepts!concept_cards_concept_id_fkey!inner (resource_concepts!inner (resource_id))',
+      )
+      .eq('concepts.resource_concepts.resource_id', resourceId)
+      .eq('concepts.resource_concepts.is_prerequisite', false)
+      .eq('card_type', 'recall')
+      .eq('is_active', true),
   ]);
 
   const resource = resourceResult.data;
@@ -68,7 +88,6 @@ export default async function FeedPage({ params }: PageProps) {
     }
   });
 
-  const conceptIds = taught.map((c) => c.id);
   const concepts: GraphConceptRow[] = taught.map((c, i) => ({
     id: c.id,
     name: c.name,
@@ -76,23 +95,6 @@ export default async function FeedPage({ params }: PageProps) {
     sortOrder: sectionByConcept.get(c.id)?.sortOrder ?? i,
     sectionMarkdown: sectionByConcept.get(c.id)?.markdown ?? null,
   }));
-
-  // Inline quizzes (tap-quiz) and recall cards (predict), both already loaded
-  // by other views; here mapped to concept via the section.
-  const sectionIds = sections.map((s) => s.id);
-  const [quizzesRaw, cardsRaw] = await Promise.all([
-    sectionIds.length
-      ? supabase.from(TABLES.inlineQuizzes).select('*').in('section_id', sectionIds).eq('is_active', true).order('sort_order')
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    conceptIds.length
-      ? supabase
-          .from(TABLES.conceptCards)
-          .select('id, concept_id, card_type, front_content, back_content, is_active')
-          .in('concept_id', conceptIds)
-          .eq('card_type', 'recall')
-          .eq('is_active', true)
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-  ]);
 
   const quizzes: GraphQuizRow[] = (quizzesRaw.data || []).map((q: Record<string, unknown>) => ({
     id: String(q.id),
