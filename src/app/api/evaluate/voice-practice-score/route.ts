@@ -56,12 +56,27 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       throw badRequest('voiceSessionId is required');
     }
 
-    // 1. Fetch the voice session
-    const { data: session, error: sessionError } = await supabase
-      .from(TABLES.voiceSessions)
-      .select('id, resource_id, session_type, duration_seconds, user_id')
-      .eq('id', voiceSessionId)
-      .single();
+    // 1. Fetch the voice session, with its transcripts and the user language
+    // at the same time (one round trip, not three). The transcripts are only
+    // used once the session is checked below.
+    const [
+      { data: session, error: sessionError },
+      { data: transcripts, error: transcriptError },
+      language,
+    ] = await Promise.all([
+      supabase
+        .from(TABLES.voiceSessions)
+        .select('id, resource_id, session_type, duration_seconds, user_id')
+        .eq('id', voiceSessionId)
+        .single(),
+      // 2. Fetch transcripts ordered by timestamp
+      supabase
+        .from(TABLES.voiceTranscripts)
+        .select('role, text, timestamp')
+        .eq('session_id', voiceSessionId)
+        .order('timestamp', { ascending: true }),
+      getUserLanguage(supabase, user.id),
+    ]);
 
     if (sessionError || !session) {
       throw badRequest('Voice session not found');
@@ -78,13 +93,6 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     if (!session.resource_id) {
       throw badRequest('Voice session has no linked resource');
     }
-
-    // 2. Fetch transcripts ordered by timestamp
-    const { data: transcripts, error: transcriptError } = await supabase
-      .from(TABLES.voiceTranscripts)
-      .select('role, text, timestamp')
-      .eq('session_id', voiceSessionId)
-      .order('timestamp', { ascending: true });
 
     if (transcriptError || !transcripts) {
       throw badRequest('Failed to fetch transcripts');
@@ -125,8 +133,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       definition: rc.concepts.canonical_definition,
     }));
 
-    // 5. Get user language
-    const language = await getUserLanguage(supabase, user.id);
+    // 5. The user language was read with the session (above)
 
     // 6. Call DeepSeek for scoring
     const scoringPrompt = buildVoicePracticeScoringPrompt({

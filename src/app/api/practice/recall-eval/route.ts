@@ -37,16 +37,21 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   const { resourceId, drill: slug, transcript, cutOff } = parsed.data;
   if (!isJudgeable(transcript)) return jsonOk({ empty: true });
 
+  // The lesson and the drill are read while the budget is checked: one round
+  // trip instead of two before the model call.
+  // `*`: `interview` exists only once its migration is applied.
+  const lessonReads = Promise.all([
+    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
+    supabase.from(TABLES.lessonDrills).select('title, text_en').eq('resource_id', resourceId).eq('slug', slug).maybeSingle(),
+  ]);
+  lessonReads.catch(() => {}); // awaited below unless the budget refuses
+
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }
 
-  // `*`: `interview` exists only once its migration is applied.
-  const [{ data: resource }, { data: drill }] = await Promise.all([
-    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
-    supabase.from(TABLES.lessonDrills).select('title, text_en').eq('resource_id', resourceId).eq('slug', slug).maybeSingle(),
-  ]);
+  const [{ data: resource }, { data: drill }] = await lessonReads;
   if (!resource || !drill) throw badRequest('Unknown drill');
 
   const linked = drillQuestionFromInterview((resource as Record<string, unknown>).interview ?? null, slug);

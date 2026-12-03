@@ -50,12 +50,32 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       throw badRequest('conceptId is required');
     }
 
-    // 1. Fetch the voice session
-    const { data: session, error: sessionError } = await supabase
-      .from(TABLES.voiceSessions)
-      .select('id, session_type, user_id')
-      .eq('id', voiceSessionId)
-      .single();
+    // 1-3. The voice session, the concept, the transcripts and the user
+    // language, read at the same time (one round trip, not four). Checked
+    // below in the same order as before.
+    const [
+      { data: session, error: sessionError },
+      { data: concept, error: conceptError },
+      { data: transcripts, error: transcriptError },
+      language,
+    ] = await Promise.all([
+      supabase
+        .from(TABLES.voiceSessions)
+        .select('id, session_type, user_id')
+        .eq('id', voiceSessionId)
+        .single(),
+      supabase
+        .from(TABLES.concepts)
+        .select('id, name, canonical_definition')
+        .eq('id', conceptId)
+        .single(),
+      supabase
+        .from(TABLES.voiceTranscripts)
+        .select('role, text, timestamp')
+        .eq('session_id', voiceSessionId)
+        .order('timestamp', { ascending: true }),
+      getUserLanguage(supabase, user.id),
+    ]);
 
     if (sessionError || !session) {
       throw badRequest('Voice session not found');
@@ -64,23 +84,9 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       throw badRequest('Voice session does not belong to this user');
     }
 
-    // 2. Fetch concept
-    const { data: concept, error: conceptError } = await supabase
-      .from(TABLES.concepts)
-      .select('id, name, canonical_definition')
-      .eq('id', conceptId)
-      .single();
-
     if (conceptError || !concept) {
       throw badRequest('Concept not found');
     }
-
-    // 3. Fetch transcripts
-    const { data: transcripts, error: transcriptError } = await supabase
-      .from(TABLES.voiceTranscripts)
-      .select('role, text, timestamp')
-      .eq('session_id', voiceSessionId)
-      .order('timestamp', { ascending: true });
 
     if (transcriptError || !transcripts) {
       throw badRequest('Failed to fetch transcripts');
@@ -94,9 +100,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       );
     }
 
-    // 5. Get language and score
-    const language = await getUserLanguage(supabase, user.id);
-
+    // 5. Score (the language was read with the session, above)
     const scoringPrompt = buildVoiceTeachScoringPrompt({
       transcripts: transcripts.map((t: { role: 'user' | 'model'; text: string }) => ({
         role: t.role,
@@ -132,43 +136,51 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     const newLevel = computeNewLevelFromTeaching(currentLevel, score);
     let masteryAdvanced = false;
 
-    if (newLevel > currentLevel) {
+    // The mastery writes and the learner memory update do not depend on each
+    // other: they run at the same time. The session XP still comes after the
+    // mastery XP, so its result (returned below) includes both, as before.
+    const masteryWrites = async () => {
+      if (newLevel <= currentLevel) return;
       masteryAdvanced = true;
 
-      await supabase.from(TABLES.conceptProgress).upsert(
-        {
-          user_id: user.id,
-          concept_id: conceptId,
-          level: serializeMasteryLevel(newLevel),
-          last_evaluated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id,concept_id' }
-      );
-
-      await supabase.from(TABLES.masteryHistory).insert(
-        buildMasteryHistoryRecord({
-          userId: user.id,
-          conceptId,
-          oldLevel: currentLevel,
-          newLevel,
-          triggerType: 'teach_session',
-          triggerId: voiceSessionId,
-        })
-      );
+      await Promise.all([
+        supabase.from(TABLES.conceptProgress).upsert(
+          {
+            user_id: user.id,
+            concept_id: conceptId,
+            level: serializeMasteryLevel(newLevel),
+            last_evaluated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,concept_id' }
+        ),
+        supabase.from(TABLES.masteryHistory).insert(
+          buildMasteryHistoryRecord({
+            userId: user.id,
+            conceptId,
+            oldLevel: currentLevel,
+            newLevel,
+            triggerType: 'teach_session',
+            triggerId: voiceSessionId,
+          })
+        ),
+      ]);
 
       // Award mastery advance XP
       await awardXP(supabase, user.id, XP_REWARDS.MASTERY_ADVANCE, 'mastery_advance', conceptId);
-    }
+    };
 
     // Update learner concept memory with misconceptions/strengths from teach scoring
     const teachResponse = parsed.responses[0];
-    if (teachResponse) {
-      await updateLearnerConceptMemory(supabase, user.id, conceptId, {
-        misconceptions: teachResponse.misconceptions || [],
-        strengths: teachResponse.strengths || [],
-        escalationLevel: 'teach',
-      });
-    }
+    await Promise.all([
+      masteryWrites(),
+      teachResponse
+        ? updateLearnerConceptMemory(supabase, user.id, conceptId, {
+            misconceptions: teachResponse.misconceptions || [],
+            strengths: teachResponse.strengths || [],
+            escalationLevel: 'teach',
+          })
+        : undefined,
+    ]);
 
     // Award XP for completing teach session
     const xpResult = await awardXP(supabase, user.id, XP_REWARDS.VOICE_EVAL_COMPLETE, 'teach_session_complete', voiceSessionId);

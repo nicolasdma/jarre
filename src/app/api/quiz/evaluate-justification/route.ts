@@ -29,6 +29,9 @@ const log = createLogger('Quiz/EvalJustification');
  */
 export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   try {
+    // The language is read while the budget is checked (one round trip, not two)
+    const languageRead = getUserLanguage(supabase, user.id);
+    languageRead.catch(() => {}); // awaited below unless the request ends first
     const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
       return NextResponse.json(
@@ -62,7 +65,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     }
 
     // Get user language
-    const language = await getUserLanguage(supabase, user.id);
+    const language = await languageRead;
 
     // Build prompt
     const prompt = buildJustificationPrompt({
