@@ -5,11 +5,15 @@
  *   resolve → segment → content → [video_map ‖ concepts] → write_db → COMPLETED
  * Quizzes are generated in background after write_db marks completed.
  * Supports resume: if a stage is already completed, it's skipped.
+ *
+ * The job and its stage outputs live behind `data.pipeline`. The pipeline runs
+ * for minutes after the request that started it, so it only calls the
+ * server's methods of the port, which name the user.
  */
 
 import { createLogger } from '@/lib/logger';
-import { createAdminClient } from '@/lib/supabase/server';
-import { TABLES } from '@/lib/db/tables';
+import type { DataAccess } from '@/data';
+import type { JobPatch, StageOutputName } from '@/data/ports/pipeline';
 import { PIPELINE_TOTAL_STAGES } from '@/lib/constants';
 import { logTokenUsage } from '@/lib/db/token-usage';
 import { extractYouTubeVideoId, resolveYouTube } from './stages/resolve-youtube';
@@ -30,20 +34,7 @@ import type {
 } from './types';
 
 const log = createLogger('Pipeline');
-const QUIZ_INSERT_BATCH_SIZE = 200;
 const CACHE_LOOKBACK_JOBS = 8;
-
-type QuizInsertRow = {
-  section_id: string;
-  position_after_heading: string;
-  sort_order: number;
-  format: 'mc' | 'tf' | 'mc2';
-  question_text: string;
-  options: { label: string; text: string }[] | null;
-  correct_answer: string;
-  explanation: string;
-  justification_hint: string | null;
-};
 
 const STAGE_ORDER: PipelineStage[] = [
   'resolve',
@@ -55,97 +46,55 @@ const STAGE_ORDER: PipelineStage[] = [
 ];
 
 /**
- * Update pipeline job status in DB.
+ * Update pipeline job status. A failure is logged, never thrown: the job's
+ * state must not stop the pipeline.
  */
-async function updateJob(
-  jobId: string,
-  update: Record<string, unknown>,
-): Promise<void> {
-  const supabase = createAdminClient();
-  const { error } = await supabase
-    .from(TABLES.pipelineJobs)
-    .update({ ...update, updated_at: new Date().toISOString() })
-    .eq('id', jobId);
-
-  if (error) {
-    log.error(`Failed to update job ${jobId}: ${error.message}`);
+async function updateJob(data: DataAccess, jobId: string, update: JobPatch): Promise<void> {
+  try {
+    await data.pipeline.updateJob(jobId, update);
+  } catch (error) {
+    log.error(`Failed to update job ${jobId}: ${(error as Error).message}`);
   }
 }
 
-/**
- * Insert quiz rows in batches to reduce DB round-trips.
- * Falls back to row-by-row insertion only for failing batches.
- */
-async function insertQuizRowsInBatches(params: {
-  rows: QuizInsertRow[];
-}): Promise<{ inserted: number }> {
-  const { rows } = params;
-  if (rows.length === 0) return { inserted: 0 };
-
-  const supabase = createAdminClient();
-  let inserted = 0;
-
-  for (let i = 0; i < rows.length; i += QUIZ_INSERT_BATCH_SIZE) {
-    const batch = rows.slice(i, i + QUIZ_INSERT_BATCH_SIZE);
-    const { error } = await supabase.from(TABLES.inlineQuizzes).insert(batch);
-
-    if (!error) {
-      inserted += batch.length;
-      continue;
-    }
-
-    log.warn(`Batch insert failed for inline_quizzes (${batch.length} rows): ${error.message}`);
-
-    for (const row of batch) {
-      const { error: rowError } = await supabase.from(TABLES.inlineQuizzes).insert(row);
-      if (rowError) {
-        log.warn(`Failed to insert quiz row: ${rowError.message}`);
-      } else {
-        inserted++;
-      }
-    }
+/** Keep the output of a stage for resuming. A failure is logged, never thrown. */
+async function saveOutput(data: DataAccess, jobId: string, stage: StageOutputName, value: unknown): Promise<void> {
+  try {
+    await data.pipeline.saveStageOutput(jobId, stage, value);
+  } catch (error) {
+    log.error(`Failed to save the ${stage} output of job ${jobId}: ${(error as Error).message}`);
   }
-
-  return { inserted };
 }
 
 /**
  * Reuse resolve/segment outputs from recent completed jobs of the same video.
  */
 async function loadResolveSegmentCache(params: {
+  data: DataAccess;
   jobId: string;
   videoId: string;
 }): Promise<{
   resolve?: PipelineData['resolve'];
   segment?: PipelineData['segment'];
 } | null> {
-  const { jobId, videoId } = params;
-  const supabase = createAdminClient();
+  const { data, jobId, videoId } = params;
 
-  const { data: candidates, error } = await supabase
-    .from(TABLES.pipelineJobs)
-    .select('id, stage_outputs')
-    .eq('status', 'completed')
-    .eq('video_id', videoId)
-    .neq('id', jobId)
-    .order('created_at', { ascending: false })
-    .limit(CACHE_LOOKBACK_JOBS);
-
-  if (error) {
-    log.warn(`Resolve/segment cache lookup failed for ${videoId}: ${error.message}`);
+  let candidates: string[];
+  try {
+    candidates = await data.pipeline.completedJobsForVideo(videoId, { excludeJobId: jobId, limit: CACHE_LOOKBACK_JOBS });
+  } catch (error) {
+    log.warn(`Resolve/segment cache lookup failed for ${videoId}: ${(error as Error).message}`);
     return null;
   }
 
-  for (const candidate of candidates || []) {
-    const stageOutputs = (candidate.stage_outputs || {}) as Record<string, unknown>;
-    const cachedResolve = stageOutputs.resolve as PipelineData['resolve'] | undefined;
-    const cachedSegment = stageOutputs.segment as PipelineData['segment'] | undefined;
-
+  for (const candidate of candidates) {
+    const cachedResolve = (await data.pipeline.stageOutput(candidate, 'resolve')) as PipelineData['resolve'] | null;
     if (!cachedResolve?.videoId || cachedResolve.videoId !== videoId) continue;
+    const cachedSegment = (await data.pipeline.stageOutput(candidate, 'segment')) as PipelineData['segment'] | null;
     if (!cachedSegment?.sections?.length) continue;
 
     log.info(
-      `Cache hit for video ${videoId}: reusing resolve/segment from job ${candidate.id}`,
+      `Cache hit for video ${videoId}: reusing resolve/segment from job ${candidate}`,
     );
     return { resolve: cachedResolve, segment: cachedSegment };
   }
@@ -157,63 +106,47 @@ async function loadResolveSegmentCache(params: {
  * Start a new pipeline job. Creates the job record and launches execution.
  * Returns the job ID immediately (fire-and-forget execution).
  */
-export async function startPipeline(config: PipelineConfig): Promise<string> {
-  const supabase = createAdminClient();
-
-  // Create job record
-  const { data: job, error } = await supabase
-    .from(TABLES.pipelineJobs)
-    .insert({
+export async function startPipeline(data: DataAccess, config: PipelineConfig): Promise<string> {
+  try {
+    await data.pipeline.createJob({
       id: config.jobId,
       user_id: config.userId,
       url: config.url,
       title: config.title || null,
       language: config.targetLanguage,
-      status: 'queued',
       total_stages: PIPELINE_TOTAL_STAGES,
-    })
-    .select('id')
-    .single();
-
-  if (error) {
-    throw new Error(`Failed to create pipeline job: ${error.message}`);
+    });
+  } catch (error) {
+    throw new Error(`Failed to create pipeline job: ${(error as Error).message}`);
   }
 
   // Fire-and-forget: execute pipeline asynchronously
-  executePipeline(job.id, config).catch((err) => {
-    log.error(`Pipeline ${job.id} failed unexpectedly:`, (err as Error).message);
+  executePipeline(data, config.jobId, config).catch((err) => {
+    log.error(`Pipeline ${config.jobId} failed unexpectedly:`, (err as Error).message);
   });
 
-  return job.id;
+  return config.jobId;
 }
 
 /**
- * Get current pipeline status.
+ * Current status of one of the signed-in user's jobs; null if it is not theirs.
  */
 export async function getPipelineStatus(
+  data: DataAccess,
   jobId: string,
-  userId: string,
 ): Promise<PipelineStatus | null> {
-  const supabase = createAdminClient();
-
-  const { data, error } = await supabase
-    .from(TABLES.pipelineJobs)
-    .select('*')
-    .eq('id', jobId)
-    .eq('user_id', userId)
-    .single();
-
-  if (error || !data) return null;
+  const job = await data.pipeline.job(jobId);
+  if (!job) return null;
 
   return {
-    jobId: data.id,
-    status: data.status,
-    currentStage: data.current_stage,
-    stagesCompleted: data.stages_completed,
-    totalStages: data.total_stages,
-    resourceId: data.resource_id,
-    error: data.error,
-    failedStage: data.failed_stage,
+    jobId: job.id,
+    status: job.status as PipelineStatus['status'],
+    currentStage: job.current_stage as PipelineStatus['currentStage'],
+    stagesCompleted: job.stages_completed ?? 0,
+    totalStages: job.total_stages ?? PIPELINE_TOTAL_STAGES,
+    resourceId: job.resource_id,
+    error: job.error,
+    failedStage: job.failed_stage,
   };
 }
 
@@ -222,6 +155,7 @@ export async function getPipelineStatus(
  * Runs as fire-and-forget after the pipeline marks completed.
  */
 async function generateAndWriteQuizzes(
+  data: DataAccess,
   jobId: string,
   content: ContentOutput,
   resourceId: string,
@@ -229,27 +163,22 @@ async function generateAndWriteQuizzes(
   userId: string,
   apiKey?: string,
 ): Promise<void> {
-  const supabase = createAdminClient();
-
   try {
     log.info(`[${jobId}] Background: Generating quizzes...`);
     const { output: quizzes, tokensUsed } = await generateQuizzes(content, targetLanguage, apiKey);
 
-    // Fetch section title → ID mapping from DB
-    const { data: sections, error: sectionsErr } = await supabase
-      .from(TABLES.resourceSections)
-      .select('id, section_title')
-      .eq('resource_id', resourceId);
-
-    if (sectionsErr || !sections) {
-      log.error(`[${jobId}] Background: Failed to fetch sections: ${sectionsErr?.message}`);
+    // Section title → ID
+    let sections: { id: string; section_title: string }[];
+    try {
+      sections = await data.pipeline.courseSectionIds(resourceId);
+    } catch (error) {
+      log.error(`[${jobId}] Background: Failed to fetch sections: ${(error as Error).message}`);
       return;
     }
 
     const sectionIdMap = new Map(sections.map((s) => [s.section_title, s.id]));
 
-    // Prepare rows for batched insert
-    const quizRows: QuizInsertRow[] = [];
+    const quizRows = [];
     for (const sectionQuizzes of quizzes.quizzesBySection) {
       const sectionId = sectionIdMap.get(sectionQuizzes.sectionTitle);
       if (!sectionId) {
@@ -272,21 +201,13 @@ async function generateAndWriteQuizzes(
       }
     }
 
-    const { inserted: quizzesCreated } = await insertQuizRowsInBatches({ rows: quizRows });
+    const quizzesCreated = await data.pipeline.insertQuizzes(resourceId, quizRows);
 
-    // Update stage_outputs with quizzes (for resume idempotency)
-    const { data: jobData } = await supabase
-      .from(TABLES.pipelineJobs)
-      .select('stage_outputs, tokens_used')
-      .eq('id', jobId)
-      .single();
-
-    const outputs = (jobData?.stage_outputs || {}) as Record<string, unknown>;
-    const currentTokensUsed = typeof jobData?.tokens_used === 'number' ? jobData.tokens_used : 0;
-    await updateJob(jobId, {
-      stage_outputs: { ...outputs, quizzes },
-      tokens_used: currentTokensUsed + tokensUsed,
-    });
+    // Keep the quizzes output (for resume idempotency) and add their tokens
+    await saveOutput(data, jobId, 'quizzes', quizzes);
+    const job = await data.pipeline.jobOf(jobId);
+    const currentTokensUsed = typeof job?.tokens_used === 'number' ? job.tokens_used : 0;
+    await updateJob(data, jobId, { tokens_used: currentTokensUsed + tokensUsed });
 
     // Log token usage (fire-and-forget)
     logTokenUsage({
@@ -307,22 +228,19 @@ async function generateAndWriteQuizzes(
  * After write_db marks completed, quizzes generate in background.
  */
 async function executePipeline(
+  db: DataAccess,
   jobId: string,
   config: PipelineConfig,
 ): Promise<void> {
-  const supabase = createAdminClient();
-
   // Load existing state for resume
-  const { data: jobData } = await supabase
-    .from(TABLES.pipelineJobs)
-    .select('stage_outputs, stages_completed')
-    .eq('id', jobId)
-    .single();
+  const [job, savedOutputs] = await Promise.all([
+    db.pipeline.jobOf(jobId),
+    db.pipeline.stageOutputs(jobId),
+  ]);
 
-  const savedOutputs = (jobData?.stage_outputs || {}) as Record<string, unknown>;
   const data: PipelineData = {};
   let totalTokens = 0;
-  let stagesCompleted = jobData?.stages_completed || 0;
+  let stagesCompleted = job?.stages_completed || 0;
 
   // Restore previously completed stages
   if (savedOutputs.resolve) data.resolve = savedOutputs.resolve as PipelineData['resolve'];
@@ -331,7 +249,7 @@ async function executePipeline(
   if (savedOutputs.videoMap) data.videoMap = savedOutputs.videoMap as PipelineData['videoMap'];
   if (savedOutputs.concepts) data.concepts = savedOutputs.concepts as PipelineData['concepts'];
 
-  await updateJob(jobId, { status: 'processing' });
+  await updateJob(db, jobId, { status: 'processing' });
 
   try {
     const sourceType = detectPipelineSourceType(config.url);
@@ -343,6 +261,7 @@ async function executePipeline(
     const requestedVideoId = sourceType === 'youtube' ? extractYouTubeVideoId(config.url) : null;
     if (!data.resolve && requestedVideoId) {
       const cached = await loadResolveSegmentCache({
+        data: db,
         jobId,
         videoId: requestedVideoId,
       });
@@ -358,23 +277,20 @@ async function executePipeline(
 
       if (cached?.resolve) {
         const cachedResolve = cached.resolve;
-        await updateJob(jobId, {
+        await saveOutput(db, jobId, 'resolve', cachedResolve);
+        if (data.segment) await saveOutput(db, jobId, 'segment', data.segment);
+        await updateJob(db, jobId, {
           video_id: cachedResolve.videoId,
           title: config.title || cachedResolve.title,
           language: cachedResolve.language,
           stages_completed: stagesCompleted,
-          stage_outputs: {
-            ...savedOutputs,
-            resolve: cachedResolve,
-            ...(data.segment ? { segment: data.segment } : {}),
-          },
         });
       }
     }
 
     // Stage 1: Resolve YouTube
     if (!data.resolve) {
-      await updateJob(jobId, { current_stage: 'resolve' });
+      await updateJob(db, jobId, { current_stage: 'resolve' });
       log.info(`[${jobId}] Stage 1/${PIPELINE_TOTAL_STAGES}: Resolving source...`);
 
       data.resolve = sourceType === 'youtube'
@@ -382,18 +298,18 @@ async function executePipeline(
         : await resolvePdf(config.url, config.title);
       stagesCompleted++;
 
-      await updateJob(jobId, {
+      await saveOutput(db, jobId, 'resolve', data.resolve);
+      await updateJob(db, jobId, {
         stages_completed: stagesCompleted,
         video_id: sourceType === 'youtube' ? data.resolve.videoId : null,
         title: config.title || data.resolve.title,
         language: data.resolve.language,
-        stage_outputs: { ...savedOutputs, resolve: data.resolve },
       });
     }
 
     // Stage 2: Segment
     if (!data.segment) {
-      await updateJob(jobId, { current_stage: 'segment' });
+      await updateJob(db, jobId, { current_stage: 'segment' });
       log.info(`[${jobId}] Stage 2/${PIPELINE_TOTAL_STAGES}: Segmenting content...`);
 
       const { output, tokensUsed } = await segmentContent(
@@ -405,16 +321,16 @@ async function executePipeline(
       totalTokens += tokensUsed;
       stagesCompleted++;
 
-      await updateJob(jobId, {
+      await saveOutput(db, jobId, 'segment', data.segment);
+      await updateJob(db, jobId, {
         stages_completed: stagesCompleted,
         tokens_used: totalTokens,
-        stage_outputs: { ...savedOutputs, resolve: data.resolve, segment: data.segment },
       });
     }
 
     // Stage 3: Generate Content (Fast Mode: direct target language, no translation stage)
     if (!data.content) {
-      await updateJob(jobId, { current_stage: 'content' });
+      await updateJob(db, jobId, { current_stage: 'content' });
       log.info(`[${jobId}] Stage 3/${PIPELINE_TOTAL_STAGES}: Generating section content...`);
 
       const videoTitle = config.title || data.resolve.title;
@@ -440,15 +356,10 @@ async function executePipeline(
       data.content = finalContent;
       stagesCompleted++;
 
-      await updateJob(jobId, {
+      await saveOutput(db, jobId, 'content', data.content);
+      await updateJob(db, jobId, {
         stages_completed: stagesCompleted,
         tokens_used: totalTokens,
-        stage_outputs: {
-          ...savedOutputs,
-          resolve: data.resolve,
-          segment: data.segment,
-          content: data.content,
-        },
       });
     }
 
@@ -462,19 +373,19 @@ async function executePipeline(
       const [videoMapResult, conceptsResult] = await Promise.all([
         needsVideoMap
           ? (async () => {
-              await updateJob(jobId, { current_stage: 'video_map' });
+              await updateJob(db, jobId, { current_stage: 'video_map' });
               return { output: mapVideoSegments(data.content!, data.resolve!), tokensUsed: 0 };
             })()
           : null,
         needsConcepts
           ? (async () => {
-              await updateJob(jobId, { current_stage: 'concepts' });
+              await updateJob(db, jobId, { current_stage: 'concepts' });
               return linkConceptsStage({
                 contentOutput: data.content!,
                 videoTitle: config.title || data.resolve!.title,
                 userId: config.userId,
                 language: config.targetLanguage,
-                supabase,
+                data: db,
               });
             })()
           : null,
@@ -483,33 +394,28 @@ async function executePipeline(
       if (videoMapResult) {
         data.videoMap = videoMapResult.output;
         stagesCompleted++;
+        await saveOutput(db, jobId, 'videoMap', data.videoMap);
       }
       if (conceptsResult) {
         data.concepts = conceptsResult.output;
         totalTokens += conceptsResult.tokensUsed;
         stagesCompleted++;
+        await saveOutput(db, jobId, 'concepts', data.concepts);
       }
 
-      await updateJob(jobId, {
+      await updateJob(db, jobId, {
         stages_completed: stagesCompleted,
         tokens_used: totalTokens,
-        stage_outputs: {
-          ...savedOutputs,
-          resolve: data.resolve,
-          segment: data.segment,
-          content: data.content,
-          videoMap: data.videoMap,
-          concepts: data.concepts,
-        },
       });
     }
 
     // Stage 6: Write to DB (without quizzes)
     if (!data.write) {
-      await updateJob(jobId, { current_stage: 'write_db' });
+      await updateJob(db, jobId, { current_stage: 'write_db' });
       log.info(`[${jobId}] Stage 6/${PIPELINE_TOTAL_STAGES}: Writing to database...`);
 
       data.write = await writeToDb({
+        data: db,
         resolve: data.resolve!,
         content: data.content!,
         videoMap: data.videoMap!,
@@ -520,7 +426,7 @@ async function executePipeline(
       });
       stagesCompleted++;
 
-      await updateJob(jobId, {
+      await updateJob(db, jobId, {
         status: 'completed',
         stages_completed: stagesCompleted,
         current_stage: null,
@@ -541,10 +447,11 @@ async function executePipeline(
     );
 
     // Fire-and-forget: generate quizzes in background
-    // Resume: if quizzes already exist in stage_outputs, skip
+    // Resume: if quizzes are already among the saved outputs, skip
     const hasQuizzes = !!(savedOutputs.quizzes);
     if (!hasQuizzes) {
       generateAndWriteQuizzes(
+        db,
         jobId,
         data.content!,
         data.write!.resourceId,
@@ -559,7 +466,7 @@ async function executePipeline(
     const errMsg = (error as Error).message;
     log.error(`[${jobId}] Pipeline failed at stage: ${errMsg}`);
 
-    await updateJob(jobId, {
+    await updateJob(db, jobId, {
       status: 'failed',
       error: errMsg.slice(0, 1000),
       failed_stage: STAGE_ORDER[stagesCompleted] || 'unknown',

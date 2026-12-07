@@ -13,10 +13,7 @@ import { badRequest } from '@/lib/api/errors';
 import { jsonOk } from '@/lib/api/errors';
 import { startPipeline } from '@/lib/pipeline/orchestrator';
 import { extractYoutubeId } from '@/lib/utils/youtube';
-import { getUserLanguage } from '@/lib/db/queries/user';
-import { TABLES } from '@/lib/db/tables';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
-import { syncPipelineResourceToUserKnowledge } from '@/lib/pipeline/sync-user-resource';
 import { detectPipelineSourceType, normalizePdfLikeUrl } from '@/lib/utils/resource-url';
 
 function buildUserVideoResourceId(videoId: string, userId: string): string {
@@ -28,7 +25,7 @@ function buildUserPdfResourceId(pdfUrl: string, userId: string): string {
   return `pdf-${hash}-${userId.slice(0, 8)}`;
 }
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   const body = await request.json();
   const {
     url: requestedUrl,
@@ -41,14 +38,11 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   let targetResourceId: string | undefined;
 
   if (requestedResourceId) {
-    const { data: targetResource, error: targetErr } = await supabase
-      .from(TABLES.resources)
-      .select('id, title, url, created_by')
-      .eq('id', requestedResourceId)
-      .maybeSingle();
-
-    if (targetErr) {
-      throw new Error(`Failed to load target resource: ${targetErr.message}`);
+    let targetResource;
+    try {
+      targetResource = await data.pipeline.regenerationTarget(requestedResourceId);
+    } catch (error) {
+      throw new Error(`Failed to load target resource: ${(error as Error).message}`);
     }
     if (!targetResource) {
       throw badRequest('Target resource not found');
@@ -88,33 +82,20 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       : buildUserPdfResourceId(normalizedUrl, user.id));
 
   // Skip pipeline if this resource is already fully processed.
-  const { data: existing } = await supabase
-    .from(TABLES.resources)
-    .select('id')
-    .eq('id', resourceId)
-    .maybeSingle();
+  const existing = await data.pipeline.courseState(resourceId);
 
   if (existing) {
-    const { count: sectionCount } = await supabase
-      .from(TABLES.resourceSections)
-      .select('id', { count: 'exact', head: true })
-      .eq('resource_id', resourceId);
-
     // A pipeline-generated resource should have at least 2 sections.
     // If it has fewer, treat it as incomplete and regenerate instead of short-circuiting.
-    if ((sectionCount ?? 0) >= 2) {
-      await syncPipelineResourceToUserKnowledge({
-        supabase,
-        userId: user.id,
-        resourceId,
-      }).catch(() => {});
+    if (existing.sections >= 2) {
+      await data.userResources.syncFromCourse(user.id, resourceId).catch(() => {});
 
       return jsonOk({ resourceId, status: 'completed', alreadyExists: true });
     }
   }
 
   // Get user's preferred language
-  const language = await getUserLanguage(supabase, user.id);
+  const language = await data.account.language();
 
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
@@ -125,7 +106,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   }
 
   const jobId = randomUUID();
-  await startPipeline({
+  await startPipeline(data, {
     jobId,
     userId: user.id,
     url: normalizedUrl,
