@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { createLogger } from '@/lib/logger';
-import { getUserLanguage } from '@/lib/db/queries/user';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { RubricEvaluationSchema } from '@/lib/llm/schemas';
 import {
@@ -27,10 +26,10 @@ const log = createLogger('Quiz/EvalJustification');
  * Body: { quizId, questionText, options, correctAnswer, selectedAnswer, explanation, justification }
  * Returns: { overallResult, justificationScore, dimensionScores, feedback, reasoning }
  */
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   try {
     // The language is read while the budget is checked (one round trip, not two)
-    const languageRead = getUserLanguage(supabase, user.id);
+    const languageRead = data.account.language();
     languageRead.catch(() => {}); // awaited below unless the request ends first
     const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {

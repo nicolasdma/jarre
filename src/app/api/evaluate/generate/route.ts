@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, errorResponse, jsonOk } from '@/lib/api/errors';
-import { getUserLanguage } from '@/lib/db/queries/user';
 import { createLogger } from '@/lib/logger';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { GenerateQuestionsResponseSchema } from '@/lib/llm/schemas';
@@ -12,7 +11,7 @@ import { checkTokenBudget } from '@/lib/api/rate-limit';
 
 const log = createLogger('Evaluate/Generate');
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   try {
     const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
@@ -23,7 +22,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     }
 
     // Get user's language preference
-    const language = await getUserLanguage(supabase, user.id);
+    const language = await data.account.language();
 
     const body = await request.json();
     const { resourceId, resourceTitle, resourceType, concepts } = body;

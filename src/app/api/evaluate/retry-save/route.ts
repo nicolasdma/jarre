@@ -1,6 +1,7 @@
 import { withAuth } from '@/lib/api/middleware';
 import { ApiError, errorResponse, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
+import type { QuestionToSave } from '@/data/ports/evaluations';
+import { isEvaluationType } from '@/lib/evaluate/save-results';
 import { createLogger } from '@/lib/logger';
 
 const log = createLogger('Evaluate/RetrySave');
@@ -10,9 +11,10 @@ const log = createLogger('Evaluate/RetrySave');
  *
  * Emergency save route for when the primary submit fails to persist.
  * Accepts the FULL evaluation payload (questions, answers, rubrics)
- * so no data is lost on retry.
+ * so no data is lost on retry. Saves the evaluation, its questions and
+ * responses, and nothing else (no mastery, no XP).
  */
-export const POST = withAuth(async (request, { supabase, user }) => {
+export const POST = withAuth(async (request, { data }) => {
   try {
     const body = await request.json();
     const {
@@ -45,61 +47,44 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       throw new ApiError(400, 'Missing resourceId');
     }
 
-    // Save the evaluation record
-    const { data: evaluation, error: evalError } = await supabase
-      .from(TABLES.evaluations)
-      .insert({
-        user_id: user.id,
+    // Questions and responses go only when both came, as before. A question
+    // without a concept or with an unknown type was refused by the database
+    // (concept_id is required, type is an enum): it is left out here.
+    const toSave: QuestionToSave[] = [];
+    if (questions?.length && responses?.length) {
+      questions.forEach((q, i) => {
+        if (!q.conceptId || !isEvaluationType(q.type)) return;
+        const r = responses.find((res) => res.questionIndex === i) || responses[i];
+        toSave.push({
+          concept_id: q.conceptId,
+          type: q.type,
+          question: q.question,
+          ...(r
+            ? { response: { user_answer: q.userAnswer, is_correct: r.isCorrect, score: r.score, feedback: r.feedback } }
+            : {}),
+        });
+      });
+    }
+
+    let evaluationId: string;
+    try {
+      ({ evaluation_id: evaluationId } = await data.evaluations.record({
         resource_id: resourceId,
-        status: 'completed',
         overall_score: overallScore,
         predicted_score: predictedScore ?? null,
         prompt_version: promptVersion ?? 'unknown',
-        completed_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
-
-    if (evalError) {
-      log.error('Retry save failed (evaluation):', evalError);
+        questions: toSave,
+      }));
+    } catch (saveError) {
+      log.error('Retry save failed (evaluation):', saveError);
       return jsonOk({ saved: false });
     }
 
-    // Save individual questions and responses if provided
-    if (evaluation && questions?.length && responses?.length) {
-      for (let i = 0; i < questions.length; i++) {
-        const q = questions[i];
-        const r = responses.find((res) => res.questionIndex === i) || responses[i];
-
-        const { data: savedQuestion } = await supabase
-          .from(TABLES.evaluationQuestions)
-          .insert({
-            evaluation_id: evaluation.id,
-            concept_id: q.conceptId || null,
-            type: q.type,
-            question: q.question,
-          })
-          .select()
-          .single();
-
-        if (savedQuestion && r) {
-          await supabase.from(TABLES.evaluationResponses).insert({
-            question_id: savedQuestion.id,
-            user_answer: q.userAnswer,
-            is_correct: r.isCorrect,
-            score: r.score,
-            feedback: r.feedback,
-          });
-        }
-      }
-
-      log.info(
-        `Retry save: persisted ${questions.length} questions for evaluation ${evaluation.id}`
-      );
+    if (toSave.length) {
+      log.info(`Retry save: persisted ${toSave.length} questions for evaluation ${evaluationId}`);
     }
-
-    log.info(`Retry save succeeded for ${resourceId}, evaluation ${evaluation.id}`);
-    return jsonOk({ saved: true, evaluationId: evaluation.id });
+    log.info(`Retry save succeeded for ${resourceId}, evaluation ${evaluationId}`);
+    return jsonOk({ saved: true, evaluationId });
   } catch (error) {
     log.error('Error in retry save:', error);
     return errorResponse(error);

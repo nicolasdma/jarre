@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
 import { createLogger } from '@/lib/logger';
-import { parseMasteryLevel, serializeMasteryLevel } from '@/lib/db/helpers';
-import { computeNewLevelFromProject, buildMasteryHistoryRecord } from '@/lib/mastery';
+import { computeNewLevelFromProject } from '@/lib/mastery';
+import type { ProjectStatus } from '@/data/ports/progress';
 
 const log = createLogger('Projects/UpdateStatus');
+
+const STATUSES: readonly ProjectStatus[] = ['not_started', 'in_progress', 'completed'];
 
 /**
  * POST /api/projects/[projectId]/update-status
@@ -13,98 +14,42 @@ const log = createLogger('Projects/UpdateStatus');
  *
  * Body: { status: 'not_started' | 'in_progress' | 'completed' }
  */
-export const POST = withAuth<{ projectId: string }>(async (request, { supabase, user, params }) => {
+export const POST = withAuth<{ projectId: string }>(async (request, { data, params }) => {
   try {
     const { projectId } = params;
     const body = await request.json();
     const { status } = body;
 
-    if (!['not_started', 'in_progress', 'completed'].includes(status)) {
+    if (!STATUSES.includes(status)) {
       return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
     }
 
-    // Verify project exists
-    const { data: project, error: projError } = await supabase
-      .from(TABLES.projects)
-      .select('id, title')
-      .eq('id', projectId)
-      .single();
-
-    if (projError || !project) {
+    const current = await data.progress.projectLevels(projectId);
+    if (!current) {
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
 
-    // Upsert project progress
-    const now = new Date().toISOString();
-    const { error: upsertError } = await supabase
-      .from(TABLES.projectProgress)
-      .upsert(
-        {
-          user_id: user.id,
-          project_id: projectId,
-          status,
-          started_at: status === 'in_progress' ? now : undefined,
-          completed_at: status === 'completed' ? now : undefined,
-        },
-        { onConflict: 'user_id,project_id' }
-      );
+    // Completing a project advances each mapped concept the rule allows
+    // (src/lib/mastery.ts); the save applies a change only if the level did
+    // not move in the meantime.
+    const advance =
+      status === 'completed'
+        ? current.concepts.flatMap(({ concept_id, level }) => {
+            const next = computeNewLevelFromProject(Number(level));
+            return next > Number(level) ? [{ concept_id, from: level, to: String(next) as typeof level }] : [];
+          })
+        : [];
 
-    if (upsertError) {
-      log.error('Error upserting progress:', upsertError);
-      return NextResponse.json({ error: 'Failed to update progress' }, { status: 500 });
-    }
-
-    // If completing, advance mapped concepts to level 2
-    const advancedConcepts: string[] = [];
-
-    if (status === 'completed') {
-      const { data: mappedConcepts } = await supabase
-        .from(TABLES.projectConcepts)
-        .select('concept_id')
-        .eq('project_id', projectId);
-
-      if (mappedConcepts && mappedConcepts.length > 0) {
-        for (const { concept_id } of mappedConcepts) {
-          // Get current level
-          const { data: progress } = await supabase
-            .from(TABLES.conceptProgress)
-            .select('level')
-            .eq('user_id', user.id)
-            .eq('concept_id', concept_id)
-            .single();
-
-          const currentLevel = parseMasteryLevel(progress?.level);
-          const newLevel = computeNewLevelFromProject(currentLevel);
-
-          if (newLevel > currentLevel) {
-            // Conditional update: only advance if level hasn't changed concurrently
-            const { count } = await supabase.from(TABLES.conceptProgress)
-              .update({
-                level: serializeMasteryLevel(newLevel),
-                level_2_project_id: projectId,
-              })
-              .eq('user_id', user.id)
-              .eq('concept_id', concept_id)
-              .eq('level', serializeMasteryLevel(currentLevel));
-
-            if (count === null || count > 0) {
-              // Log mastery history
-              await supabase.from(TABLES.masteryHistory).insert(
-                buildMasteryHistoryRecord({
-                  userId: user.id,
-                  conceptId: concept_id,
-                  oldLevel: currentLevel,
-                  newLevel,
-                  triggerType: 'project',
-                  triggerId: projectId,
-                })
-              );
-
-              advancedConcepts.push(concept_id);
-            }
-          }
-        }
+    let advancedConcepts: string[];
+    try {
+      const saved = await data.progress.setProjectStatus({ project_id: projectId, status, advance });
+      if (!saved) {
+        return NextResponse.json({ error: 'Project not found' }, { status: 404 });
       }
+      advancedConcepts = saved.advanced;
+    } catch (error) {
+      log.error('Error upserting progress:', error);
+      return NextResponse.json({ error: 'Failed to update progress' }, { status: 500 });
     }
 
     log.info(
