@@ -49,11 +49,12 @@
 import { config as loadEnv } from 'dotenv';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createClient } from '@supabase/supabase-js';
 import { FunctionResponseScheduling, GoogleGenAI, Modality, type LiveServerMessage, type Session } from '@google/genai';
 import { buildVoiceSystemInstruction } from '../src/lib/llm/voice-prompts';
 import { TUTOR_TOOLS } from '../src/lib/voice/tool-declarations';
 import { TURN_TAKING } from '../src/lib/voice/live-models';
+import { dataForService } from '../src/data';
+import { localServiceData } from './lib/local-data';
 
 loadEnv({ path: '.env.local' });
 
@@ -106,44 +107,24 @@ interface LessonData {
   interview: unknown;
 }
 
-/** `--source local`: read the lesson from the local e2e stack (.env.e2e.local), never the hosted project. */
-function lessonDb() {
-  if (arg('source') === 'local') {
-    const env = Object.fromEntries(
-      readFileSync('.env.e2e.local', 'utf8')
-        .split('\n')
-        .map((l) => l.match(/^([A-Z0-9_]+)=(.*)$/))
-        .filter((m): m is RegExpMatchArray => !!m)
-        .map((m) => [m[1], m[2]]),
-    );
-    if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(env.NEXT_PUBLIC_SUPABASE_URL ?? '')) throw new Error('local source is not loopback');
-    return createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
-  }
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!);
+/**
+ * `--source local`: read the lesson from the local e2e backend (.env.e2e.local),
+ * never a deployment in the cloud. Without it, the deployment of `.env.local`.
+ */
+function lessonData() {
+  return arg('source') === 'local' ? localServiceData() : dataForService();
 }
 
 async function loadLesson(resourceId: string): Promise<LessonData> {
-  const sb = lessonDb();
-  const { data: resource, error } = await sb.from('resources').select('*').eq('id', resourceId).single();
-  if (error || !resource) throw new Error(`resource ${resourceId}: ${error?.message}`);
-  const { data: sections } = await sb
-    .from('resource_sections')
-    .select('id, section_title, content_markdown, sort_order, concept_id')
-    .eq('resource_id', resourceId)
-    .order('sort_order');
-  const { data: drills } = await sb
-    .from('lesson_drills')
-    .select('slug, title, text_en, text_es, priority')
-    .eq('resource_id', resourceId)
-    .order('priority');
+  const stored = await lessonData().contentWrite.lesson(resourceId);
+  if (!stored) throw new Error(`resource ${resourceId}: not found`);
+  const { resource, sections, drills } = stored;
   return {
     title: resource.title,
     description: resource.description ?? '',
-    sections: (sections ?? []).map((s) => ({ id: s.id, title: s.section_title, content: s.content_markdown, conceptId: s.concept_id })),
-    drills: drills ?? [],
-    interview: INTERVIEW_JSON
-      ? JSON.parse(readFileSync(INTERVIEW_JSON, 'utf8')).interview ?? null
-      : (resource as Record<string, unknown>).interview ?? null,
+    sections: sections.map((s) => ({ id: s.id, title: s.section_title, content: s.content_markdown, conceptId: s.concept_id })),
+    drills: drills.map((d) => ({ slug: d.slug, title: d.title, text_en: d.text_en, text_es: d.text_es, priority: d.priority })),
+    interview: INTERVIEW_JSON ? JSON.parse(readFileSync(INTERVIEW_JSON, 'utf8')).interview ?? null : resource.interview ?? null,
   };
 }
 
