@@ -392,7 +392,8 @@ export function InlineQuiz({ quiz, overrideState, onAnswer }: InlineQuizProps) {
   // Map TF correctAnswer to "true"/"false"
   // New format: correctAnswer is already "true"/"false" with options: null
   // Legacy format: correctAnswer is "A"/"B" label, resolve from option text
-  const tfCorrectValue = useMemo(() => {
+  // A string out of three fields: cheap enough to compute on each render.
+  const tfCorrectValue = ((): string => {
     if (quiz.format !== 'tf') return 'false';
     if (quiz.correctAnswer === 'true' || quiz.correctAnswer === 'false') return quiz.correctAnswer;
     if (!quiz.options) return 'false';
@@ -400,7 +401,7 @@ export function InlineQuiz({ quiz, overrideState, onAnswer }: InlineQuizProps) {
     if (!correctOption) return 'false';
     const text = correctOption.text.toLowerCase();
     return text.includes('true') || text.includes('verdadero') ? 'true' : 'false';
-  }, [quiz.format, quiz.options, quiz.correctAnswer]);
+  })();
 
   const getTfButtonClasses = (value: 'true' | 'false'): string => {
     const base =

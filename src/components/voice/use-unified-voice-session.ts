@@ -443,6 +443,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     }
   }, []);
 
+  const teachConceptId = conceptForTeach?.id;
   const scoreTeachSession = useCallback(async (voiceSessionId: string) => {
     setState('scoring');
     log.info(`[PostProcess] Scoring teach session ${voiceSessionId}`);
@@ -450,7 +451,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
       const res = await fetchWithKeys('/api/evaluate/voice-teach-score', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voiceSessionId, conceptId: conceptForTeach?.id }),
+        body: JSON.stringify({ voiceSessionId, conceptId: teachConceptId }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -478,7 +479,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
       setSessionError(msg);
       setState('error');
     }
-  }, [conceptForTeach?.id]);
+  }, [teachConceptId]);
 
   const generateExplorationSummary = useCallback(async (sessionId: string) => {
     setState('summarizing');

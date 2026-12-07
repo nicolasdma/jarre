@@ -216,7 +216,7 @@ function isLocal(url: string): boolean {
 
 export const test = base.extend<{ walk: Walk; flowName: string }>({
   flowName: ['flow', { option: true }],
-  walk: async ({ page, context }, use, testInfo: TestInfo) => {
+  walk: async ({ page, context }, provide, testInfo: TestInfo) => {
     await context.addInitScript(installObservers);
     await context.addInitScript(installFakeRecognizer);
 
@@ -484,7 +484,7 @@ export const test = base.extend<{ walk: Walk; flowName: string }>({
       },
     };
 
-    await use(walk);
+    await provide(walk);
     testInfo.annotations.push({ type: 'gemini-live-frames', description: String(liveFrames.length) });
   },
 });
