@@ -25,6 +25,7 @@ import { fail } from './lib/errors';
 import { serviceQuery, userQuery } from './lib/functions';
 import { getRow } from './lib/rows';
 import { studyPhase, studyPhaseValues } from './tables/validators';
+import { canReadConcept } from './model/concepts';
 
 type Ctx = Pick<QueryCtx, 'db' | 'storage'>;
 
@@ -277,9 +278,10 @@ export const conceptDefinitions = userQuery({
   handler: async (ctx, { concept_ids }) => {
     assertFewIds(concept_ids);
     const concepts = await Promise.all([...new Set(concept_ids)].map((id) => getRow(ctx, 'concepts', id)));
-    return concepts
-      .filter((c) => c !== null)
-      .map((c) => ({ id: c.id, name: c.name, canonical_definition: c.canonical_definition }));
+    // Another user's course concept reads as missing (model/concepts.ts).
+    return concepts.flatMap((c) =>
+      c !== null && canReadConcept(c, ctx.user.id) ? [{ id: c.id, name: c.name, canonical_definition: c.canonical_definition }] : [],
+    );
   },
 });
 
@@ -296,9 +298,10 @@ async function coreCurriculumOf(ctx: Ctx, track: string) {
       .query('curriculum_phase_metadata')
       .withIndex('by_track_sort', (q) => q.eq('track', track))
       .collect(),
+    // The curriculum's concepts only: a course's own concepts are its user's (model/concepts.ts).
     ctx.db
       .query('concepts')
-      .withIndex('by_track_phase', (q) => q.eq('track', track))
+      .withIndex('by_owner_track_phase', (q) => q.eq('created_by', null).eq('track', track))
       .collect(),
     ctx.db
       .query('resources')

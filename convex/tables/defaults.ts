@@ -17,6 +17,7 @@ export const TABLE_DEFAULTS = {
     created_at: 'now',
     updated_at: 'now',
     track: "ai",
+    created_by: null,
   },
   concept_prerequisites: {
 

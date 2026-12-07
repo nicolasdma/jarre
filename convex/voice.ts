@@ -37,6 +37,7 @@ import { awardedSince, awardXp } from './model/xp';
 import { masteryLevel, nullable } from './tables/validators';
 import { allMemoryOf, lessonEvidenceOf, memoryRowsOf, mergeMemory } from './tutorMemory';
 import { XP_REWARDS } from '../src/lib/constants';
+import { canReadConcept } from './model/concepts';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
@@ -120,11 +121,16 @@ export const start = userMutation({
     user_resource_id: nullable(v.string()),
   },
   handler: async (ctx, { session_type, section_id, resource_id, user_resource_id }) => {
-    if (section_id !== null && !(await getRow(ctx, 'resource_sections', section_id))) {
-      fail('invalid', 'section_id does not exist');
+    // A section or resource of someone else's private course does not exist for this user: a
+    // session on it would hand its concepts to scoringInput.
+    if (section_id !== null) {
+      const section = await getRow(ctx, 'resource_sections', section_id);
+      const owner = section ? await getRow(ctx, 'resources', section.resource_id) : null;
+      if (!section || !owner || !canReadResource(owner, ctx.user)) fail('invalid', 'section_id does not exist');
     }
-    if (resource_id !== null && !(await getRow(ctx, 'resources', resource_id))) {
-      fail('invalid', 'resource_id does not exist');
+    if (resource_id !== null) {
+      const resource = await getRow(ctx, 'resources', resource_id);
+      if (!resource || !canReadResource(resource, ctx.user)) fail('invalid', 'resource_id does not exist');
     }
     if (user_resource_id !== null) {
       const userResource = await getRow(ctx, 'user_resources', user_resource_id);
@@ -403,7 +409,8 @@ export const scoringInput = userQuery({
       }
     }
 
-    const concept = concept_id === undefined ? null : await getRow(ctx, 'concepts', concept_id);
+    const found = concept_id === undefined ? null : await getRow(ctx, 'concepts', concept_id);
+    const concept = found && canReadConcept(found, ctx.user.id) ? found : null;
     const level = concept_id === undefined ? null : ((await progressOf(ctx, ctx.user.id, concept_id))?.level ?? '0');
 
     return {

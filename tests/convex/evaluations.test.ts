@@ -292,10 +292,14 @@ describe('evaluations.get', () => {
   });
 
   it('embeds no resource the user may not read (family D)', async () => {
-    const { owner } = await setup();
-    const { evaluation_id } = await owner.mutation(api.evaluations.record, {
+    const { t, owner } = await setup();
+    // Saving one is refused now; a row that predates the rule (migrated) still embeds nothing.
+    expect(await errorCode(owner.mutation(api.evaluations.record, {
       resource_id: 'guest-own', overall_score: 50, predicted_score: null, prompt_version: 'x', questions: [],
-    });
+    }))).toBe('not_found');
+    const { id: evaluation_id } = await t.run((ctx) =>
+      insertRow(ctx, 'evaluations', { user_id: OWNER.id, resource_id: 'guest-own', prompt_version: 'x', status: 'completed' }),
+    );
     expect((await owner.query(api.evaluations.get, { evaluation_id }))?.resource).toBeNull();
   });
 

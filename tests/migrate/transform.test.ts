@@ -74,6 +74,39 @@ describe('transformAll on a synthetic export', () => {
     expect(out.rows.user_resource_bodies).toEqual([{ user_resource_id: ID.userResource, raw_content: 'a long transcript' }]);
   });
 
+  it('gives each course concept its user and drops the source title from course definitions', async () => {
+    const { snapshot } = await syntheticExport();
+    const T = pgTime(2);
+    const concept = (id: string, canonical_definition: string) =>
+      ({ ...snapshot.tables.concepts[0], id, slug: id, name: id, canonical_definition, created_at: T, updated_at: T });
+    snapshot.tables.concepts.push(
+      concept('auto-private', 'Key topic from "My secret video": Private topic'),
+      concept('auto-base', 'Key topic from "A public lecture": Public topic'),
+      concept('auto-own', 'An extracted description'),
+      concept('auto-orphan', 'Left behind'),
+    );
+    snapshot.tables.resources.push({ ...snapshot.tables.resources[0], id: 'private-course', created_by: GUEST_ID });
+    const link = snapshot.tables.resource_concepts[0];
+    snapshot.tables.resource_concepts.push(
+      { ...link, resource_id: 'private-course', concept_id: 'auto-private' },
+      { ...link, resource_id: ID.resource, concept_id: 'auto-base' },
+    );
+    snapshot.tables.user_resource_concepts.push({
+      ...snapshot.tables.user_resource_concepts[0], id: 'abababab-0000-4000-8000-0000000000ff', concept_id: 'auto-own',
+    });
+    const out = transformAll(snapshot);
+    expect(errors(out.problems)).toEqual([]);
+    const byId = new Map(out.rows.concepts.map((c) => [c.id, c]));
+    expect(byId.get('auto-private')).toMatchObject({ created_by: GUEST_ID, canonical_definition: 'Key topic: Private topic' });
+    expect(byId.get('auto-base')).toMatchObject({ created_by: null, canonical_definition: 'Key topic: Public topic' });
+    const userResourceOwner = snapshot.tables.user_resources[0].user_id;
+    expect(byId.get('auto-own')).toMatchObject({ created_by: userResourceOwner, canonical_definition: 'An extracted description' });
+    // Two users have private content here: an unlinked course concept cannot be placed and stays with the curriculum.
+    expect(byId.get('auto-orphan')?.created_by).toBeNull();
+    expect(byId.get(ID.concept)?.created_by).toBeNull();
+    expect(JSON.stringify(out.rows.concepts)).not.toContain('My secret video');
+  });
+
   it('gives quizzes and video segments the resource of their section', async () => {
     const { snapshot } = await syntheticExport();
     const out = transformAll(snapshot);

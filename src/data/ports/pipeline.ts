@@ -125,10 +125,11 @@ export interface PipelinePort {
   curriculumConcepts(phases?: string[]): Promise<CurriculumConcept[]>;
   /** The phase of a course: its linked concepts', else the user's current phase, else '0'. */
   targetPhase(conceptIds: string[], userId: string): Promise<Phase>;
-  /** Reuse concepts that exist by id or slug, create the rest in `phase`. */
+  /** Reuse concepts that exist by id or slug, create the rest in `phase`, owned by `createdBy` (the course's user). */
   ensureConcepts(
     phase: Phase,
     concepts: { id: string; name: string; slug: string; canonical_definition: string }[],
+    createdBy: string,
   ): Promise<{ id: string; name: string; slug: string; isNew: boolean }[]>;
   /** Write a course: the resource, its concept links, sections, quizzes and video segments. */
   writeCourse(course: CourseWrite): Promise<CourseWritten>;

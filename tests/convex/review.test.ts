@@ -72,6 +72,7 @@ async function seedContent() {
     await card('k-off', 'c-one', false);
     await card('k-two', 'c-two');
 
+    await insertRow(ctx, 'resources', { id: 'r1', title: 'Lesson', type: 'lecture', phase: '1', section_count: 2 });
     const section = (id: string, concept_id: string, sort_order: number) =>
       insertRow(ctx, 'resource_sections', {
         id, resource_id: 'r1', concept_id, section_title: id, sort_order, content_markdown: '',

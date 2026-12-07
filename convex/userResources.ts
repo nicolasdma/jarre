@@ -29,6 +29,7 @@ import { fail } from './lib/errors';
 import { serviceMutation, userMutation, userQuery } from './lib/functions';
 import { deleteRow, getRow, insertRow, nowIso, patchRow, toRow } from './lib/rows';
 import { log as logConsumption } from './model/consumption';
+import { visibleConcepts } from './model/concepts';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
@@ -233,7 +234,7 @@ export const explorationContext = userQuery({
     const links = resource
       ? (await linksOf(ctx, user_resource_id)).map(({ extracted_concept_name, concept_id }) => ({ extracted_concept_name, concept_id }))
       : [];
-    const concepts = (await ctx.db.query('concepts').withIndex('by_name').collect()).map(
+    const concepts = (await visibleConcepts(ctx, ctx.user.id, 'name')).map(
       ({ id, name, canonical_definition }) => ({ id, name, canonical_definition }),
     );
     return {

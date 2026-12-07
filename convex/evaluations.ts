@@ -28,7 +28,7 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import { canReadResource, ownInsert, ownRow, ownsParent, type SessionUser } from './lib/access';
+import { assertCanReadResource, canReadResource, ownInsert, ownRow, ownsParent, type SessionUser } from './lib/access';
 import { fail } from './lib/errors';
 import { userMutation, userQuery } from './lib/functions';
 import { getRow, insertRow, nowIso, patchRow, toRow } from './lib/rows';
@@ -197,6 +197,8 @@ export const history = userQuery({
 export const saveContext = userQuery({
   args: { resource_id: v.string(), concept_ids: v.array(v.string()) },
   handler: async (ctx, { resource_id, concept_ids }) => {
+    // A resource the user may not read is not found (its concepts are its owner's).
+    assertCanReadResource(await getRow(ctx, 'resources', resource_id), ctx.user);
     const links = await ctx.db
       .query('resource_concepts')
       .withIndex('by_resource', (q) => q.eq('resource_id', resource_id))
@@ -326,6 +328,8 @@ export const save = userMutation({
   },
   handler: async (ctx, args): Promise<{ evaluation_id: string; applied: string[]; xp: XpResult | null }> => {
     const user = ctx.user;
+    // An evaluation is of a resource the user may read (the foreign key, plus the read rule).
+    assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), user);
     // The voice session the evaluation came from must be the user's (family A): someone else's does not exist.
     if (args.voice_session_id !== null) await ownRow(ctx, 'voice_sessions', args.voice_session_id, user);
 
@@ -447,6 +451,7 @@ export const record = userMutation({
     questions: v.array(questionInput),
   },
   handler: async (ctx, args) => {
+    assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), ctx.user);
     const evaluation = await insertEvaluation(ctx, ctx.user, args, args.questions);
     return { evaluation_id: evaluation.id };
   },

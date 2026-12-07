@@ -81,7 +81,8 @@ export function pipelineAdapter({ user, service }: AdapterContext): PipelinePort
     stageOutputs: (jobId) => stageOutputs(jobId, STAGE_OUTPUT_NAMES),
     curriculumConcepts: (phases) => service.query(api.pipeline.curriculumConcepts, phases ? { phases } : {}),
     targetPhase: (concept_ids, user_id) => service.query(api.pipeline.targetPhase, { concept_ids, user_id }),
-    ensureConcepts: (phase, concepts) => service.mutation(api.pipeline.ensureConcepts, { phase, concepts }),
+    ensureConcepts: (phase, concepts, createdBy) =>
+      service.mutation(api.pipeline.ensureConcepts, { phase, concepts, created_by: createdBy }),
 
     writeCourse: async (course): Promise<CourseWritten> => {
       const resource_id = course.resourceId;

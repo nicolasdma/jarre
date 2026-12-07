@@ -28,11 +28,12 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
-import { assertOwner, ownInsert } from './lib/access';
+import { assertOwner, canReadResource, ownInsert } from './lib/access';
 import { fail } from './lib/errors';
 import { userMutation, userQuery } from './lib/functions';
 import { getRow, patchRow, requireRow, toRow, type Row } from './lib/rows';
 import { conceptProgressOf, setConceptLevel } from './model/mastery';
+import { visibleConcepts } from './model/concepts';
 import { adjustReviewStats, enrollCards } from './model/review';
 import { awardedSince, awardXp, startOfTodayUtc, type XpResult } from './model/xp';
 import { MICRO_TEST_THRESHOLD, XP_REWARDS } from '../src/lib/constants';
@@ -236,12 +237,16 @@ export const quick = userQuery({
 
 const PHASE_ORDER = new Map<string, number>(studyPhaseValues.map((phase, i) => [phase, i]));
 
-/** GET /api/review/deck: every concept, the user's levels, and the concept and due date of every enrolled item. */
+/**
+ * GET /api/review/deck: every concept the user may read (the curriculum's and
+ * the user's own, model/concepts.ts), the user's levels, and the concept and
+ * due date of every enrolled item.
+ */
 export const deck = userQuery({
   args: {},
   handler: async (ctx) => {
     const [concepts, progress, schedule] = await Promise.all([
-      ctx.db.query('concepts').collect(),
+      visibleConcepts(ctx, ctx.user.id, 'creation'),
       progressOf(ctx, ctx.user.id),
       ctx.db
         .query('review_schedule')
@@ -332,6 +337,9 @@ export const random = userQuery({
 export const byResource = userQuery({
   args: { resource_id: v.string() },
   handler: async (ctx, { resource_id }) => {
+    // Someone else's private course reads as one with nothing in it, as RLS on resource_sections read it.
+    const resource = await getRow(ctx, 'resources', resource_id);
+    if (!resource || !canReadResource(resource, ctx.user)) return { sections: [], questions: [] };
     const sections = await ctx.db
       .query('resource_sections')
       .withIndex('by_resource_sort', (q) => q.eq('resource_id', resource_id))
