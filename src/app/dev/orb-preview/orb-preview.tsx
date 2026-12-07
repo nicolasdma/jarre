@@ -46,8 +46,8 @@ const STATE_NAME: Record<VoiceOrbState, string> = {
 };
 
 const VARIANT_NAME: Record<OrbStyleId, string> = {
-  a: 'A · Cielo ámbar',
-  b: 'B · Cielo marea',
+  a: 'A · Sol',
+  b: 'B · Cielo ámbar',
   c: 'C · Perla',
 };
 

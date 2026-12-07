@@ -14,7 +14,7 @@
  */
 
 import { emptyLevels, type OrbLevelsSource } from './levels';
-import { ORB_STYLES, PEARL_PALETTE, AMBER_PALETTE, resolvePalette, type OrbStyleId, type VoiceOrbPalette } from './palette';
+import { ORB_STYLES, PEARL_PALETTE, AMBER_PALETTE, SUN_PALETTE, resolvePalette, type OrbStyleId, type VoiceOrbPalette } from './palette';
 import { OrbSimulation, type VoiceOrbState } from './simulation';
 import { WebGLOrbRenderer, type OrbLayout } from './webgl-renderer';
 import { CssOrbRenderer } from './css-renderer';
@@ -103,8 +103,8 @@ export function mountVoiceOrb(container: HTMLElement, options: VoiceOrbOptions =
 
   const sim = new OrbSimulation(options.state ?? 'idle', { reducedMotion: isReduced() });
   const style = options.style ? ORB_STYLES[options.style] : null;
-  const look: VoiceOrbLook = style?.look ?? options.look ?? 'sky';
-  const basePalette = style?.palette ?? (look === 'pearl' ? PEARL_PALETTE : AMBER_PALETTE);
+  const look: VoiceOrbLook = style?.look ?? options.look ?? 'sun';
+  const basePalette = style?.palette ?? (look === 'pearl' ? PEARL_PALETTE : look === 'sky' ? AMBER_PALETTE : SUN_PALETTE);
   let palette = resolvePalette(options.palette, basePalette);
   let layout: OrbLayout = { ...DEFAULT_LAYOUT, ...(options.layout ?? {}) };
   let levelsSource: OrbLevelsSource | null = options.levels ?? null;

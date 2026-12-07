@@ -43,7 +43,7 @@ export class WebGLOrbRenderer {
   private paletteDirty = true;
   private dither = 0;
 
-  static create(canvas: HTMLCanvasElement, palette: VoiceOrbPalette, look: VoiceOrbLook = 'sky'): WebGLOrbRenderer | null {
+  static create(canvas: HTMLCanvasElement, palette: VoiceOrbPalette, look: VoiceOrbLook = 'sun'): WebGLOrbRenderer | null {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,

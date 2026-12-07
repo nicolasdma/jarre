@@ -4,7 +4,9 @@
  *
  * The sky looks read their palette top to bottom: `light` is the pale top,
  * `cool` the middle, `warm` the saturated bottom and `deep` its deepest shade.
- * The pearl is monochrome: `light` lit, `deep` in shadow.
+ * The pearl is monochrome: `light` lit, `deep` in shadow. The sun: `warm` its
+ * body, `cool` the clouds, `light` the orbiting light, `deep` the dusk at the
+ * bottom, `iris` a faint spark in the light.
  */
 
 import type { VoiceOrbLook } from './shader';
@@ -23,6 +25,21 @@ export interface VoiceOrbPalette {
   /** Reserved for looks that need a second accent. */
   iris: string;
 }
+
+/**
+ * Nicolás's own sun: the flat orange sun of his site's hero, peach clouds,
+ * a violet dusk at the bottom and a lime spark in the orbiting light (his
+ * site's color blocks: lime #e3ff89, blue #73a6ff, peach #ffc0a5, orange
+ * #ff7a3d, violet #d59cff).
+ */
+export const SUN_PALETTE: VoiceOrbPalette = {
+  background: '#0b0b0b',
+  deep: '#b98cf0',
+  cool: '#ffc0a5',
+  warm: '#ff7a3d',
+  light: '#fff4ec',
+  iris: '#e3ff89',
+};
 
 /** Jarre's own sky: cream into its orange. */
 export const AMBER_PALETTE: VoiceOrbPalette = {
@@ -55,17 +72,17 @@ export const PEARL_PALETTE: VoiceOrbPalette = {
 };
 
 /** The default palette (kept under its old name for existing imports). */
-export const JARRE_PALETTE = AMBER_PALETTE;
+export const JARRE_PALETTE = SUN_PALETTE;
 
 export interface OrbStyle {
   look: VoiceOrbLook;
   palette: VoiceOrbPalette;
 }
 
-/** The designs to choose from: a = amber sky, b = tide sky, c = pearl. */
+/** The designs to choose from: a = sun (the default, his own), b = amber sky, c = pearl. */
 export const ORB_STYLES = {
-  a: { look: 'sky', palette: AMBER_PALETTE },
-  b: { look: 'sky', palette: TIDE_PALETTE },
+  a: { look: 'sun', palette: SUN_PALETTE },
+  b: { look: 'sky', palette: AMBER_PALETTE },
   c: { look: 'pearl', palette: PEARL_PALETTE },
 } as const satisfies Record<string, OrbStyle>;
 

@@ -1,6 +1,6 @@
 # ai-orb
 
-El orbe que es la cara de la IA en una conversación por voz: un círculo plano con nubes que derivan (o una perla mate), callado, que reacciona a la voz. Un núcleo sin framework (`core/`, WebGL2 crudo, sin dependencias) y un wrapper de React encima.
+El orbe que es la cara de la IA en una conversación por voz: un sol plano con nubes de atardecer que derivan y una luz que orbita adentro, que crece y baja con la voz. Un núcleo sin framework (`core/`, WebGL2 crudo, sin dependencias) y un wrapper de React encima.
 
 ## Núcleo (cualquier página: HTML, el panel, otra app)
 
@@ -24,7 +24,7 @@ orb.destroy();
 - El contenedor tiene que tener tamaño (por ejemplo `position: fixed; inset: 0`); el orbe pinta todo su fondo.
 - Para el micrófono, sin abrir otra captura: `const { analyser, dispose } = createStreamAnalyser(stream)` sobre el `MediaStream` que ya tenés.
 - `levels` también puede ser tu propia función `(out) => { out.input = …; out.output = …; out.low = out.mid = out.high = … }`, todo 0..1.
-- Opciones: `style` (`'a'` cielo ámbar, la de Jarre; `'b'` cielo marea; `'c'` perla), o a mano `look` (`'sky'` el círculo plano con nubes, `'pearl'` la esfera mate) y `palette` (colores en hex, encima de la del estilo); `maxPixelRatio` (1,5), `minRenderScale` (0,55), `reducedMotion` (`'auto'` lee `prefers-reduced-motion`), `forceFallback` (el orbe en CSS).
+- Opciones: `style` (`'a'` el Sol, la de Jarre; `'b'` cielo ámbar; `'c'` perla), o a mano `look` (`'sun'` el sol naranja con franjas de atardecer, luz que orbita y grano; `'sky'` el círculo plano con nubes en diagonal; `'pearl'` la esfera mate) y `palette` (colores en hex, encima de la del estilo); `maxPixelRatio` (1,5), `minRenderScale` (0,55), `reducedMotion` (`'auto'` lee `prefers-reduced-motion`), `forceFallback` (el orbe en CSS).
 - Sin WebGL2 cae solo al orbe de degradados en CSS. Se pausa con la pestaña oculta o el contenedor fuera de pantalla.
 
 Un archivo suelto para una página sin bundler:

@@ -48,9 +48,23 @@ const ATTACK_S = 0.09;
 const RELEASE_S = 0.42;
 /** State crossfade time constant, seconds (~95% in 3τ ≈ 1.8 s). */
 const STATE_S = 0.6;
-/** Size spring: stiffness and damping (ζ ≈ 0.75: settles softly, no overshoot you can see). */
-const SPRING_K = 55;
-const SPRING_C = 11;
+/**
+ * The pulse the size follows: quicker than the envelopes above so the circle
+ * visibly swells and eases back with the voice's phrases and stresses, but
+ * still smooth (no single-sample jumps; the spring rounds it off).
+ */
+const PULSE_ATTACK_S = 0.05;
+const PULSE_RELEASE_S = 0.2;
+/** Size spring: stiffness and damping (ζ ≈ 0.76: settles softly, no overshoot you can see). */
+const SPRING_K = 140;
+const SPRING_C = 18;
+/** How far the voice swells it: about 0.96 between phrases to 1.10 at a loud peak. */
+const PULSE_OUT = 0.1;
+/** Accent gain over a slower mean of the pulse (its time constant, seconds). */
+const ACCENT_MEAN_S = 0.7;
+const ACCENT_OUT = 0.2;
+const ACCENT_IN = 0.16;
+const PULSE_IN = 0.09;
 /** The orb is born a little small and settles into place. */
 const BIRTH_SCALE = 0.86;
 
@@ -70,6 +84,10 @@ export class OrbSimulation {
   private outEnv = 0;
   private lowEnv = 0;
   private highEnv = 0;
+  private inPulse = 0;
+  private outPulse = 0;
+  private inMean = 0;
+  private outMean = 0;
   private breath = 0;
   private velocity = 0;
   private twistNow = 0;
@@ -138,16 +156,37 @@ export class OrbSimulation {
     f.energy = energy;
     f.high = this.highEnv * (wS + 0.5 * wL);
 
-    // Breath: slow when idle, almost still when thinking. The voice swells it, gently.
+    // The pulse: the active voice's level on a quick, eased envelope.
+    const inNow = levels.input * gain;
+    const outNow = levels.output * gain;
+    this.inPulse = approach(this.inPulse, inNow, dt, inNow > this.inPulse ? PULSE_ATTACK_S : PULSE_RELEASE_S);
+    this.outPulse = approach(this.outPulse, outNow, dt, outNow > this.outPulse ? PULSE_ATTACK_S : PULSE_RELEASE_S);
+    const inP = this.inPulse * (wL + 0.35 * wI);
+    const outP = this.outPulse * (wS + 0.35 * wI);
+    // Accents: the pulse above its own slower mean, so the stressed parts of a
+    // phrase swell a little more and the soft ones ease back, inside a phrase.
+    this.inMean = approach(this.inMean, this.inPulse, dt, ACCENT_MEAN_S);
+    this.outMean = approach(this.outMean, this.outPulse, dt, ACCENT_MEAN_S);
+    const accent = (pulse: number, mean: number) => Math.max(-0.08, Math.min(0.3, pulse - mean));
+    const inAcc = accent(this.inPulse, this.inMean) * wL;
+    const outAcc = accent(this.outPulse, this.outMean) * wS;
+    // Brightness and light follow the pulse too, in real time.
+    f.energy = Math.min(1, Math.max(inP * 0.85, outP));
+
+    // Breath: slow when idle, almost still when thinking. The voice swells it
+    // up and lets it ease back a little below rest between phrases.
     const motion = reduced ? 0.15 : 1;
     this.breath += dt * Math.PI * 2 * 0.12 * (reduced ? 0.5 : 1);
-    const breathAmp = (0.012 * wI + 0.008 * wL + 0.004 * wT + 0.006 * wS) * (reduced ? 0.4 : 1);
+    const breathAmp = (0.015 * wI + 0.01 * wL + 0.005 * wT + 0.008 * wS) * (reduced ? 0.4 : 1);
     const target =
-      1 +
+      1 -
+      0.02 * (wL + wS) +
       Math.sin(this.breath) * breathAmp +
-      0.025 * inE +
-      0.045 * outE +
-      0.01 * this.lowEnv * wS -
+      PULSE_IN * inP +
+      PULSE_OUT * outP +
+      ACCENT_IN * inAcc +
+      ACCENT_OUT * outAcc +
+      0.012 * this.lowEnv * wS -
       0.025 * wT;
 
     if (reduced) {
@@ -167,9 +206,10 @@ export class OrbSimulation {
     f.disp = Math.min(0.03, (0.006 * wI + 0.008 * wL + 0.005 * wT + 0.008 * wS + 0.01 * inE + 0.016 * outE) * (reduced ? 0.5 : 1));
     f.dispFreq = 1.0 + 0.3 * f.high;
 
-    // The clouds drift: faster while thinking, and with the voice.
-    f.wobble += dt * motion * (0.08 + 0.05 * wT + 0.2 * inE + 0.3 * outE);
-    f.flow += dt * motion * (0.32 + 0.5 * wT + 0.55 * outE + 0.35 * inE);
+    // The clouds always drift, faster while thinking, and they rush with the
+    // voice in real time (on the quick pulse, not the slow envelope).
+    f.wobble += dt * motion * (0.09 + 0.05 * wT + 0.25 * inP + 0.35 * outP);
+    f.flow += dt * motion * (0.6 + 0.5 * wT + 1.3 * outP + 1.0 * inP);
     f.swirl += dt * motion * 0.5 * wT;
     this.twistNow = approach(this.twistNow, wT, dt, 0.8);
     f.twist = this.twistNow;

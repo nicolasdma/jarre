@@ -21,7 +21,7 @@ export class CssOrbRenderer {
   private clouds: HTMLDivElement;
   private look: VoiceOrbLook;
 
-  constructor(container: HTMLElement, palette: VoiceOrbPalette, look: VoiceOrbLook = 'sky') {
+  constructor(container: HTMLElement, palette: VoiceOrbPalette, look: VoiceOrbLook = 'sun') {
     this.look = look;
     this.root = document.createElement('div');
     this.root.setAttribute('data-voice-orb', 'css');
@@ -39,14 +39,39 @@ export class CssOrbRenderer {
     });
     // The cloud layer is larger than the circle and turns slowly inside it.
     Object.assign(this.clouds.style, { position: 'absolute', inset: '-25%', willChange: 'transform' });
+    // The sun's orbiting light: a soft spot that circles inside.
+    Object.assign(this.light.style, {
+      position: 'absolute',
+      left: '29%',
+      top: '29%',
+      width: '42%',
+      height: '42%',
+      borderRadius: '50%',
+      willChange: 'transform',
+    });
     this.ball.appendChild(this.clouds);
+    this.ball.appendChild(this.light);
     this.root.appendChild(this.ball);
     container.appendChild(this.root);
     this.setPalette(palette);
   }
 
+  private light = document.createElement('div');
+
   setPalette(p: VoiceOrbPalette): void {
     this.root.style.background = p.background;
+    if (this.look === 'sun') {
+      this.ball.style.background = `linear-gradient(180deg, ${p.cool} 0%, ${p.warm} 38%, ${p.warm} 66%, ${p.deep} 112%)`;
+      this.clouds.style.background = [
+        `radial-gradient(46% 9% at 40% 38%, ${alpha(p.light, 0.75)} 0%, ${alpha(p.light, 0)} 100%)`,
+        `radial-gradient(38% 8% at 62% 50%, ${alpha(p.cool, 0.8)} 0%, ${alpha(p.cool, 0)} 100%)`,
+        `radial-gradient(44% 8% at 36% 60%, ${alpha(p.cool, 0.6)} 0%, ${alpha(p.cool, 0)} 100%)`,
+      ].join(',');
+      this.light.style.background = `radial-gradient(circle, ${alpha(p.light, 0.5)} 0%, ${alpha(p.light, 0)} 70%)`;
+      this.ball.style.boxShadow = 'none';
+      return;
+    }
+    this.light.style.background = 'none';
     if (this.look === 'pearl') {
       this.ball.style.background = `radial-gradient(circle at 34% 28%, ${p.light} 0%, ${alpha(p.light, 0.85)} 30%, ${p.cool} 70%, ${p.deep} 100%)`;
       this.clouds.style.background = 'none';
@@ -71,6 +96,8 @@ export class CssOrbRenderer {
     this.ball.style.transform = `translate(${x}px,${y}px) scale(${frame.scale})`;
     const drift = Math.sin(frame.flow * 0.2) * 6;
     this.clouds.style.transform = `translate(${drift}%, ${drift * 0.4}%) rotate(${(frame.swirl * 20) % 360}deg)`;
+    const a = frame.wobble * 3;
+    this.light.style.transform = `translate(${Math.cos(a) * 52}%, ${-Math.sin(a) * 42}%) scale(${1 + 0.4 * frame.energy})`;
   }
 
   dispose(): void {

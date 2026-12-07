@@ -3,6 +3,9 @@
  * fragment shader draws everything. The looks share the same uniforms, noise
  * and finish, and differ only in what fills the circle:
  *
+ *  - sun:   the default. A flat orange sun with a crisp edge: peach clouds in
+ *           sideways strata drift across it, a violet dusk rises from the
+ *           bottom, a soft light slowly orbits inside, and a fine film grain.
  *  - sky:   a flat circle with a crisp edge, filled with soft clouds drifting
  *           from a pale top into a saturated bottom, painterly edges between
  *           the masses. No rim, no halo, no light outside the edge.
@@ -174,6 +177,64 @@ void main() {
 }
 `;
 
+const SUN = PRELUDE + /* glsl */ `
+float fbmSun(vec3 p) {
+  float a = 0.55, s = 0.0;
+  for (int i = 0; i < 3; i++) {
+    s += a * snoise(p);
+    p = p * 2.02 + vec3(3.1, -1.7, 0.6);
+    a *= 0.45;
+  }
+  return s;
+}
+
+void main() {
+  float ss;
+  vec2 p = orbPoint(ss);
+  float R = uRadius * uScale;
+  float d = length(p) / R;
+  vec3 col = uBg;
+
+  // Crisp edge: a 1.2 px anti-aliased step, nothing outside.
+  float mask = 1.0 - smoothstep(1.0 - 1.2 / (R * ss), 1.0, d);
+  if (mask > 0.0) {
+    vec2 q = p / R;
+    q = rot2(uSwirl * 0.3 + uTwist * 0.3 * (1.0 - dot(q, q))) * q;
+    float t = uFlow;
+
+    // Strata: clouds stretched sideways, drifting across the sun like dusk
+    // clouds over a horizon, with a slow swell along them.
+    vec3 cp = vec3(q.x * 0.5 - t * 0.11, q.y * 1.25 + 0.12 * sin(q.x * 1.5 + t * 0.21), t * 0.05);
+    vec2 warp = vec2(snoise(cp * 0.8), snoise(cp * 0.8 + vec3(4.3, 2.9, 1.1)));
+    float cloud = fbmSun(cp + vec3(warp * 0.32, 0.0));
+
+    // The body: the flat orange sun, a touch lighter toward the top.
+    vec3 body = mix(uWarmC, mix(uWarmC, uCool, 0.35), smoothstep(-0.6, 0.9, q.y));
+    // Dusk: violet rises from the bottom edge, carried by the clouds.
+    float dusk = smoothstep(-0.25, -1.05, q.y + 0.22 * cloud);
+    body = mix(body, uDeep, dusk * 0.62);
+    // Peach clouds in soft strata, and their bright tops.
+    body = mix(body, uCool, smoothstep(-0.02, 0.6, cloud + 0.18 * q.y) * 0.7);
+    body = mix(body, uLight, smoothstep(0.35, 0.78, cloud + 0.1 * q.y) * 0.5);
+
+    // A soft light that slowly orbits inside, with a faint lime spark: the signature.
+    float a = uWobble * 3.0;
+    vec2 lc = vec2(cos(a), sin(a) * 0.8) * 0.42;
+    float lg = exp(-dot(q - lc, q - lc) * (4.2 - 1.4 * uEnergy));
+    body = mix(body, mix(uLight, uIris, 0.18), lg * (0.4 + 0.3 * uEnergy));
+
+    // The voice brightens it.
+    body *= 1.0 + 0.07 * uEnergy;
+
+    // Film grain on the sun only: fine, a few percent.
+    body += (hash12(gl_FragCoord.xy * 0.73 + floor(uDither)) - 0.5) * 0.045;
+
+    col = mix(col, body, mask);
+  }
+  outColor = finish(col);
+}
+`;
+
 const PEARL = PRELUDE + /* glsl */ `
 void main() {
   float ss;
@@ -221,9 +282,10 @@ void main() {
 }
 `;
 
-export type VoiceOrbLook = 'sky' | 'pearl';
+export type VoiceOrbLook = 'sun' | 'sky' | 'pearl';
 
 export const FRAGMENT_SHADERS: Record<VoiceOrbLook, string> = {
+  sun: SUN,
   sky: SKY,
   pearl: PEARL,
 };

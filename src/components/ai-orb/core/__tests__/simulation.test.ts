@@ -55,14 +55,29 @@ describe('OrbSimulation', () => {
     const quiet = speaking.frame.scale;
     run(speaking, 0.4, { input: 0, output: 0.8, low: 0.5, mid: 0.5, high: 0.3 });
     expect(speaking.frame.energy).toBeGreaterThan(0.5);
-    // A calm swell, never a punch: a few percent.
-    expect(speaking.frame.scale).toBeGreaterThan(quiet + 0.015);
-    expect(speaking.frame.scale).toBeLessThan(quiet + 0.08);
+    // A visible swell with the voice, eased, and bounded.
+    expect(speaking.frame.scale).toBeGreaterThan(quiet + 0.05);
+    expect(speaking.frame.scale).toBeLessThan(1.16);
 
     const ignoresPerson = new OrbSimulation('speaking');
     run(ignoresPerson, 2);
     run(ignoresPerson, 0.1, { input: 0.8, output: 0, low: 0, mid: 0, high: 0 });
     expect(ignoresPerson.frame.energy).toBeLessThan(0.05);
+  });
+
+  it('pulses with the voice: swells on each phrase and eases back in the pauses', () => {
+    const sim = new OrbSimulation('speaking');
+    run(sim, 2);
+    const voice: OrbLevels = { input: 0, output: 0.7, low: 0.4, mid: 0.4, high: 0.2 };
+    for (let phrase = 0; phrase < 3; phrase++) {
+      run(sim, 0.5, voice);
+      const up = sim.frame.scale;
+      run(sim, 0.5);
+      const down = sim.frame.scale;
+      expect(up - down).toBeGreaterThan(0.06);
+      expect(up).toBeLessThan(1.16);
+      expect(down).toBeGreaterThan(0.93);
+    }
   });
 
   it('reacts to the person while listening', () => {
