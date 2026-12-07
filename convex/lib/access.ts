@@ -11,7 +11,14 @@
  *   D  base or own        `canReadResource`; lists read two index ranges
  *                         (created_by null, created_by = ctx.user.id).
  *   E  service only       the function exists only as serviceQuery/serviceMutation.
- *   F  own read           userQuery by `user_id`; writes are serviceMutation.
+ *   F  own read           userQuery by `user_id`; writes are serviceMutation
+ *                         (learner_evidence: the user may also delete an own row).
+ *
+ * The names of plan 3.4, where they live: `ownRows` is a read by a `user_id`
+ * index plus `ownRow`/`ownInsert`/`assertOwner`; `ownsParent` and
+ * `canReadResource` are below; `contentRead` and `serviceOnly` are not
+ * functions but the choice of wrapper (userQuery to read content, no
+ * userMutation that writes it; service wrappers only).
  *
  * Shared file: closed in phase 0 (plan 5.1).
  */
