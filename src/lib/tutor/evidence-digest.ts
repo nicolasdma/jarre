@@ -6,23 +6,19 @@
  * DeepSeek, which returns JSON validated by DigestOutputSchema; the rows
  * replace that session's earlier rows (idempotent re-runs), and the state of
  * every concept it touched is recomputed by rules (mastery.ts) into
- * learner_concept_memory.
- *
- * Without supabase/migrations/20261119020000_learner_memory.sql the step does
- * nothing: the tutor keeps working with the prose summary.
+ * learner_concept_memory, in the same transaction
+ * (`data.tutorMemory.replaceSessionEvidence`).
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { callDeepSeek } from '@/lib/llm/deepseek';
 import { logTokenUsage } from '@/lib/db/token-usage';
-import { TABLES } from '@/lib/db/tables';
 import { createLogger } from '@/lib/logger';
-import { isMissingSchema } from '@/lib/voice/transcript-store';
+import type { EvidenceToStore } from '@/data/ports/tutorMemory';
 import type { DigestContext } from '@/lib/voice/session-digest';
-import { DIGEST_VERSION, DigestOutputSchema, clip, type DigestOutput, type EvidenceRow } from './evidence';
-import { masteryOf } from './mastery';
+import { DIGEST_VERSION, DigestOutputSchema, clip, type DigestOutput } from './evidence';
 
 const log = createLogger('EvidenceDigest');
+
 
 const MAX_TRANSCRIPT_CHARS = 24_000;
 const DIGEST_MAX_TOKENS = 2500;
@@ -59,16 +55,19 @@ export function digestUserPrompt(sections: DigestSection[], focusN: number | nul
   return `LESSON MAP:\n${map}\n\nSECTION BEING STUDIED: ${focusN ?? 'unknown'}\n\nTRANSCRIPT:\n${lines}`;
 }
 
+/** An evidence row with the user and the session it belongs to. */
+export type DigestEvidence = EvidenceToStore & { user_id: string; session_id: string };
+
 /** Validated digest items → evidence rows (section numbers resolved to ids). */
 export function digestToRows(
   out: DigestOutput,
   ctx: { userId: string; resourceId: string; sessionId: string; sections: DigestSection[]; focusN: number | null; transcript: DigestContext['transcripts'] },
-): Record<string, unknown>[] {
+): DigestEvidence[] {
   const atOf = new Map(ctx.transcript.map((t) => [t.seq, t.timestamp]));
   const fallbackAt = ctx.transcript[ctx.transcript.length - 1]?.timestamp ?? new Date().toISOString();
   const learnerText = ctx.transcript.filter((t) => t.role === 'user').map((t) => t.text.toLowerCase()).join('\n');
   return out.items
-    .map((item) => {
+    .map((item): DigestEvidence | null => {
       const sectionN = item.section ?? (item.kind === 'preference' ? null : ctx.focusN);
       const section = sectionN ? ctx.sections.find((s) => s.n === sectionN) : undefined;
       const statement = clip(item.statement, 300);
@@ -93,28 +92,21 @@ export function digestToRows(
         digest_version: DIGEST_VERSION,
       };
     })
-    .filter((r): r is NonNullable<typeof r> => r !== null);
+    .filter((r): r is DigestEvidence => r !== null);
 }
 
 /** The step registered in the session digest (src/lib/voice/digest-steps.ts). */
 export async function evidenceDigestStep(ctx: DigestContext): Promise<void> {
   if (ctx.sessionType !== 'teaching' || !ctx.resourceId || ctx.transcripts.length === 0) return;
   if (!ctx.transcripts.some((t) => t.role === 'user')) return;
-  const { admin, userId, sessionId, resourceId } = ctx;
+  const { data, userId, sessionId, resourceId } = ctx;
 
-  // Without the table there is nothing to write: stop before paying for the call.
-  const probe = await admin.from('learner_evidence').select('id', { head: true, count: 'exact' }).eq('session_id', sessionId);
-  if (probe.error && isMissingSchema(probe.error)) {
-    log.info('learner_evidence not migrated: evidence step skipped');
-    return;
-  }
-
-  const { data: rows } = await admin
-    .from(TABLES.resourceSections)
-    .select('id, concept_id, section_title, sort_order')
-    .eq('resource_id', resourceId)
-    .order('sort_order');
-  const sections: DigestSection[] = (rows ?? []).map((r, i) => ({ n: i + 1, id: r.id, conceptId: r.concept_id ?? null, title: r.section_title }));
+  const sections: DigestSection[] = ctx.lessonSections.map((r, i) => ({
+    n: i + 1,
+    id: r.id,
+    conceptId: r.concept_id ?? null,
+    title: r.section_title,
+  }));
   const focusN = sections.find((s) => s.id === ctx.sectionId)?.n ?? null;
 
   const { content, tokensUsed } = await callDeepSeek({
@@ -132,41 +124,17 @@ export async function evidenceDigestStep(ctx: DigestContext): Promise<void> {
   if (!parsed.success) throw new Error(`digest output invalid: ${parsed.error.message.slice(0, 200)}`);
   const evidence = digestToRows(parsed.data, { userId, resourceId, sessionId, sections, focusN, transcript: ctx.transcripts });
 
-  // Idempotent: a re-run replaces this session's rows.
-  const { error: delError } = await admin.from('learner_evidence').delete().eq('session_id', sessionId).eq('user_id', userId);
-  if (delError) throw new Error(delError.message);
-  if (evidence.length) {
-    const { error: insError } = await admin.from('learner_evidence').insert(evidence);
-    if (insError) throw new Error(insError.message);
-  }
-  log.info(`Evidence for session ${sessionId}: ${evidence.length} rows`);
-
-  await updateConceptStates(admin, userId, [...new Set(evidence.map((e) => e.concept_id as string | null).filter((c): c is string => !!c))]);
-}
-
-/** Recomputes mastery, last seen and the questions already asked, per concept touched. */
-async function updateConceptStates(admin: SupabaseClient, userId: string, conceptIds: string[]): Promise<void> {
-  for (const conceptId of conceptIds) {
-    const { data } = await admin
-      .from('learner_evidence')
-      .select('session_id, kind, verdict, resolved, statement, at')
-      .eq('user_id', userId)
-      .eq('concept_id', conceptId)
-      .order('at', { ascending: false })
-      .limit(200);
-    const rows = (data ?? []).map((r) => ({ ...r, sessionId: r.session_id })) as unknown as (EvidenceRow & { session_id: string })[];
-    const asked = rows.filter((r) => r.kind === 'tutor_question').slice(0, 10).map((r) => r.statement);
-    const { error } = await admin.from(TABLES.learnerConceptMemory).upsert(
-      {
-        user_id: userId,
-        concept_id: conceptId,
-        mastery: masteryOf(rows),
-        last_seen_at: rows[0]?.at ?? new Date().toISOString(),
-        asked_questions: asked,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,concept_id' },
-    );
-    if (error && !isMissingSchema(error)) log.warn(`concept state ${conceptId}: ${error.message}`);
-  }
+  // Idempotent: a re-run replaces this session's rows. The state of every
+  // concept touched (mastery, last seen, questions asked) follows in the same
+  // transaction.
+  const { stored } = await data.tutorMemory.replaceSessionEvidence({
+    user_id: userId,
+    session_id: sessionId,
+    rows: evidence.map(({ user_id: _user, session_id: _session, ...row }) => {
+      void _user;
+      void _session;
+      return row;
+    }),
+  });
+  log.info(`Evidence for session ${sessionId}: ${stored} rows`);
 }

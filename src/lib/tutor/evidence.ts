@@ -3,7 +3,7 @@
  *
  * One row per thing the learner showed in a voice session, extracted after the
  * session by the digest (evidence-digest.ts) into `learner_evidence`
- * (supabase/migrations/20261119020000_learner_memory.sql). The state per
+ * (convex/tables/voice.ts, written by convex/tutorMemory.ts). The state per
  * concept (mastery.ts) and the brief the tutor opens with (learner-brief.ts)
  * are computed from these rows by rules, never by the LLM
  * (docs/tutor/01-estado-del-arte.md §4.7, arXiv 2512.23036).

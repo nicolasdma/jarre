@@ -12,10 +12,10 @@
  * Response: { ok: true }
  */
 
-import { verifiedUser } from '@/lib/supabase/verified-user';
 import { NextResponse, after } from 'next/server';
+import { getSession } from '@/auth/session';
+import { dataForService } from '@/data';
 import { badRequest, errorResponse, jsonOk } from '@/lib/api/errors';
-import { createAdminClient, createClient } from '@/lib/supabase/server';
 import { createLogger } from '@/lib/logger';
 import { verifyVoiceSessionWriteToken } from '@/lib/voice/session-write-token';
 import { formatClientDiag, sanitizeClientDiag } from '@/lib/voice/session-diag';
@@ -43,8 +43,8 @@ async function resolveUserIdFromRequest(
     }
   }
 
-  const supabase = await createClient();
-  return (await verifiedUser(supabase))?.id ?? null;
+  const { user, forbidden } = await getSession();
+  return user && !forbidden ? user.id : null;
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -61,11 +61,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const admin = createAdminClient();
+    // As the server, for the user just verified: the close and the digest
+    // refuse a session that is not that user's.
+    const data = dataForService();
     const diag = sanitizeClientDiag(body?.diag);
     let result;
     try {
-      result = await finalizeSession(admin, { sessionId, userId, diag });
+      result = await finalizeSession(data, { sessionId, userId, diag });
     } catch (err) {
       log.error('Failed to end voice session:', err instanceof Error ? err.message : err);
       throw badRequest('Session not found');
@@ -77,9 +79,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     // function's lifetime (`after`), not as a floating promise that a
     // serverless runtime may kill: ac028b04 (2026-11-18) closed without one.
     if (result.digest) {
-      const durable = result.durable;
       after(async () => {
-        await runSessionDigest(admin, sessionId, userId, { durable });
+        await runSessionDigest(data, sessionId, userId);
       });
     }
 
