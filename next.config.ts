@@ -14,6 +14,8 @@ import type { NextConfig } from "next";
  * - script 'unsafe-inline': Next's inline bootstrap and the theme script
  *   (no nonce yet); 'unsafe-eval': the code runner worker (src/lib/coding/harness.ts).
  * - Supabase over https and wss, Gemini Live over https and wss.
+ * - Convex over https and wss: the browser side of login (src/auth) opens a
+ *   connection to the deployment; the data itself is read on the server.
  * - unpkg: the pdf.js worker (src/app/resource/[resourceId]/pdf-viewer.tsx).
  * - jsDelivr: Pyodide, the Python interpreter of the coding pad, loaded by its
  *   worker (src/lib/coding/python.worker.ts): the script, the wasm and the stdlib.
@@ -22,6 +24,9 @@ import type { NextConfig } from "next";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const supabaseOrigin = supabaseUrl ? new URL(supabaseUrl).origin : "";
 const supabaseWs = supabaseOrigin.replace(/^https:/, "wss:");
+const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL ?? "";
+const convexOrigin = convexUrl ? new URL(convexUrl).origin : "";
+const convexWs = convexOrigin.replace(/^http/, "ws");
 const isDev = process.env.NODE_ENV !== "production";
 
 const enforcedCsp = [
@@ -42,6 +47,8 @@ const fullCsp = [
     "connect-src 'self'",
     supabaseOrigin,
     supabaseWs,
+    convexOrigin,
+    convexWs,
     "https://generativelanguage.googleapis.com",
     "wss://generativelanguage.googleapis.com",
     "https://unpkg.com",

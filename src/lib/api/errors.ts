@@ -5,6 +5,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { DataError } from '@/data/errors';
 
 // ============================================================================
 // ERROR CLASS
@@ -36,12 +37,25 @@ export function notFound(message: string): ApiError {
 // RESPONSE HELPERS
 // ============================================================================
 
+const DATA_ERROR_RESPONSES = {
+  unauthenticated: [401, 'Unauthorized'],
+  forbidden: [403, 'Forbidden'],
+  not_found: [404, 'Not found'],
+  invalid: [400, 'Invalid request'],
+} as const;
+
 export function errorResponse(error: unknown): NextResponse {
   if (error instanceof ApiError) {
     return NextResponse.json(
       { error: error.message },
       { status: error.statusCode },
     );
+  }
+
+  // What the data layer refused: the same answers withAuth gives.
+  if (error instanceof DataError && error.code !== 'unknown') {
+    const [status, message] = DATA_ERROR_RESPONSES[error.code];
+    return NextResponse.json({ error: message }, { status });
   }
 
   // Never expose internal error details to the client

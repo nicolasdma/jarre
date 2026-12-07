@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSession } from '@/lib/supabase/session';
+import { getSession } from '@/auth/session';
 
 export const metadata: Metadata = {
   title: 'Jarre — Deep Technical Learning',
