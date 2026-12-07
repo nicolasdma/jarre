@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getSession } from '@/lib/supabase/session';
+import { getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { SectionLabel } from '@/components/ui/section-label';

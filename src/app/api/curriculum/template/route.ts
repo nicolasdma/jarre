@@ -11,16 +11,16 @@ const log = createLogger('CurriculumTemplate');
 /**
  * GET /api/curriculum/template[?includeAudit=1]
  *
- * The core curriculum as a template (~250 kB, several queries). Behind the
+ * The core curriculum as a template (~250 kB, one read). Behind the
  * allow-list like every data route, and cached privately in the browser for
  * five minutes: it only changes when lessons are seeded.
  */
-export const GET = withAuth(async (request, { supabase }) => {
+export const GET = withAuth(async (request, { data }) => {
   try {
     const url = new URL(request.url);
     const includeAudit = url.searchParams.get('includeAudit') === '1';
 
-    const template = await buildCoreCurriculumTemplate(supabase);
+    const template = await buildCoreCurriculumTemplate(data);
     const headers = { 'Cache-Control': 'private, max-age=300' };
 
     if (!includeAudit) {

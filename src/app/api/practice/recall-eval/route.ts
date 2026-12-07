@@ -18,7 +18,6 @@ import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import { TOKEN_BUDGETS } from '@/lib/constants';
-import { TABLES } from '@/lib/db/tables';
 import { logTokenUsage } from '@/lib/db/token-usage';
 import { callDeepSeek } from '@/lib/llm/deepseek';
 import { recallPrompt } from '@/lib/practice/recall';
@@ -31,7 +30,7 @@ const BodySchema = z.object({
   cutOff: z.boolean().optional(),
 });
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw badRequest('resourceId, drill and transcript are required');
   const { resourceId, drill: slug, transcript, cutOff } = parsed.data;
@@ -39,11 +38,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
 
   // The lesson and the drill are read while the budget is checked: one round
   // trip instead of two before the model call.
-  // `*`: `interview` exists only once its migration is applied.
-  const lessonReads = Promise.all([
-    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
-    supabase.from(TABLES.lessonDrills).select('title, text_en').eq('resource_id', resourceId).eq('slug', slug).maybeSingle(),
-  ]);
+  const lessonReads = data.content.recallDrill(resourceId, slug);
   lessonReads.catch(() => {}); // awaited below unless the budget refuses
 
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
@@ -51,11 +46,11 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }
 
-  const [{ data: resource }, { data: drill }] = await lessonReads;
-  if (!resource || !drill) throw badRequest('Unknown drill');
+  const lesson = await lessonReads;
+  if (!lesson) throw badRequest('Unknown drill');
 
-  const linked = drillQuestionFromInterview((resource as Record<string, unknown>).interview ?? null, slug);
-  const { title, text_en } = drill as { title: string; text_en: string };
+  const linked = drillQuestionFromInterview(lesson.interview, slug);
+  const { title, text_en } = lesson.drill;
 
   const outcome = await evaluateRecallAnswer(
     {

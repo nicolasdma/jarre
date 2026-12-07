@@ -6,9 +6,11 @@
 
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
 
-export const GET = withAuth(async (request, { supabase }) => {
+/** As many ids as convex/content.ts conceptDefinitions reads in one call. */
+const MAX_IDS = 500;
+
+export const GET = withAuth(async (request, { data }) => {
   const { searchParams } = new URL(request.url);
   const idsParam = searchParams.get('ids');
 
@@ -20,18 +22,14 @@ export const GET = withAuth(async (request, { supabase }) => {
   if (ids.length === 0) {
     return jsonOk({ definitions: {} });
   }
-
-  const { data: concepts, error } = await supabase
-    .from(TABLES.concepts)
-    .select('id, name, canonical_definition')
-    .in('id', ids);
-
-  if (error) {
-    throw new Error('Failed to fetch concepts');
+  if (ids.length > MAX_IDS) {
+    throw badRequest(`at most ${MAX_IDS} ids`);
   }
 
+  const concepts = await data.content.conceptDefinitions(ids);
+
   const definitions: Record<string, string> = {};
-  for (const c of concepts || []) {
+  for (const c of concepts) {
     definitions[c.name] = c.canonical_definition || '';
   }
 
