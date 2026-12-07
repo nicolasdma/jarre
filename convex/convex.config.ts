@@ -15,7 +15,8 @@ const app = defineApp({
   env: {
     AUTH_GOOGLE_CLIENT_ID: v.string(),
     AUTH_GOOGLE_CLIENT_SECRET: v.string(),
-    // The origin of the Next app; sign-in may only return there. Default in convex/auth.ts.
+    // The origin of the Next app; sign-in may only return there. Required on a cloud deployment
+    // (convex/auth.ts refuses to load without it); a local backend defaults to http://localhost:3000.
     SITE_URL: v.optional(v.string()),
     // The secret the Next server and the scripts present to service functions (convex/lib/functions.ts).
     JARRE_SERVICE_KEY: v.string(),

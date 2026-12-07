@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { api, internal } from '../../convex/_generated/api';
+import { internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import type { MigratedTable, RowTable } from '../../convex/migrate';
 import { runImport } from '../../scripts/migrate/lib/importer';
@@ -17,26 +17,26 @@ import { IMPORT_ORDER } from '../../scripts/migrate/lib/tables';
 import { transformAll, type Doc } from '../../scripts/migrate/lib/transform';
 import { runVerify } from '../../scripts/migrate/lib/verifier';
 import { AUDIO_PATH, ID, OWNER_ID, syntheticExport } from '../migrate/fixture';
-import { bareConvex, errorCode, service, wrongService, type TestConvex } from './harness';
+import { bareConvex, errorCode, service, type TestConvex } from './harness';
 
 class ConvexTestTarget implements MigrationTarget {
   uploads = 0;
   constructor(private readonly t: TestConvex) {}
   upsertBatch(table: RowTable, rows: Doc[]): Promise<WriteCounts> {
-    return this.t.mutation(api.migrate.upsertBatch, { ...service, table, rows });
+    return this.t.mutation(internal.migrate.upsertBatch, { table, rows });
   }
   deleteKeys(table: MigratedTable, keys: Doc[]): Promise<number> {
-    return this.t.mutation(api.migrate.deleteKeys, { ...service, table, keys });
+    return this.t.mutation(internal.migrate.deleteKeys, { table, keys });
   }
   async dumpPage(table: MigratedTable, cursor: string | null, numItems: number): Promise<Page> {
-    return (await this.t.query(api.migrate.dump, { ...service, table, paginationOpts: { cursor, numItems } })) as Page;
+    return (await this.t.query(internal.migrate.dump, { table, paginationOpts: { cursor, numItems } })) as Page;
   }
   async storeFile(bytes: Uint8Array, contentType: string): Promise<string> {
     this.uploads++;
     return await this.t.run(async (ctx) => await ctx.storage.store(new Blob([bytes as unknown as ArrayBuffer], { type: contentType })));
   }
   recordAudio(entry: AudioEntry) {
-    return this.t.mutation(api.migrate.recordAudio, { ...service, ...entry, storage_id: entry.storage_id as Id<'_storage'> });
+    return this.t.mutation(internal.migrate.recordAudio, { ...entry, storage_id: entry.storage_id as Id<'_storage'> });
   }
 }
 
@@ -59,17 +59,19 @@ async function everything(t: TestConvex) {
 }
 
 describe('migrate functions', () => {
-  it('refuse a caller without the service key', async () => {
+  it('are internal: no caller outside the deployment reaches them, not even with the service key', async () => {
+    const migrate = (await import('../../convex/migrate')) as unknown as Record<string, { isPublic?: boolean; isInternal?: boolean }>;
+    for (const name of ['upsertBatch', 'deleteKeys', 'dump', 'generateUploadUrl', 'recordAudio']) {
+      expect([name, migrate[name].isInternal, migrate[name].isPublic]).toEqual([name, true, undefined]);
+    }
+    // The service key is not an argument they take.
     const t = bareConvex();
-    expect(await errorCode(t.mutation(api.migrate.upsertBatch, { ...wrongService, table: 'concepts', rows: [] }))).toBe('forbidden');
-    expect(await errorCode(t.query(api.migrate.dump, { ...wrongService, table: 'concepts', paginationOpts: { cursor: null, numItems: 10 } }))).toBe('forbidden');
-    expect(await errorCode(t.mutation(api.migrate.deleteKeys, { ...wrongService, table: 'concepts', keys: [] }))).toBe('forbidden');
-    expect(await errorCode(t.mutation(api.migrate.generateUploadUrl, wrongService))).toBe('forbidden');
+    await expect(t.mutation(internal.migrate.upsertBatch, { ...service, table: 'concepts', rows: [] } as never)).rejects.toThrow();
   });
 
   it('refuse a row the schema does not accept', async () => {
     const t = bareConvex();
-    await expect(t.mutation(api.migrate.upsertBatch, { ...service, table: 'concepts', rows: [{ id: 'x' }] })).rejects.toThrow();
+    await expect(t.mutation(internal.migrate.upsertBatch, { table: 'concepts', rows: [{ id: 'x' }] })).rejects.toThrow();
   });
 
   it('refuse a recorded file whose bytes do not match its sha256', async () => {

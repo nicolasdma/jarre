@@ -1,30 +1,35 @@
 #!/usr/bin/env node
 /**
- * npm run e2e:up — the local, isolated stack the e2e suite runs against.
+ * npm run e2e:up — the local, isolated backend the e2e suite runs against.
  *
- *   1. `supabase start --workdir e2e`: Docker stack on ports 554xx; then
- *      e2e/scripts/migrate.mjs applies supabase/migrations one by one (RLS
- *      lockdown included) and records what does not replay.
- *   2. One test user, created through the LOCAL admin API only. Email and a
- *      random password are generated once and kept in `.env.e2e.local`
- *      (git-ignored, mode 600); they are never printed.
+ *   1. A local Convex backend (e2e/lib/convex.mjs): an anonymous local
+ *      deployment on ports 3230/3231 in $JARRE_E2E_HOME/backend, with this
+ *      working tree's convex/ pushed and test-only env (a random service key,
+ *      the test user as the only allowed id, placeholder Google credentials:
+ *      the harness never signs in with Google).
+ *   2. One test user, made by the app's own `users:createUser` (what a first
+ *      Google sign-in runs; sign-up is opened on the local deployment for that
+ *      one call): random email, kept with its uuid in `.env.e2e.local`
+ *      (git-ignored, mode 600), never printed. It signs in through the
+ *      test-only path of e2e/lib/convex.mjs (`mintSession`).
  *   3. The lessons the owner studies, loaded with the repo's own seed tool
- *      (scripts/seed-lesson.ts) pointed at the local stack, drill audio
- *      uploaded to the local `lesson-audio` bucket.
+ *      (scripts/seed-lesson.ts) pointed at the local backend, drill audio
+ *      stored in the local deployment.
  *
- * Safe by construction: every URL goes through assertLocalSupabase, and the
- * seed runs with e2e/server/net-guard.mjs preloaded, which refuses any
- * non-loopback request (the hosted project included) even if a stray env
- * file were read.
+ * Safe by construction: every Convex URL goes through assertLocalConvex, the
+ * CLI only ever sees the anonymous local deployment of the backend dir, and
+ * the seed runs with e2e/server/net-guard.mjs preloaded, which refuses any
+ * non-loopback request even if a stray env file were read.
  *
- * Flags: --no-seed, --lessons <a.json,b.json>
+ * Flags: --no-seed, --lessons <a.json,b.json>, --wipe (start from an empty deployment)
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import os from 'node:os';
-import { E2E_DIR, E2E_HOME, ENV_FILE, NET_GUARD, REPO, APP_PORT, assertLocalSupabase, childEnv, parseEnvFile, writeEnvFile } from '../lib/env.mjs';
+import { E2E_HOME, ENV_FILE, NET_GUARD, REPO, APP_PORT, assertLocalConvex, childEnv, parseEnvFile, writeEnvFile } from '../lib/env.mjs';
+import { CONVEX_URL, backendEnv, ensureBackend, inlineQuery, removeBackendEnv, runFunction, setBackendEnv, wipeBackend } from '../lib/convex.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -41,84 +46,61 @@ export const DEFAULT_LESSONS = [
   join(LESSON_ROOT, '2026-11-3y-health', 'leccion-3y-health.json'),
 ];
 
-function supabase(args, opts = {}) {
-  return execFileSync('supabase', [...args, '--workdir', E2E_DIR], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
-}
-
 function step(msg) {
   console.log(`\n▸ ${msg}`);
 }
 
-// 1. Stack -------------------------------------------------------------------
-step('Local Supabase (supabase start --workdir e2e)');
-const start = spawnSync('supabase', ['start', '--workdir', E2E_DIR], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
-if (start.status !== 0 && !/already running/i.test(start.stderr + start.stdout)) {
-  console.error(start.stdout.slice(-4000), start.stderr.slice(-4000));
-  process.exit(start.status ?? 1);
-}
-step('Migrations (e2e/scripts/migrate.mjs)');
-const migrate = spawnSync(process.execPath, [join(E2E_DIR, 'scripts', 'migrate.mjs')], { cwd: REPO, stdio: 'inherit' });
-if (migrate.status !== 0) process.exit(migrate.status ?? 1);
-
-const status = Object.fromEntries(
-  supabase(['status', '-o', 'env'])
-    .split('\n')
-    .map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/))
-    .filter(Boolean)
-    .map((m) => [m[1], m[2]]),
-);
-const url = status.API_URL;
-assertLocalSupabase(url);
-const publishable = status.PUBLISHABLE_KEY || status.ANON_KEY;
-const secret = status.SECRET_KEY || status.SERVICE_ROLE_KEY;
-if (!publishable || !secret) throw new Error('supabase status gave no keys');
-console.log(`  API ${url}`);
-
-// 2. Test user ---------------------------------------------------------------
-step('Test user (local admin API)');
+// 0. Identity of this harness: generated once, kept in .env.e2e.local ---------
 const previous = parseEnvFile(ENV_FILE);
 const email = previous.E2E_USER_EMAIL || `e2e-${randomBytes(4).toString('hex')}@jarre.test`;
-const password = previous.E2E_USER_PASSWORD || randomBytes(18).toString('base64url');
+const serviceKey = (previous.JARRE_SERVICE_KEY ?? '').length >= 32 ? previous.JARRE_SERVICE_KEY : randomBytes(32).toString('hex');
+const appOrigin = `http://127.0.0.1:${APP_PORT}`;
 
-async function admin(path, init = {}) {
-  assertLocalSupabase(url);
-  const res = await fetch(`${url}/auth/v1/admin${path}`, {
-    ...init,
-    headers: { apikey: secret, Authorization: `Bearer ${secret}`, 'content-type': 'application/json', ...(init.headers ?? {}) },
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`admin ${path}: ${res.status} ${JSON.stringify(body).slice(0, 300)}`);
-  return body;
+// 1. Backend -----------------------------------------------------------------
+if (flag('--wipe')) {
+  step('Wiping the local backend (code copy and data)');
+  await wipeBackend();
 }
+step(`Local Convex backend (${CONVEX_URL})`);
+assertLocalConvex(CONVEX_URL);
+// The allow-list gets the test user's id once it exists (below).
+await ensureBackend(backendEnv({ serviceKey, userId: previous.E2E_USER_ID || 'e2e-no-user-yet', appOrigin }));
 
-const listed = await admin('/users?per_page=200');
-let user = (listed.users ?? []).find((u) => u.email === email);
-if (user) {
-  await admin(`/users/${user.id}`, { method: 'PUT', body: JSON.stringify({ password, email_confirm: true }) });
-  console.log('  existing test user, password reset to the stored one');
+// 2. Test user ---------------------------------------------------------------
+step('Test user');
+const findProfile = () => inlineQuery(`await ctx.db.query("user_profiles").withIndex("by_email", (q) => q.eq("email", ${JSON.stringify(email)})).unique()`);
+let profile = findProfile();
+if (profile) {
+  console.log('  existing test user');
 } else {
-  user = await admin('/users', {
-    method: 'POST',
-    body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { display_name: 'E2E Test' } }),
-  });
+  // What a first Google sign-in runs (convex/users.ts), with the claims Google would send.
+  setBackendEnv({ JARRE_ALLOW_SIGNUP: '1' });
+  try {
+    runFunction('users:createUser', { method: { name: 'google', profile: { id: `e2e-${randomBytes(6).toString('hex')}`, email, emailVerified: true, name: 'E2E Test' } } });
+  } finally {
+    removeBackendEnv('JARRE_ALLOW_SIGNUP');
+  }
+  profile = findProfile();
+  if (!profile) throw new Error('the test user was created but cannot be read back');
   console.log('  test user created');
 }
+const userId = profile.id;
+setBackendEnv({ ALLOWED_USER_IDS: userId });
 
 writeEnvFile(
   ENV_FILE,
   {
-    NEXT_PUBLIC_SUPABASE_URL: url,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishable,
-    SUPABASE_SECRET_KEY: secret,
+    NEXT_PUBLIC_CONVEX_URL: CONVEX_URL,
+    JARRE_SERVICE_KEY: serviceKey,
     E2E_USER_EMAIL: email,
-    E2E_USER_PASSWORD: password,
-    E2E_USER_ID: user.id,
-    ALLOWED_USER_IDS: user.id,
+    E2E_USER_ID: userId,
+    E2E_PROFILE_DOC_ID: profile._id,
+    ALLOWED_USER_IDS: userId,
     E2E_APP_PORT: String(APP_PORT),
   },
-  '# Written by `npm run e2e:up`. LOCAL Supabase stack only (e2e/supabase/config.toml). Git-ignored. Never commit, never paste.',
+  '# Written by `npm run e2e:up`. LOCAL Convex backend only (e2e/lib/convex.mjs). Git-ignored. Never commit, never paste.',
 );
-console.log(`  credentials stored in ${ENV_FILE} (not printed)`);
+console.log(`  identity stored in ${ENV_FILE} (not printed)`);
 
 // 3. Lessons -----------------------------------------------------------------
 if (!flag('--no-seed')) {
@@ -130,11 +112,7 @@ if (!flag('--no-seed')) {
   mkdirSync(seedCwd, { recursive: true });
   // The coding verifier's worker preloads `tsx/cjs`, resolved from the cwd.
   if (!existsSync(join(seedCwd, 'node_modules'))) symlinkSync(join(REPO, 'node_modules'), join(seedCwd, 'node_modules'));
-  writeFileSync(
-    join(seedCwd, '.env.local'),
-    `# e2e seed cwd: LOCAL stack only\nNEXT_PUBLIC_SUPABASE_URL=${url}\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${publishable}\nSUPABASE_SECRET_KEY=${secret}\n`,
-    { mode: 0o600 },
-  );
+  writeFileSync(join(seedCwd, '.env.local'), `# e2e seed cwd: LOCAL backend only\nNEXT_PUBLIC_CONVEX_URL=${CONVEX_URL}\nJARRE_SERVICE_KEY=${serviceKey}\n`, { mode: 0o600 });
   const tsx = join(REPO, 'node_modules', '.bin', 'tsx');
   for (const lesson of lessons) {
     step(`Seed ${lesson.split('/').pop()}`);
@@ -142,7 +120,7 @@ if (!flag('--no-seed')) {
       console.warn(`  missing, skipped: ${lesson}`);
       continue;
     }
-    const run = spawnSync(tsx, ['--tsconfig', join(REPO, 'tsconfig.json'), '--import', NET_GUARD, join(REPO, 'scripts', 'seed-lesson.ts'), lesson, '--user', user.id], {
+    const run = spawnSync(tsx, ['--tsconfig', join(REPO, 'tsconfig.json'), '--import', NET_GUARD, join(REPO, 'scripts', 'seed-lesson.ts'), lesson, '--user', userId], {
       cwd: seedCwd,
       env: childEnv(env, { NODE_OPTIONS: process.env.NODE_OPTIONS ?? '' }),
       stdio: 'inherit',

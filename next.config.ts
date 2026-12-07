@@ -40,9 +40,10 @@ const fullCsp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com https://cdn.jsdelivr.net`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com ${supabaseOrigin}`,
+  `img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com ${supabaseOrigin} ${convexOrigin}`,
   "font-src 'self' data:",
-  `media-src 'self' blob: ${supabaseOrigin}`,
+  // Convex file storage (drill audio) is served from the deployment's own origin: ctx.storage.getUrl.
+  `media-src 'self' blob: ${supabaseOrigin} ${convexOrigin}`,
   [
     "connect-src 'self'",
     supabaseOrigin,

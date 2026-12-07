@@ -42,16 +42,13 @@ export interface ApplyResultArgs {
   itemType: ItemType;
   /** question_bank.id or concept_cards.id. */
   itemId: string;
-  /** The columns nextSchedule() computed (src/lib/review/apply-schedule.ts). */
-  columns: ScheduleColumns;
-  /** XP for a right answer, awarded in the same mutation. */
-  xp: { amount: number; source: string } | null;
   /**
-   * The 0→1 micro-test step (questions answered right): if the concept's
-   * questions answered right reach `threshold`, the level becomes 1, its cards
-   * are enrolled and `xpAmount` is awarded as 'mastery_advance'.
+   * The columns nextSchedule() computed (src/lib/review/apply-schedule.ts).
+   * The backend decides the rest: a right answer is one that moved
+   * `correct_count`; the XP and the 0→1 micro-test step follow from the item
+   * and constants, never from the caller (convex/review.ts `applyResult`).
    */
-  mastery: { threshold: number; xpAmount: number } | null;
+  columns: ScheduleColumns;
 }
 
 export interface ReviewPort {

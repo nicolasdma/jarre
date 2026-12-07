@@ -258,11 +258,9 @@ describe('POST /api/review/submit', () => {
     expect(body).toMatchObject({ score: 100, isCorrect: true, rating: 'easy', expectedAnswer: 'B', feedback: 'because', masteryAdvanced: true });
     expect(applied).toHaveLength(1);
     const call = applied[0];
-    expect(call).toMatchObject({
-      itemType: 'question', itemId: 'q1',
-      xp: { amount: 10, source: 'review_correct' },
-      mastery: { threshold: 3, xpAmount: 20 },
-    });
+    // The XP and the micro-test step are the backend's to decide: the route sends neither.
+    expect(call).toMatchObject({ itemType: 'question', itemId: 'q1' });
+    expect(Object.keys(call).sort()).toEqual(['columns', 'itemId', 'itemType']);
     // The columns are what nextSchedule computes from the stored row.
     const expected = nextSchedule(stored, { itemType: 'question', rating: 'easy', isCorrect: true, confidenceLevel: 2 }, new Date(call.columns.last_reviewed_at!));
     expect(call.columns).toEqual(expected.columns);
@@ -280,7 +278,7 @@ describe('POST /api/review/submit', () => {
     });
     const body = await (await submit(post('/api/review/submit', { questionId: 'q1', selectedAnswer: 'false' }))).json();
     expect(body).toMatchObject({ isCorrect: false, rating: 'wrong', score: 0 });
-    expect(applied[0]).toMatchObject({ xp: null, mastery: null });
+    expect(applied[0].columns.incorrect_count).toBe(1);
     expect(applied[0].columns.streak).toBe(0);
     expect(applied[0].columns).not.toHaveProperty('confidence_level');
   });
@@ -295,7 +293,8 @@ describe('POST /api/review/submit', () => {
     });
     const body = await (await submit(post('/api/review/submit', { cardId: 'k1', selfRating: 'good' }))).json();
     expect(body).toMatchObject({ score: 80, isCorrect: true, rating: 'good', feedback: 'why' });
-    expect(applied[0]).toMatchObject({ itemType: 'card', itemId: 'k1', xp: { amount: 10, source: 'review_correct' }, mastery: null });
+    expect(applied[0]).toMatchObject({ itemType: 'card', itemId: 'k1' });
+    expect(applied[0].columns.correct_count).toBe(1);
   });
 
   it('an unknown card is 404', async () => {

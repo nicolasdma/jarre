@@ -5,7 +5,7 @@
  *
  * Why a copy: building in the repo would share `.next` with the owner's dev
  * server (port 3005) and let Next load the real `.env.local`. The copy never
- * gets any `.env*` file; its env comes only from childEnv() (local Supabase,
+ * gets any `.env*` file; its env comes only from childEnv() (local Convex,
  * fake model keys, net guard preloaded). node_modules is an APFS clone of the
  * repo's (copy-on-write, refreshed when package-lock.json changes).
  */

@@ -183,9 +183,19 @@ export const recordTokens = serviceMutation({
 /**
  * Award XP to a user (src/lib/xp.ts): total, level, daily goal, streak and the
  * `xp_events` rows in one transaction (model/xp.ts). Null when the user has no
- * profile. A service function: the server decides what earns XP. The SQL
- * `award_xp` was SECURITY DEFINER and took any `p_user_id` from any signed-in
- * user; here no user awards XP to itself or to anyone else.
+ * profile. A service function: only the Next server with the service key
+ * calls it, with the amount and user it decided. The SQL `award_xp` was
+ * SECURITY DEFINER and took any `p_user_id` and amount from any signed-in
+ * user; this function takes neither from a user.
+ *
+ * It is not the only writer of `xp_events`. Four user mutations award XP
+ * through model/xp.ts in their own transaction: review.applyResult,
+ * evaluations.save, voice.saveTeachResult and progress.saveLearn (plus the
+ * mastery XP of review.applyResult and voice.saveTeachResult). In those the
+ * user is the caller, so none takes an amount or a source: each reads the
+ * amount from XP_REWARDS and pays once per item and period (`awardedSince`).
+ * What they cannot verify is the grade that earned it, which comes from Next;
+ * see each function's comment for what that leaves open.
  *
  * Here and not in account.ts because the account port is closed with its fake
  * (src/data/testing/fake.ts); it belongs to the account the day that fake

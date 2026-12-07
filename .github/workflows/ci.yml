@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   quality:
-    name: Lint, Test, Build
+    name: Lint, Typecheck, Test, Build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -32,17 +32,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Placeholders only (.env.example): the build and the tests need the
+      # variables to exist, never a real backend. No secret is read.
       - name: Prepare environment
         run: cp .env.example .env.local
 
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm run test
-
       - name: Typecheck
         run: npm run typecheck
+
+      # convex/ has its own tsconfig (the one `convex dev` checks on push).
+      - name: Typecheck Convex functions
+        run: npx tsc --noEmit -p convex/tsconfig.json
+
+      - name: Unit tests
+        run: npx vitest run --project app
+
+      # convex/ functions on convex-test (edge runtime): no backend, no network.
+      - name: Convex tests
+        run: npm run test:convex
 
       - name: Build
         run: npm run build

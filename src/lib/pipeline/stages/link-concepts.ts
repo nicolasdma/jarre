@@ -100,7 +100,7 @@ export async function linkConceptsStage(params: {
   let ensured: Awaited<ReturnType<DataAccess['pipeline']['ensureConcepts']>> = [];
   if (unmatched.length > 0) {
     try {
-      ensured = await data.pipeline.ensureConcepts(targetPhase, unmatched);
+      ensured = await data.pipeline.ensureConcepts(targetPhase, unmatched, userId);
     } catch (error) {
       log.warn(`Failed to create concepts: ${(error as Error).message}`);
     }

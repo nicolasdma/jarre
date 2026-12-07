@@ -20,6 +20,14 @@ export const conceptsFields = {
   created_at: v.string(),
   updated_at: v.string(),
   track: v.string(),
+  /**
+   * Null for a curriculum concept, which every user reads; the user's id for
+   * one a course of that user created (pipeline.ts `courseSections` and
+   * `ensureConcepts`), whose name and definition come from that user's
+   * content and only that user reads (model/concepts.ts). Not a Supabase
+   * column: the import derives it (scripts/migrate/lib/transform.ts).
+   */
+  created_by: nullable(v.string()),
 };
 
 export const conceptPrerequisitesFields = {
@@ -201,7 +209,11 @@ export const contentTables = {
     // src/app/library/page.tsx, src/lib/curriculum/template.ts (migration idx concepts(track, phase))
     .index('by_track_phase', ['track', 'phase'])
     // src/app/api/resources/exploration-summary, src/lib/ingest/link-to-curriculum.ts (order by name)
-    .index('by_name', ['name']),
+    .index('by_name', ['name'])
+    // the concepts a user may read, by name: the curriculum's (null) and the user's own (model/concepts.ts)
+    .index('by_owner_name', ['created_by', 'name'])
+    // the same by track and phase (content.ts core curriculum)
+    .index('by_owner_track_phase', ['created_by', 'track', 'phase']),
   concept_prerequisites: defineTable(conceptPrerequisitesFields)
     // primary key; src/lib/curriculum/template.ts, src/app/mi-sistema/page.tsx
     .index('by_concept', ['concept_id', 'prerequisite_id'])

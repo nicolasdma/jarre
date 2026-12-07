@@ -58,13 +58,11 @@ export function reviewAdapter({ user }: AdapterContext): ReviewPort {
     questionForSubmit: (questionId) => user.query(api.review.questionForSubmit, { question_id: questionId }),
     cardForSubmit: (cardId) => user.query(api.review.cardForSubmit, { card_id: cardId }),
     scheduleOf: (itemType, itemId) => user.query(api.review.scheduleOf, { item_type: itemType, item_id: itemId }),
-    applyResult: async ({ itemType, itemId, columns, xp, mastery }) => {
+    applyResult: async ({ itemType, itemId, columns }) => {
       const r = await user.mutation(api.review.applyResult, {
         item_type: itemType,
         item_id: itemId,
         columns,
-        xp,
-        mastery: mastery ? { threshold: mastery.threshold, xp_amount: mastery.xpAmount } : null,
       });
       return { masteryAdvanced: r.mastery_advanced, xp: r.xp };
     },

@@ -9,7 +9,9 @@
  * checks it against the schema and Convex's limits and prints rows, sizes,
  * batches and problems (`--report <file.md>` also writes them, no row contents).
  *
- * A write needs `--write`, a `--url` and JARRE_SERVICE_KEY in the environment.
+ * A write needs `--write`, a `--url` and the deployment's admin key in the
+ * environment: CONVEX_DEPLOY_KEY in the cloud, CONVEX_ADMIN_KEY for the local
+ * backend (convex/migrate.ts is internal; the service key cannot call it).
  * A URL that is not on this machine also needs `--cloud`, so a rehearsal can
  * never land in the cloud by a typo. The landing's deployment is refused.
  * Writing is idempotent and resumable: run it again and only what changed is
@@ -21,7 +23,7 @@ import { writeFileSync } from 'node:fs';
 import { readExport } from './lib/exportStore';
 import { runImport } from './lib/importer';
 import { dryRunReport, formatReport } from './lib/report';
-import { HttpTarget, isLocalUrl } from './lib/target';
+import { adminKeyFromEnv, HttpTarget, isLocalUrl } from './lib/target';
 import { IMPORT_ORDER } from './lib/tables';
 import { transformAll } from './lib/transform';
 
@@ -61,9 +63,9 @@ async function main() {
     process.exit(errors > 0 ? 1 : 0);
   }
   const url = arg('--url');
-  const serviceKey = process.env.JARRE_SERVICE_KEY;
-  if (!url || !serviceKey) {
-    console.error('--write needs --url <deployment URL> and JARRE_SERVICE_KEY in the environment');
+  const adminKey = adminKeyFromEnv();
+  if (!url || !adminKey) {
+    console.error('--write needs --url <deployment URL> and CONVEX_DEPLOY_KEY (cloud) or CONVEX_ADMIN_KEY (local backend) in the environment');
     process.exit(2);
   }
   if (!isLocalUrl(url) && !flag('--cloud')) {
@@ -77,7 +79,7 @@ async function main() {
   const { readFile } = readExport(from!);
   const writeStarted = Date.now();
   const result = await runImport({
-    target: new HttpTarget(url, serviceKey),
+    target: new HttpTarget(url, adminKey),
     transformed,
     files: snapshot.files,
     readFile,

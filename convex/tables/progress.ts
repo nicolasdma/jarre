@@ -121,5 +121,7 @@ export const progressTables = {
     // The domain key (plan 3.3): the id every reference, URL and client state carries.
     .index('by_id_key', ['id'])
     // family A (written by convex/model/xp.ts)
-    .index('by_user_created', ['user_id', 'created_at']),
+    .index('by_user_created', ['user_id', 'created_at'])
+    // what an action already earned: an award happens once per source and item (model/xp.ts `awardedSince`)
+    .index('by_user_source', ['user_id', 'source', 'source_id', 'created_at']),
 };

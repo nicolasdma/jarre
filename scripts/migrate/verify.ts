@@ -5,13 +5,14 @@
  *
  *   tsx scripts/migrate/verify.ts --from <folder> --url <deployment URL> [--cloud]
  *
- * Needs JARRE_SERVICE_KEY in the environment. Prints each check and the
+ * Needs the deployment's admin key in the environment: CONVEX_DEPLOY_KEY in
+ * the cloud, CONVEX_ADMIN_KEY for the local backend. Prints each check and the
  * samples the owner looks at (header numbers, cards due, last voice session),
  * export and Convex side by side; never row contents.
  */
 
 import { readExport } from './lib/exportStore';
-import { HttpTarget, isLocalUrl } from './lib/target';
+import { adminKeyFromEnv, HttpTarget, isLocalUrl } from './lib/target';
 import { transformAll } from './lib/transform';
 import { runVerify } from './lib/verifier';
 
@@ -22,9 +23,9 @@ function arg(name: string): string | undefined {
 
 const from = arg('--from');
 const url = arg('--url');
-const serviceKey = process.env.JARRE_SERVICE_KEY;
-if (!from || !url || !serviceKey) {
-  console.error('usage: verify.ts --from <folder> --url <deployment URL> [--cloud]   (JARRE_SERVICE_KEY in the environment)');
+const adminKey = adminKeyFromEnv();
+if (!from || !url || !adminKey) {
+  console.error('usage: verify.ts --from <folder> --url <deployment URL> [--cloud]   (CONVEX_DEPLOY_KEY or CONVEX_ADMIN_KEY in the environment)');
   process.exit(2);
 }
 if (!isLocalUrl(url) && !process.argv.includes('--cloud')) {
@@ -36,7 +37,7 @@ async function main() {
   const started = Date.now();
   const { snapshot } = readExport(from!);
   const transformed = transformAll(snapshot);
-  const result = await runVerify({ target: new HttpTarget(url!, serviceKey!), transformed, files: snapshot.files });
+  const result = await runVerify({ target: new HttpTarget(url!, adminKey!), transformed, files: snapshot.files });
   for (const check of result.checks) console.log(`${check.ok ? 'ok  ' : 'FAIL'} ${check.name}: ${check.detail}`);
   console.log('\nsamples (export → convex):');
   for (const s of result.samples) {

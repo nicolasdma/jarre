@@ -27,6 +27,10 @@ import { userQuery } from './lib/functions';
 import { getRow } from './lib/rows';
 import { studyPhaseValues } from './tables/validators';
 import { monthTotals } from './usage';
+import { visibleConcepts } from './model/concepts';
+
+/** The prerequisite edges one read takes: the curriculum has about 360. */
+const MAX_PREREQUISITES = 8000;
 
 type Ctx = Pick<QueryCtx, 'db'>;
 
@@ -231,14 +235,16 @@ export const miSistema = userQuery({
 
 /** The read behind `miSistema`, for the user the session names. */
 export async function readMiSistema(ctx: Ctx, userId: string) {
-  const concepts = (await ctx.db.query('concepts').collect())
+  const visible = await visibleConcepts(ctx, userId, 'creation');
+  const visibleIds = new Set(visible.map((c) => c.id));
+  const concepts = visible
     .map((c, index) => ({ c, index }))
     .sort((a, b) => phaseRank(a.c.phase) - phaseRank(b.c.phase) || a.index - b.index)
     .map(({ c }) => ({ id: c.id, name: c.name, phase: c.phase, canonical_definition: c.canonical_definition }));
-  const prerequisites = (await ctx.db.query('concept_prerequisites').collect()).map((p) => ({
-    concept_id: p.concept_id,
-    prerequisite_id: p.prerequisite_id,
-  }));
+  // The edges between concepts the user may read (a course's concepts have none today).
+  const prerequisites = (await ctx.db.query('concept_prerequisites').take(MAX_PREREQUISITES))
+    .filter((p) => visibleIds.has(p.concept_id) && visibleIds.has(p.prerequisite_id))
+    .map((p) => ({ concept_id: p.concept_id, prerequisite_id: p.prerequisite_id }));
   const progress = (
     await ctx.db
       .query('concept_progress')
