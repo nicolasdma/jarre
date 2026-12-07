@@ -1,137 +1,67 @@
 /**
  * What a lesson page shows that is the same for every learner: the resource,
- * its sections, concepts, quizzes, video segments and drill rows. One owner
- * for those reads, kept in memory per server instance.
+ * its sections, concepts, quizzes, video segments and drills. One owner for
+ * that read, kept in memory per server instance.
  *
- * Why keep it: a lesson is several hundred kB and the database answers from
- * far away, so reading it took 0.5 to 0.7 s on every open. A visit to a lesson
- * already in memory asks the database only for its fingerprint
- * (`lesson_content_version`, migration 20261203040000: a hash of every row
- * involved) and reuses the content when it matches, so a re-seeded lesson
- * shows at the next load, never a stale one.
+ * Why keep it: a lesson is several hundred kB, read on every open. A visit to
+ * a lesson already in memory asks the database only for its version (one
+ * document, `data.content.lessonVersion`) and reuses the content when it
+ * matches. Every content write of a lesson bumps the version (plan 3.6.5), so
+ * a re-seeded lesson shows at the next load, never a stale one.
  *
- * How it is filled: never from the request's own reads (a write could land
- * between them). After the response, `remember` reads fingerprint, content,
- * fingerprint, and keeps the content only if both fingerprints agree.
+ * The content is kept from the request's own read: `data.content.lesson` is
+ * one query, one consistent snapshot, and carries the version it was read at.
  *
- * Reads go through the caller's client, so row level security decides what a
- * caller sees: one who cannot read a lesson gets another fingerprint than the
- * one in memory, and then reads (nothing) for themselves.
+ * Reads go through the caller's data, so the access rule decides what a
+ * caller sees: one who may not read a lesson gets no version (null), never
+ * the one in memory, and then reads (nothing) for themselves.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Lesson, LessonQuiz } from '@/data/ports/content';
 import type { InlineQuiz } from '@/types';
-import { fetchDrillRows, type DrillRow } from './drills';
+import { dataFrom, type DataSource } from './data-source';
 
-interface ConceptRow {
-  id: string;
-  name: string;
-  canonical_definition: string;
-}
-
-interface QuizRow {
-  id: string;
-  section_id: string;
-  position_after_heading: string;
-  sort_order: number;
+/** A quiz as the lesson views take it: its format and options as the app types them. */
+export type LessonContentQuiz = Omit<LessonQuiz, 'format' | 'options'> & {
   format: InlineQuiz['format'];
-  question_text: string;
   options: InlineQuiz['options'];
-  correct_answer: string;
-  explanation: string;
-  justification_hint: string | null;
-}
-
-interface VideoSegmentRow {
-  id: string;
-  section_id: string;
-  position_after_heading: string;
-  sort_order: number;
-  youtube_video_id: string;
-  start_seconds: number;
-  end_seconds: number;
-  label: string | null;
-}
+};
 
 export interface LessonContent {
-  resource: { title: string; type: string; url: string | null; interview: unknown } | null;
-  sections: {
-    id: string;
-    resource_id: string;
-    concept_id: string;
-    section_title: string;
-    content_markdown: string;
-    sort_order: number;
-  }[];
+  resource: Lesson['resource'] | null;
+  sections: Lesson['sections'];
   /** resource_concepts rows with their concept embedded. */
-  concepts: { concept_id: string; is_prerequisite: boolean; concepts: ConceptRow | ConceptRow[] | null }[];
-  /** inline_quizzes rows (active only), by sort_order. */
-  quizzes: QuizRow[];
+  concepts: Lesson['concepts'];
+  /** Active inline quizzes, by sort_order. */
+  quizzes: LessonContentQuiz[];
   /** video_segments rows, by sort_order. */
-  videoSegments: VideoSegmentRow[];
-  /** lesson_drills rows; empty when the read fails (a lesson without practice). */
-  drillRows: DrillRow[];
+  videoSegments: Lesson['videoSegments'];
+  /** lesson_drills rows with their audio URL, by priority then slug. */
+  drillRows: Lesson['drillRows'];
 }
 
 const MAX_LESSONS = 40;
-const remembered = new Map<string, { version: string; content: LessonContent }>();
+const remembered = new Map<string, { version: number; content: LessonContent }>();
 
-/** Runs a task once the response is out (`after` from next/server in the app). */
-type Defer = (task: () => Promise<void>) => void;
+const NO_LESSON: LessonContent = {
+  resource: null,
+  sections: [],
+  concepts: [],
+  quizzes: [],
+  videoSegments: [],
+  drillRows: [],
+};
 
-async function readVersion(supabase: SupabaseClient, resourceId: string): Promise<string | null> {
-  const { data, error } = await supabase.rpc('lesson_content_version', { p_resource_id: resourceId });
-  // No fingerprint (the migration is not applied here, or the read failed): nothing is kept.
-  return error || typeof data !== 'string' ? null : data;
+function toContent(lesson: Lesson): LessonContent {
+  const { version, ...content } = lesson;
+  void version;
+  // The stored format and options are the ones the lesson format writes (InlineQuiz).
+  return { ...content, quizzes: lesson.quizzes as LessonContentQuiz[] };
 }
 
-/** The lesson's shared content, straight from the database, in one round of parallel queries. */
-export async function fetchLessonContent(supabase: SupabaseClient, resourceId: string): Promise<LessonContent> {
-  const [resource, sections, concepts, quizzes, videoSegments, drillRows] = await Promise.all([
-    supabase.from('resources').select('title, type, url, interview').eq('id', resourceId).maybeSingle(),
-    supabase
-      .from('resource_sections')
-      .select('id, resource_id, concept_id, section_title, content_markdown, sort_order')
-      .eq('resource_id', resourceId)
-      .order('sort_order', { ascending: true }),
-    supabase
-      .from('resource_concepts')
-      .select('concept_id, is_prerequisite, concepts (id, name, canonical_definition)')
-      .eq('resource_id', resourceId),
-    // Quizzes and video segments find their sections by the resource, not by
-    // a list of section ids read first.
-    supabase
-      .from('inline_quizzes')
-      .select('*, resource_sections!inner (resource_id)')
-      .eq('resource_sections.resource_id', resourceId)
-      .eq('is_active', true)
-      .order('sort_order'),
-    supabase
-      .from('video_segments')
-      .select('*, resource_sections!inner (resource_id)')
-      .eq('resource_sections.resource_id', resourceId)
-      .order('sort_order'),
-    fetchDrillRows(supabase, resourceId).catch(() => [] as DrillRow[]),
-  ]);
-  return {
-    resource: resource.data,
-    sections: sections.data ?? [],
-    concepts: concepts.data ?? [],
-    quizzes: quizzes.data ?? [],
-    videoSegments: videoSegments.data ?? [],
-    drillRows,
-  };
-}
-
-/** Reads the lesson between two fingerprints and keeps it if nothing changed meanwhile. */
-async function remember(supabase: SupabaseClient, resourceId: string): Promise<void> {
-  const before = await readVersion(supabase, resourceId);
-  if (!before) return;
-  const content = await fetchLessonContent(supabase, resourceId);
-  if (!content.resource) return;
-  if ((await readVersion(supabase, resourceId)) !== before) return;
+function remember(resourceId: string, version: number, content: LessonContent): void {
   remembered.delete(resourceId);
-  remembered.set(resourceId, { version: before, content });
+  remembered.set(resourceId, { version, content });
   while (remembered.size > MAX_LESSONS) {
     const oldest = remembered.keys().next().value;
     if (oldest === undefined) break;
@@ -139,23 +69,33 @@ async function remember(supabase: SupabaseClient, resourceId: string): Promise<v
   }
 }
 
+/**
+ * The lesson's shared content: from memory when its version has not moved,
+ * otherwise read and kept. A resource the caller may not read is no lesson.
+ *
+ * `_defer` is still accepted because src/app/learn/[resourceId]/page.tsx
+ * (front D) passes next's `after`; nothing is deferred any more. It goes with
+ * the bridge of ./data-source.ts at integration.
+ */
 export async function loadLessonContent(
-  supabase: SupabaseClient,
+  source: DataSource,
   resourceId: string,
-  defer: Defer,
+  _defer?: unknown,
 ): Promise<LessonContent> {
+  const data = dataFrom(source);
   const hit = remembered.get(resourceId);
   if (hit) {
-    if ((await readVersion(supabase, resourceId)) === hit.version) {
+    if ((await data.content.lessonVersion(resourceId)) === hit.version) {
       // Most recently used last.
-      remembered.delete(resourceId);
-      remembered.set(resourceId, hit);
+      remember(resourceId, hit.version, hit.content);
       return hit.content;
     }
     remembered.delete(resourceId);
   }
-  const content = await fetchLessonContent(supabase, resourceId);
-  if (content.resource) defer(() => remember(supabase, resourceId).catch(() => {}));
+  const lesson = await data.content.lesson(resourceId);
+  if (!lesson) return NO_LESSON;
+  const content = toContent(lesson);
+  remember(resourceId, lesson.version, content);
   return content;
 }
 

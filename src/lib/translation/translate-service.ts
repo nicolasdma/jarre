@@ -4,14 +4,15 @@
  * Translates resource content when user language differs from resource language.
  * Results are cached in dedicated translation tables for instant subsequent access.
  * Uses DeepSeek V3 with the same quality prompt as the original pipeline translation.
+ *
+ * The cache is read and written through `data.translations` (service
+ * functions of convex/translations.ts); each write records what it cost.
  */
 
 import { createLogger } from '@/lib/logger';
-import { createAdminClient } from '@/lib/supabase/server';
+import type { DataAccess } from '@/data';
 import { callDeepSeek } from '@/lib/llm/deepseek';
-import { TABLES } from '@/lib/db/tables';
 import { TOKEN_BUDGETS, TRANSLATION_MAX_CONCURRENT } from '@/lib/constants';
-import { logTokenUsage } from '@/lib/db/token-usage';
 import type { ActivateData } from '@/lib/pipeline/types';
 
 const log = createLogger('Translation');
@@ -217,24 +218,18 @@ interface TranslatedSection {
  * Translates and caches missing translations on-demand.
  */
 export async function getTranslatedSections(
+  data: DataAccess,
   resourceId: string,
   resourceLanguage: string,
   targetLanguage: string,
   userId: string,
 ): Promise<TranslatedSection[]> {
-  const supabase = createAdminClient();
-
-  // Fetch sections with any existing translations
-  const { data: sections, error } = await supabase
-    .from(TABLES.resourceSections)
-    .select('id, concept_id, section_title, content_markdown, sort_order')
-    .eq('resource_id', resourceId)
-    .order('sort_order', { ascending: true });
-
-  if (error || !sections || sections.length === 0) {
-    log.error(`Failed to fetch sections for ${resourceId}: ${error?.message}`);
-    return [];
-  }
+  // The sections and their cached translations, in one read
+  const { sections, translations: existingTranslations } = await data.translations.getSections(
+    resourceId,
+    targetLanguage,
+  );
+  if (sections.length === 0) return [];
 
   // No translation needed
   if (resourceLanguage === targetLanguage) {
@@ -247,17 +242,7 @@ export async function getTranslatedSections(
     }));
   }
 
-  // Fetch existing translations
-  const sectionIds = sections.map((s) => s.id);
-  const { data: existingTranslations } = await supabase
-    .from(TABLES.sectionTranslations)
-    .select('section_id, section_title, content_markdown, content_hash')
-    .in('section_id', sectionIds)
-    .eq('language', targetLanguage);
-
-  const translationMap = new Map(
-    (existingTranslations || []).map((t) => [t.section_id, t]),
-  );
+  const translationMap = new Map(existingTranslations.map((t) => [t.section_id, t]));
 
   // Identify sections that need translation (missing or stale hash)
   const pendingSectionIds = new Set<string>();
@@ -292,27 +277,19 @@ export async function getTranslatedSections(
 
       const tokens = tokensUsed + titleTokens;
 
-      // UPSERT translation cache
-      const { error: upsertErr } = await supabase
-        .from(TABLES.sectionTranslations)
-        .upsert(
+      // Cache the translation and record what it cost
+      await data.translations
+        .putSection(
           {
             section_id: section.id,
             language: targetLanguage,
             section_title: translatedTitle,
             content_markdown: translatedMarkdown,
             content_hash: md5Hash(section.content_markdown),
-            translated_at: new Date().toISOString(),
           },
-          { onConflict: 'section_id,language' },
-        );
-
-      if (upsertErr) {
-        log.error(`Failed to cache section translation: ${upsertErr.message}`);
-      }
-
-      // Fire-and-forget: token usage tracking
-      logTokenUsage({ userId, category: 'translation-sections', tokens }).catch(() => {});
+          { user_id: userId, category: 'translation-sections', tokens },
+        )
+        .catch((err: unknown) => log.error(`Failed to cache section translation: ${err}`));
     });
 
     // Do NOT await — let it run in the background
@@ -344,6 +321,7 @@ export async function getTranslatedSections(
  * Get translated activate_data. Returns original if languages match.
  */
 export async function getTranslatedActivateData(
+  data: DataAccess,
   resourceId: string,
   activateData: ActivateData | null,
   resourceLanguage: string,
@@ -353,16 +331,10 @@ export async function getTranslatedActivateData(
   if (!activateData) return null;
   if (resourceLanguage === targetLanguage) return { data: activateData, pendingTranslation: false };
 
-  const supabase = createAdminClient();
   const currentHash = md5Hash(JSON.stringify(activateData));
 
   // Check cache
-  const { data: cached } = await supabase
-    .from(TABLES.resourceTranslations)
-    .select('activate_data, content_hash')
-    .eq('resource_id', resourceId)
-    .eq('language', targetLanguage)
-    .maybeSingle();
+  const cached = await data.translations.getResource(resourceId, targetLanguage);
 
   if (cached && cached.content_hash === currentHash) {
     return { data: cached.activate_data as ActivateData, pendingTranslation: false };
@@ -402,25 +374,11 @@ export async function getTranslatedActivateData(
         }),
       };
 
-      const { error: upsertErr } = await supabase
-        .from(TABLES.resourceTranslations)
-        .upsert(
-          {
-            resource_id: resourceId,
-            language: targetLanguage,
-            activate_data: translatedData as unknown as Record<string, unknown>,
-            content_hash: currentHash,
-            translated_at: new Date().toISOString(),
-          },
-          { onConflict: 'resource_id,language' },
-        );
-
-      if (upsertErr) {
-        log.error(`Failed to cache activate_data translation: ${upsertErr.message}`);
-      }
-
-      // Fire-and-forget: token usage tracking
-      logTokenUsage({ userId, category: 'translation-activate', tokens: tokensUsed }).catch(() => {});
+      // Cache the translation and record what it cost
+      await data.translations.putResource(
+        { resource_id: resourceId, language: targetLanguage, activate_data: translatedData, content_hash: currentHash },
+        { user_id: userId, category: 'translation-activate', tokens: tokensUsed },
+      );
       log.info(`Background activate_data translation complete for ${resourceId}`);
     } catch (err) {
       log.error(`Background activate_data translation failed: ${err}`);
@@ -435,7 +393,8 @@ export async function getTranslatedActivateData(
 // Quiz translations
 // ---------------------------------------------------------------------------
 
-interface QuizRow {
+/** The text fields of a quiz to translate. */
+interface QuizToTranslate {
   id: string;
   section_id: string;
   question_text: string;
@@ -457,7 +416,8 @@ interface TranslatedQuizFields {
  * structural fields (format, correct_answer, position, sort_order) are unchanged.
  */
 export async function getTranslatedQuizzes(
-  quizzes: QuizRow[],
+  data: DataAccess,
+  quizzes: QuizToTranslate[],
   resourceLanguage: string,
   targetLanguage: string,
   userId: string,
@@ -478,22 +438,15 @@ export async function getTranslatedQuizzes(
     return { translations, pendingIds };
   }
 
-  const supabase = createAdminClient();
-  const quizIds = quizzes.map((q) => q.id);
-
   // Fetch existing translations
-  const { data: existingTranslations } = await supabase
-    .from(TABLES.quizTranslations)
-    .select('quiz_id, question_text, options, explanation, justification_hint, content_hash')
-    .in('quiz_id', quizIds)
-    .eq('language', targetLanguage);
-
-  const cacheMap = new Map(
-    (existingTranslations || []).map((t) => [t.quiz_id, t]),
+  const existingTranslations = await data.translations.getQuizzes(
+    quizzes.map((q) => q.id),
+    targetLanguage,
   );
+  const cacheMap = new Map(existingTranslations.map((t) => [t.quiz_id, t]));
 
   // Determine what needs translation
-  const needsTranslation: QuizRow[] = [];
+  const needsTranslation: QuizToTranslate[] = [];
   for (const quiz of quizzes) {
     const cached = cacheMap.get(quiz.id);
     const currentHash = md5Hash(quiz.question_text + quiz.explanation);
@@ -559,10 +512,9 @@ export async function getTranslatedQuizzes(
         });
       }
 
-      // Cache
-      const { error: upsertErr } = await supabase
-        .from(TABLES.quizTranslations)
-        .upsert(
+      // Cache the translation and record what it cost
+      await data.translations
+        .putQuiz(
           {
             quiz_id: quiz.id,
             language: targetLanguage,
@@ -571,17 +523,10 @@ export async function getTranslatedQuizzes(
             explanation: translatedExplanation,
             justification_hint: translatedHint,
             content_hash: md5Hash(quiz.question_text + quiz.explanation),
-            translated_at: new Date().toISOString(),
           },
-          { onConflict: 'quiz_id,language' },
-        );
-
-      if (upsertErr) {
-        log.error(`Failed to cache quiz translation: ${upsertErr.message}`);
-      }
-
-      // Fire-and-forget: token usage tracking
-      logTokenUsage({ userId, category: 'translation-quizzes', tokens: tokensUsed }).catch(() => {});
+          { user_id: userId, category: 'translation-quizzes', tokens: tokensUsed },
+        )
+        .catch((err: unknown) => log.error(`Failed to cache quiz translation: ${err}`));
     });
 
     // Do NOT await — let it run in the background
