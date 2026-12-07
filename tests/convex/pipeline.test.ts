@@ -226,6 +226,8 @@ describe('pipeline.writeCourse', () => {
       translations: await ctx.db.query('quiz_translations').collect(),
     }));
     expect(stored.resource).toMatchObject({ title: 'Regenerated', phase: '7', sort_order: 3, type: 'lecture', url: 'https://www.youtube.com/watch?v=abc' });
+    // The count the library reads follows the sections, not twice the course.
+    expect(stored.resource).toMatchObject({ section_count: 2, drill_count: 0 });
     expect(stored.sections).toHaveLength(2);
     expect(stored.quizzes).toHaveLength(1);
     expect(stored.segments).toHaveLength(1);
@@ -243,6 +245,7 @@ describe('pipeline.writeCourse', () => {
     await server.pipeline.writeCourse(course());
     const sections = await t.run((ctx) => ctx.db.query('resource_sections').collect());
     expect(sections).toHaveLength(4);
+    expect((await t.run((ctx) => getRow(ctx, 'resources', 'yt-abc-11111111')))?.section_count).toBe(4);
   });
 
   it('regenerating takes the learners\' rows of the removed sections as Postgres did', async () => {

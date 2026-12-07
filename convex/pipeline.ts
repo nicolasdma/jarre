@@ -33,7 +33,13 @@ import { canReadResource } from './lib/access';
 import { fail } from './lib/errors';
 import { serviceAction, serviceMutation, serviceQuery, userQuery } from './lib/functions';
 import { deleteRow, getRow, insertRow, nowIso, patchRow, requireRow, toRow, type Row } from './lib/rows';
-import { bumpVersion, curriculumSourceFor, releaseSectionLearnerRows, sectionHeldByEvaluation } from './model/content';
+import {
+  bumpVersion,
+  countLessonParts,
+  curriculumSourceFor,
+  releaseSectionLearnerRows,
+  sectionHeldByEvaluation,
+} from './model/content';
 import { nullable, resourceType, studyPhase } from './tables/validators';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
@@ -380,6 +386,7 @@ async function clearCourse(ctx: WriteCtx, resource_id: string): Promise<void> {
       await releaseSectionLearnerRows(ctx, section.id);
       await deleteRow(ctx, section);
     }
+    await countLessonParts(ctx, resource_id, { sections: -sections.length });
   }
   const links = await ctx.db
     .query('resource_concepts')
@@ -526,6 +533,7 @@ export const courseSections = serviceMutation({
       });
       out.push({ title: section.title, id: row.id });
     }
+    await countLessonParts(ctx, resource_id, { sections: out.length });
     await bumpVersion(ctx, resource_id);
     return out;
   },

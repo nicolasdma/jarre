@@ -228,6 +228,7 @@ describe('scripts/seed-lesson.ts on Convex', () => {
     expect((await table('concept_cards')).map((c) => c.is_active)).toEqual([false]);
     expect((await table('question_bank')).map((q) => q.is_active)).toEqual([false]);
     expect(await table('lesson_drills')).toEqual([]);
+    expect((await table('resources'))[0]).toMatchObject({ section_count: 1, drill_count: 0 });
     expect((await table('resources'))[0].content_version).toBeGreaterThan(versionBefore);
     // Review history on a deactivated card stays.
     expect(await table('review_schedule')).toHaveLength(1);
@@ -238,12 +239,18 @@ describe('scripts/seed-lesson.ts on Convex', () => {
     const second = { ...JSON.parse(readFileSync(SAMPLE, 'utf8')).concepts[0], id: 'interview-sample-two' };
     await seed(sampleLesson((l) => { l.concepts = [l.concepts[0], second]; }), { userId: OWNER.id });
     expect(await table('resource_sections')).toHaveLength(2);
+    expect((await table('resources'))[0].section_count).toBe(2);
     await seed(sampleLesson(), { userId: OWNER.id });
     expect((await table('resource_sections')).map((s) => s.concept_id)).toEqual(['interview-sample-rls']);
     const detached = (await table('question_bank')).filter((q) => q.concept_id === 'interview-sample-two');
     expect(detached.map((q) => q.resource_section_id)).toEqual([null]);
     expect((await table('inline_quizzes')).filter((q) => q.is_active).length).toBe(1);
     expect(logs.at(-1)).toContain('deleted stale: sections 1');
+    // The counts the library reads follow the rows.
+    expect((await table('resources'))[0]).toMatchObject({
+      section_count: (await table('resource_sections')).length,
+      drill_count: (await table('lesson_drills')).length,
+    });
   });
 
   it('--dry-run writes nothing and never asks for the backend', async () => {

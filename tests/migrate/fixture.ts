@@ -52,7 +52,7 @@ function base(table: SourceTable): SourceRecord {
 }
 
 const ADDED: Partial<Record<SourceTable, string[]>> = {
-  resources: ['content_version'],
+  resources: ['content_version', 'section_count', 'drill_count'],
   inline_quizzes: ['resource_id'],
   video_segments: ['resource_id'],
   user_profiles: ['email'],

@@ -48,6 +48,12 @@ export const resourcesFields = {
   track: v.string(),
   // 3.6.5: bumped by convex/model/content.ts on every content write of this lesson.
   content_version: v.number(),
+  // How many sections and drills the lesson has, kept by convex/model/content.ts
+  // (countLessonParts) wherever one is inserted or deleted. The library reads
+  // them instead of a whole section and a whole drill per resource (measured
+  // 2026-12-07: half of the 1.1 MB of a library load).
+  section_count: v.number(),
+  drill_count: v.number(),
 };
 
 export const resourceConceptsFields = {

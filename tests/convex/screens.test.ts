@@ -29,8 +29,9 @@ async function seedCatalog(t: TestConvex) {
     const resource = (id: string, phase: Phase, sort_order: number, extra: Record<string, unknown> = {}) =>
       insertRow(ctx, 'resources', { id, title: `Resource ${id}`, type: 'paper', phase, sort_order, track: 'ai', ...extra });
     await resource('r-late', '10', 0);
-    await resource('r-mid', '2', 1);
-    await resource('r-first', '1', 2);
+    // The counts are what the library reads (kept by convex/model/content.ts on every write).
+    await resource('r-mid', '2', 1, { drill_count: 1 });
+    await resource('r-first', '1', 2, { section_count: 1 });
     await resource('r-first-b', '1', 1);
     await resource('r-no-concepts', '1', 0);
     await resource('r-archived', '1', 0, { is_archived: true });

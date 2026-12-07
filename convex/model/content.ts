@@ -21,6 +21,27 @@ export async function bumpVersion(ctx: Pick<MutationCtx, 'db'>, resource_id: str
 }
 
 /**
+ * Keep `resources.section_count` and `drill_count` in step with the rows:
+ * call it with how many sections or drills of the lesson were just inserted
+ * (positive) or deleted (negative). A resource that does not exist is left alone.
+ */
+export async function countLessonParts(
+  ctx: Pick<MutationCtx, 'db'>,
+  resource_id: string,
+  delta: { sections?: number; drills?: number },
+): Promise<void> {
+  const sections = delta.sections ?? 0;
+  const drills = delta.drills ?? 0;
+  if (sections === 0 && drills === 0) return;
+  const resource = await getRow(ctx, 'resources', resource_id);
+  if (!resource) return;
+  await patchRow(ctx, 'resources', resource, {
+    section_count: Math.max(0, resource.section_count + sections),
+    drill_count: Math.max(0, resource.drill_count + drills),
+  });
+}
+
+/**
  * What the Postgres trigger `set_resource_curriculum_source` derived: a
  * resource with a creator is user generated, one without is core. Every
  * insert or update of `resources` passes its row through here.

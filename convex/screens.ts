@@ -89,14 +89,12 @@ export async function readLibrary(ctx: Ctx, userId: string, track: string, month
           .withIndex('by_resource', (q) => q.eq('resource_id', r.id))
           .collect();
         if (links.length === 0) return null;
-        const [section, drill, progress] = await Promise.all([
-          ctx.db.query('resource_sections').withIndex('by_resource_sort', (q) => q.eq('resource_id', r.id)).first(),
-          ctx.db.query('lesson_drills').withIndex('by_resource_slug', (q) => q.eq('resource_id', r.id)).first(),
-          ctx.db
-            .query('learn_progress')
-            .withIndex('by_user_resource', (q) => q.eq('user_id', userId).eq('resource_id', r.id))
-            .first(),
-        ]);
+        // Whether it has sections and drills comes from the resource's own counts
+        // (convex/model/content.ts), not from reading one of each.
+        const progress = await ctx.db
+          .query('learn_progress')
+          .withIndex('by_user_resource', (q) => q.eq('user_id', userId).eq('resource_id', r.id))
+          .first();
         return {
           id: r.id,
           title: r.title,
@@ -108,8 +106,8 @@ export async function readLibrary(ctx: Ctx, userId: string, track: string, month
           estimated_hours: r.estimated_hours,
           sort_order: r.sort_order,
           resource_concepts: links.map((l) => ({ concept_id: l.concept_id, is_prerequisite: l.is_prerequisite })),
-          hasSections: section !== null,
-          hasDrills: drill !== null,
+          hasSections: r.section_count > 0,
+          hasDrills: r.drill_count > 0,
           progress: progress
             ? { active_section: progress.active_section, completed_sections: progress.completed_sections }
             : null,

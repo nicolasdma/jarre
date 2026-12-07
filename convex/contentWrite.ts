@@ -25,7 +25,13 @@ import type { Doc } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { fail } from './lib/errors';
 import { serviceMutation, serviceQuery } from './lib/functions';
-import { bumpVersion, curriculumSourceFor, releaseSectionLearnerRows, sectionHeldByEvaluation } from './model/content';
+import {
+  bumpVersion,
+  countLessonParts,
+  curriculumSourceFor,
+  releaseSectionLearnerRows,
+  sectionHeldByEvaluation,
+} from './model/content';
 import { conceptProgressOf, setConceptLevel } from './model/mastery';
 import { enrollCards } from './model/review';
 import { deleteRow, getRow, insertRow, nowIso, patchRow, requireRow, toRow, upsertRow } from './lib/rows';
@@ -276,9 +282,17 @@ export const writeSections = serviceMutation({
     assertBatch(sections);
     await requireResource(ctx, resource_id);
     await requireConcepts(ctx, sections.map((s) => s.concept_id));
+    let added = 0;
     for (const s of sections) {
+      const existing = await getRow(ctx, 'resource_sections', s.id);
+      // A section that changes lesson leaves the one it was in.
+      if (existing && existing.resource_id !== resource_id) {
+        await countLessonParts(ctx, existing.resource_id, { sections: -1 });
+      }
+      if (!existing || existing.resource_id !== resource_id) added++;
       await upsertRow(ctx, 'resource_sections', { ...s, resource_id, manually_reviewed: true });
     }
+    await countLessonParts(ctx, resource_id, { sections: added });
     await bumpVersion(ctx, resource_id);
     return sections.length;
   },
@@ -372,14 +386,19 @@ export const writeDrills = serviceMutation({
     assertBatch(drills);
     await requireResource(ctx, resource_id);
     await requireConcepts(ctx, drills.map((d) => d.concept_id));
+    let added = 0;
     for (const d of drills) {
       const existing = await ctx.db
         .query('lesson_drills')
         .withIndex('by_resource_slug', (q) => q.eq('resource_id', resource_id).eq('slug', d.slug))
         .unique();
       if (existing) await patchRow(ctx, 'lesson_drills', existing, { ...d, updated_at: nowIso() });
-      else await insertRow(ctx, 'lesson_drills', { ...d, resource_id });
+      else {
+        await insertRow(ctx, 'lesson_drills', { ...d, resource_id });
+        added++;
+      }
     }
+    await countLessonParts(ctx, resource_id, { drills: added });
     await bumpVersion(ctx, resource_id);
     return drills.length;
   },
@@ -510,6 +529,7 @@ export const deleteMissing = serviceMutation({
         count++;
       }
     }
+    await countLessonParts(ctx, resource_id, kind === 'sections' ? { sections: -count } : { drills: -count });
     if (count > 0) await bumpVersion(ctx, resource_id);
     return count;
   },

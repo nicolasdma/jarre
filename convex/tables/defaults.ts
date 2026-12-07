@@ -37,6 +37,8 @@ export const TABLE_DEFAULTS = {
     curriculum_source: "core",
     track: "ai",
     content_version: 1,
+    section_count: 0,
+    drill_count: 0,
   },
   resource_concepts: {
     is_prerequisite: false,

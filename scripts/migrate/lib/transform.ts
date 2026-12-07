@@ -7,7 +7,8 @@
  *   to a number; nullable columns keep their `null` (the schema's `nullable`).
  * - The six shape changes of plan 3.6: `resources` and `user_resources` split
  *   into a row and a body; `stage_outputs` never imported; `resource_id` on
- *   quizzes and video segments; `content_version = 1`; `review_stats`,
+ *   quizzes and video segments; `content_version = 1` and the section and
+ *   drill counts of each resource; `review_stats`,
  *   `usage_daily` and `voice_daily` computed from the rows they total.
  * - Users (plan 3.3): every profile gets its lower-cased sign-in email from
  *   auth.users; an auth user without a profile gets the one `handle_new_user`
@@ -98,7 +99,7 @@ const MOVED_OUT: Partial<Record<SourceTable, readonly string[]>> = {
   user_resources: ['raw_content'],
 };
 const ADDED: Partial<Record<SourceTable, readonly string[]>> = {
-  resources: ['content_version'],
+  resources: ['content_version', 'section_count', 'drill_count'],
   inline_quizzes: ['resource_id'],
   video_segments: ['resource_id'],
   user_profiles: ['email'],
@@ -211,6 +212,13 @@ export function transformAll(snapshot: ExportSnapshot): Transformed {
   }
 
   // 2. The shape changes.
+  const partsOf = (table: 'resource_sections' | 'lesson_drills') => {
+    const counts = new Map<unknown, number>();
+    for (const part of converted[table] ?? []) counts.set(part.resource_id, (counts.get(part.resource_id) ?? 0) + 1);
+    return counts;
+  };
+  const sectionCounts = partsOf('resource_sections');
+  const drillCounts = partsOf('lesson_drills');
   for (const row of converted.resources) {
     rows.resource_bodies.push({
       resource_id: row.id,
@@ -220,6 +228,8 @@ export function transformAll(snapshot: ExportSnapshot): Transformed {
     delete row.interview;
     delete row.activate_data;
     row.content_version = 1;
+    row.section_count = sectionCounts.get(row.id) ?? 0;
+    row.drill_count = drillCounts.get(row.id) ?? 0;
     rows.resources.push(row);
   }
   for (const row of converted.user_resources) {
