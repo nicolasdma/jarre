@@ -204,7 +204,10 @@ export async function ensureBackend(env) {
     }
     if (exited !== null || /✖|\[ERROR\]/.test(text)) {
       await stopBackend();
-      throw new Error(`the local backend did not come up (exit ${exited}). ${BACKEND_LOG}:\n${text.slice(-3000)}`);
+      const hint = /Schema validation failed/.test(text)
+        ? '\nThe schema changed under data seeded by older code: start over with `npm run e2e:up -- --wipe`.'
+        : '';
+      throw new Error(`the local backend did not come up (exit ${exited}). ${BACKEND_LOG}:\n${text.slice(-3000)}${hint}`);
     }
     await new Promise((r) => setTimeout(r, 500));
   }
