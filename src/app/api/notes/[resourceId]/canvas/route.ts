@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
+import { errorResponse } from '@/lib/api/errors';
+import { isDataError } from '@/data/errors';
 import { createLogger } from '@/lib/logger';
 import { MAX_CANVAS_SIZE } from '@/lib/constants';
 
@@ -8,9 +9,11 @@ const log = createLogger('Canvas');
 
 /**
  * PUT /api/notes/[resourceId]/canvas
- * Save canvas data for the authenticated user and resource
+ * Save canvas data for the authenticated user and resource. Keeps the note
+ * sections and the layout. A resource the user may not read is 404; a canvas
+ * over the size a stored note may have (under 1 MB, convex/notes.ts) is 400.
  */
-export const PUT = withAuth<{ resourceId: string }>(async (request, { supabase, user, params }) => {
+export const PUT = withAuth<{ resourceId: string }>(async (request, { data, params }) => {
   try {
     const { resourceId } = params;
 
@@ -18,7 +21,7 @@ export const PUT = withAuth<{ resourceId: string }>(async (request, { supabase, 
     const { canvas_data } = body;
 
     // Validate canvas data size
-    const serialized = JSON.stringify(canvas_data);
+    const serialized = JSON.stringify(canvas_data ?? null);
     if (serialized.length > MAX_CANVAS_SIZE) {
       return NextResponse.json(
         { error: 'Canvas data exceeds 10MB limit' },
@@ -26,28 +29,15 @@ export const PUT = withAuth<{ resourceId: string }>(async (request, { supabase, 
       );
     }
 
-    // Upsert canvas data
-    const { error } = await supabase.from(TABLES.resourceNotes).upsert(
-      {
-        user_id: user.id,
-        resource_id: resourceId,
-        canvas_data,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,resource_id' }
-    );
-
-    if (error) {
-      log.error('Error saving canvas:', error);
-      return NextResponse.json({ error: 'Failed to save canvas' }, { status: 500 });
-    }
+    await data.notes.saveCanvas(resourceId, canvas_data ?? null);
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (isDataError(error, 'invalid')) {
+      return NextResponse.json({ error: 'Canvas data exceeds the size limit' }, { status: 400 });
+    }
+    if (isDataError(error) && error.code !== 'unknown') return errorResponse(error);
     log.error('Error saving canvas:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to save canvas' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to save canvas' }, { status: 500 });
   }
 });

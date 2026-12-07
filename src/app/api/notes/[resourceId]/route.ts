@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
+import { errorResponse } from '@/lib/api/errors';
+import { isDataError } from '@/data/errors';
 import { createLogger } from '@/lib/logger';
 import { z } from 'zod';
-import type { NoteSection } from '@/types/notes';
 
 const log = createLogger('Notes');
 
@@ -30,39 +30,22 @@ const NotesBodySchema = z.object({
  * GET /api/notes/[resourceId]
  * Fetch notes for the authenticated user and resource
  */
-export const GET = withAuth<{ resourceId: string }>(async (request, { supabase, user, params }) => {
+export const GET = withAuth<{ resourceId: string }>(async (_request, { data, params }) => {
   try {
-    const { resourceId } = params;
-
-    const { data: notes, error } = await supabase
-      .from(TABLES.resourceNotes)
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('resource_id', resourceId)
-      .maybeSingle();
-
-    if (error) {
-      log.error('Error fetching notes:', error);
-      return NextResponse.json({ error: 'Failed to fetch notes' }, { status: 500 });
-    }
-
-    return NextResponse.json({
-      sections: (notes?.sections as NoteSection[]) || [],
-    });
+    return NextResponse.json({ sections: await data.notes.sections(params.resourceId) });
   } catch (error) {
     log.error('Error fetching notes:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to fetch notes' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to fetch notes' }, { status: 500 });
   }
 });
 
 /**
  * PUT /api/notes/[resourceId]
- * Upsert notes for the authenticated user and resource
+ * Upsert notes for the authenticated user and resource. Keeps the canvas and
+ * the layout. A resource the user may not read is 404; notes over the size a
+ * stored note may have are 400.
  */
-export const PUT = withAuth<{ resourceId: string }>(async (request, { supabase, user, params }) => {
+export const PUT = withAuth<{ resourceId: string }>(async (request, { data, params }) => {
   try {
     const { resourceId } = params;
 
@@ -79,28 +62,15 @@ export const PUT = withAuth<{ resourceId: string }>(async (request, { supabase, 
 
     const { sections } = parseResult.data;
 
-    // Upsert notes
-    const { error } = await supabase.from(TABLES.resourceNotes).upsert(
-      {
-        user_id: user.id,
-        resource_id: resourceId,
-        sections,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,resource_id' }
-    );
-
-    if (error) {
-      log.error('Error saving notes:', error);
-      return NextResponse.json({ error: 'Failed to save notes' }, { status: 500 });
-    }
+    await data.notes.saveSections(resourceId, sections);
 
     return NextResponse.json({ success: true, sections });
   } catch (error) {
+    if (isDataError(error, 'invalid')) {
+      return NextResponse.json({ error: 'Notes exceed the size limit' }, { status: 400 });
+    }
+    if (isDataError(error) && error.code !== 'unknown') return errorResponse(error);
     log.error('Error saving notes:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to save notes' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to save notes' }, { status: 500 });
   }
 });
