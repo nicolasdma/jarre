@@ -38,6 +38,7 @@ import { enrollQuestions } from './model/review';
 import { awardXp, startOfTodayUtc, type XpResult } from './model/xp';
 import { evaluationType, masteryLevel, masteryTriggerType } from './tables/validators';
 import { LEVEL_1_SCORE, LEVEL_3_SCORE, XP_REWARDS } from '../src/lib/constants';
+import { assertFew, bounded, MAX_ITEMS } from './lib/limits';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
@@ -177,7 +178,7 @@ export const history = userQuery({
 
     const start = Math.max(0, offset);
     const evaluations = [];
-    for (const evaluation of completed.slice(start, start + Math.max(0, limit))) {
+    for (const evaluation of completed.slice(start, start + bounded(limit))) {
       const resource = await embeddedResource(ctx, evaluation.resource_id, ctx.user);
       evaluations.push({
         evaluation: toRow(evaluation),
@@ -197,6 +198,7 @@ export const history = userQuery({
 export const saveContext = userQuery({
   args: { resource_id: v.string(), concept_ids: v.array(v.string()) },
   handler: async (ctx, { resource_id, concept_ids }) => {
+    assertFew(concept_ids, 'concept ids');
     // A resource the user may not read is not found (its concepts are its owner's).
     assertCanReadResource(await getRow(ctx, 'resources', resource_id), ctx.user);
     const links = await ctx.db
@@ -328,6 +330,9 @@ export const save = userMutation({
   },
   handler: async (ctx, args): Promise<{ evaluation_id: string; applied: string[]; xp: XpResult | null }> => {
     const user = ctx.user;
+    assertFew(args.questions, 'questions', MAX_ITEMS);
+    assertFew(args.mastery, 'mastery changes', MAX_ITEMS);
+    assertFew(args.touch, 'touched concepts', MAX_ITEMS);
     // An evaluation is of a resource the user may read (the foreign key, plus the read rule).
     assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), user);
     // The voice session the evaluation came from must be the user's (family A): someone else's does not exist.
@@ -451,6 +456,7 @@ export const record = userMutation({
     questions: v.array(questionInput),
   },
   handler: async (ctx, args) => {
+    assertFew(args.questions, 'questions', MAX_ITEMS);
     assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), ctx.user);
     const evaluation = await insertEvaluation(ctx, ctx.user, args, args.questions);
     return { evaluation_id: evaluation.id };

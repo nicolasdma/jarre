@@ -39,6 +39,7 @@ import { awardedSince, awardXp, startOfTodayUtc, type XpResult } from './model/x
 import { MICRO_TEST_THRESHOLD, XP_REWARDS } from '../src/lib/constants';
 import { reviewScheduleFields } from './tables/review';
 import { nullable, studyPhaseValues } from './tables/validators';
+import { assertFew, bounded } from './lib/limits';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 type Schedule = Doc<'review_schedule'>;
@@ -161,7 +162,8 @@ async function activeCardIds(ctx: Ctx, concept_id: string): Promise<string[]> {
 /** The header: both counts read only up to the session cap (at most 2 × cap documents). */
 export const headerCounts = userQuery({
   args: countsArgs,
-  handler: async (ctx, { now, today_start, cap }) => {
+  handler: async (ctx, { now, today_start, cap: asked }) => {
+    const cap = bounded(asked);
     const [reviewed, due] = await Promise.all([
       reviewedSince(ctx, ctx.user.id, today_start).take(cap),
       dueRange(ctx, ctx.user.id, now).take(cap),
@@ -176,7 +178,7 @@ export const sessionCounts = userQuery({
   handler: async (ctx, { now, today_start, cap }) => {
     const [reviewed, due, total] = await Promise.all([
       reviewedSince(ctx, ctx.user.id, today_start).collect(),
-      dueRange(ctx, ctx.user.id, now).take(cap),
+      dueRange(ctx, ctx.user.id, now).take(bounded(cap)),
       storedTotal(ctx, ctx.user.id),
     ]);
     return { reviewed_today: reviewed.length, due: due.length, total };
@@ -213,7 +215,8 @@ export const stats = userQuery({
 /** GET /api/review/due. */
 export const due = userQuery({
   args: countsArgs,
-  handler: async (ctx, { now, today_start, cap }) => {
+  handler: async (ctx, { now, today_start, cap: asked }) => {
+    const cap = bounded(asked);
     const reviewed = (await reviewedSince(ctx, ctx.user.id, today_start).take(cap)).length;
     // The route keeps (cap - reviewed) * 3 of each kind: what it trimmed the lists to.
     const limit = Math.max(0, cap - reviewed) * 3;
@@ -230,7 +233,7 @@ export const quick = userQuery({
     // `.gte('level', '1')` on the mastery_level enum ('0' to '4').
     const unlocked = progress.filter((p) => p.level >= '1').map((p) => p.concept_id);
     const all = ctx.db.query('review_schedule').withIndex('by_user_due', (q) => q.eq('user_id', ctx.user.id));
-    const joined = await joinedInDueOrder(ctx, all, question_limit, card_limit);
+    const joined = await joinedInDueOrder(ctx, all, bounded(question_limit), bounded(card_limit));
     return { unlocked_concept_ids: unlocked, ...joined };
   },
 });
@@ -302,6 +305,7 @@ export const random = userQuery({
     pick: v.number(),
   },
   handler: async (ctx, { concept_ids, section_id, exclude_id, pick }) => {
+    if (concept_ids) assertFew(concept_ids, 'concept ids');
     const ids = new Set(concept_ids ?? (await progressOf(ctx, ctx.user.id)).map((p) => p.concept_id));
     if (ids.size === 0) return { kind: 'no_concepts' as const };
 

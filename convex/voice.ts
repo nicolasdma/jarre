@@ -38,6 +38,7 @@ import { masteryLevel, nullable } from './tables/validators';
 import { allMemoryOf, lessonEvidenceOf, memoryRowsOf, mergeMemory } from './tutorMemory';
 import { XP_REWARDS } from '../src/lib/constants';
 import { canReadConcept } from './model/concepts';
+import { assertFew } from './lib/limits';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
@@ -219,6 +220,7 @@ async function sectionPracticesEnglish(ctx: ReadCtx, section_id: string): Promis
 export const sectionContext = userQuery({
   args: { section_id: v.string(), resource_id: nullable(v.string()), concept_ids: v.array(v.string()) },
   handler: async (ctx, { section_id, resource_id, concept_ids }) => {
+    assertFew(concept_ids, 'concept ids');
     let lessonSectionIds: string[] | null = null;
     if (resource_id) {
       const sections = await ctx.db
@@ -246,6 +248,7 @@ export const sectionContext = userQuery({
 export const explorationContext = userQuery({
   args: { user_resource_id: v.string(), concept_ids: v.array(v.string()) },
   handler: async (ctx, { user_resource_id, concept_ids }) => {
+    assertFew(concept_ids, 'concept ids');
     const stored = await getRow(ctx, 'user_resources', user_resource_id);
     const own = stored && stored.user_id === ctx.user.id ? stored : null;
     const links = own

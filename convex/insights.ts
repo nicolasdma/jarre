@@ -16,6 +16,7 @@ import type { QueryCtx } from './_generated/server';
 import { ownInsert } from './lib/access';
 import { userMutation, userQuery } from './lib/functions';
 import { getRow, patchRow, toRow } from './lib/rows';
+import { assertFew, MAX_ITEMS } from './lib/limits';
 
 /** How many pending suggestions GET /api/insights answers. */
 const PENDING_LIMIT = 10;
@@ -79,6 +80,8 @@ export const save = userMutation({
     ),
   },
   handler: async (ctx, { suggestions }) => {
+    assertFew(suggestions, 'suggestions', MAX_ITEMS);
+    for (const suggestion of suggestions) assertFew(suggestion.concept_ids, 'concept ids');
     let saved = 0;
     for (const s of suggestions) {
       const duplicate = await ctx.db

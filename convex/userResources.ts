@@ -30,6 +30,7 @@ import { serviceMutation, userMutation, userQuery } from './lib/functions';
 import { deleteRow, getRow, insertRow, nowIso, patchRow, toRow } from './lib/rows';
 import { log as logConsumption } from './model/consumption';
 import { visibleConcepts } from './model/concepts';
+import { assertFew, assertSmallState, MAX_ITEMS } from './lib/limits';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
@@ -166,6 +167,8 @@ export const finishIngest = userMutation({
     log_metadata: v.any(),
   },
   handler: async (ctx, { id, summary, extracted_concepts, coverage_score, links, log_metadata }) => {
+    assertFew(links, 'links', MAX_ITEMS);
+    assertSmallState(extracted_concepts, 'extracted_concepts');
     const doc = await ownRow(ctx, 'user_resources', id, ctx.user);
     await patchRow(ctx, 'user_resources', doc, {
       summary,
@@ -261,6 +264,7 @@ export const saveExploration = userMutation({
     log_metadata: v.any(),
   },
   handler: async (ctx, { session_id, user_resource_id, summary, connections, log_metadata }) => {
+    assertFew(connections, 'connections', MAX_ITEMS);
     const session = await ownRow(ctx, 'voice_sessions', session_id, ctx.user);
     if (await ownResourceOrNull(ctx, user_resource_id, ctx.user)) {
       const existing = await linksOf(ctx, user_resource_id);

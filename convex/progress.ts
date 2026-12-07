@@ -26,6 +26,10 @@ import { conceptProgressOf, setConceptLevel, type MasteryLevel } from './model/m
 import { awardedSince, awardXp } from './model/xp';
 import { masteryLevel, projectStatus, studyPhaseValues } from './tables/validators';
 import { XP_REWARDS } from '../src/lib/constants';
+import { assertFew, assertSmallState, MAX_IDS } from './lib/limits';
+
+/** The projects one read lists: 11 in production on 2026-12-07. */
+const MAX_PROJECTS = 500;
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 
@@ -49,9 +53,6 @@ export const learn = userQuery({
   },
 });
 
-/** The most items one call reads or writes (convex/content.ts MAX_IDS). */
-const MAX_IDS = 500;
-
 /**
  * Save the user's place in a lesson (the upsert on user and resource), and
  * award the section XP for every section this save completes, in the same
@@ -73,6 +74,9 @@ export const saveLearn = userMutation({
     review_state: v.any(),
   },
   handler: async (ctx, args) => {
+    assertFew(args.completed_sections, 'completed sections');
+    assertSmallState(args.section_state, 'section_state');
+    assertSmallState(args.review_state, 'review_state');
     const resource = assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), ctx.user);
     const values = {
       current_step: args.current_step,
@@ -141,8 +145,8 @@ function phaseRank(phase: Doc<'projects'>['phase']): number {
 export const projects = userQuery({
   args: {},
   handler: async (ctx) => {
-    // 11 projects and 40 links in production on 2026-12-07: content, read whole.
-    const all = await ctx.db.query('projects').collect();
+    // 11 projects and 40 links in production on 2026-12-07: content, read up to a bound.
+    const all = await ctx.db.query('projects').take(MAX_PROJECTS);
     all.sort((a, b) => phaseRank(a.phase) - phaseRank(b.phase));
 
     const names = new Map<string, string>();
@@ -215,6 +219,7 @@ export const setProjectStatus = userMutation({
     advance: v.array(v.object({ concept_id: v.string(), from: masteryLevel, to: masteryLevel })),
   },
   handler: async (ctx, { project_id, status, advance }) => {
+    assertFew(advance, 'mastery changes');
     const project = await getRow(ctx, 'projects', project_id);
     if (!project) return null;
 
