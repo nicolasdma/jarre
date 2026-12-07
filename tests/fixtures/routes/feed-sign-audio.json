@@ -1,0 +1,45 @@
+{
+  "request": {
+    "resourceId": "les",
+    "slugs": [
+      "a",
+      "b",
+      "c"
+    ]
+  },
+  "stored": {
+    "drills": [
+      {
+        "slug": "a",
+        "audio_path": "les/a.m4a"
+      },
+      {
+        "slug": "b",
+        "audio_path": null
+      }
+    ],
+    "audio": {
+      "les/a.m4a": "https://audio.example/a"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "urls": {
+        "a": "https://audio.example/a",
+        "b": null,
+        "c": null
+      }
+    }
+  },
+  "badRequest": {
+    "request": {
+      "resourceId": "les",
+      "slugs": []
+    },
+    "status": 400,
+    "body": {
+      "error": "resourceId and slugs are required"
+    }
+  }
+}
