@@ -2,11 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { Check } from 'lucide-react';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
-import { TABLES } from '@/lib/db/tables';
 import { IS_MANAGED } from '@/lib/config';
 import { UpgradeButton, ManageSubscriptionButton } from '@/components/billing/billing-actions';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
@@ -29,7 +28,7 @@ function formatNumber(n: number): string {
 }
 
 export default async function ProfilePage() {
-  const { supabase, user } = await getSession();
+  const { data, user } = await getSession();
 
   if (!user) {
     redirect('/login');
@@ -37,25 +36,11 @@ export default async function ProfilePage() {
 
   preloadHeader();
 
-  const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-
-  // The profile (shared with the header) and this month's token usage, at once.
-  const [profile, { data: rows }] = await Promise.all([
-    getProfile(),
-    supabase
-      .from(TABLES.tokenUsage)
-      .select('tokens, created_at')
-      .eq('user_id', user.id)
-      .gte('created_at', monthStart.toISOString()),
-  ]);
+  // The profile (shared with the header) and this UTC month's usage, at once.
+  const [profile, usage] = await Promise.all([getProfile(), data.usage.month()]);
 
   const subscriptionStatus = profile?.subscription_status || 'free';
-
-  let currentMonth = 0;
-  for (const row of rows || []) {
-    currentMonth += row.tokens;
-  }
+  const currentMonth = usage.tokens;
 
   const monthlyLimit = subscriptionStatus === 'active' ? 2_000_000 : 50_000;
   const usagePercent = Math.min(100, Math.round((currentMonth / monthlyLimit) * 100));

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
-import { getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { Header } from '@/components/header';
 import { ForceGraphVisualization } from '@/components/system-viz/force-graph-visualization';
 import { redirect } from 'next/navigation';
 import type { Language } from '@/lib/translations';
 import type { ConceptInput, ResourceInput, ResourceConceptLinkInput } from '@/components/system-viz/graph-types';
+import type { ConceptRelationship, UserResourceType } from '@/types';
 
 export const metadata: Metadata = {
   title: 'Mi Sistema — Jarre',
@@ -12,33 +13,19 @@ export const metadata: Metadata = {
 };
 
 export default async function MiSistemaPage() {
-  const { supabase, user } = await getSession();
+  const { data, user } = await getSession();
 
   if (!user) redirect('/login');
 
-  // Parallel queries: concepts + user resources
-  const [profileRes, conceptsRes, prereqsRes, progressRes, resourcesRes, resourceLinksRes] =
-    await Promise.all([
-      supabase.from('user_profiles').select('language').eq('id', user.id).single(),
-      supabase.from('concepts').select('id, name, phase, canonical_definition').order('phase'),
-      supabase.from('concept_prerequisites').select('concept_id, prerequisite_id'),
-      supabase.from('concept_progress').select('concept_id, level').eq('user_id', user.id),
-      supabase
-        .from('user_resources')
-        .select('id, title, type, url')
-        .eq('user_id', user.id)
-        .eq('status', 'completed'),
-      supabase
-        .from('user_resource_concepts')
-        .select('user_resource_id, concept_id, relevance_score, relationship')
-        .eq('source', 'ingestion'),
-    ]);
+  // One read for the graph (data.screens.miSistema); the language comes from the
+  // profile the header reads too.
+  const [profile, graph] = await Promise.all([getProfile(), data.screens.miSistema()]);
 
-  const lang = (profileRes.data?.language || 'es') as Language;
+  const lang = (profile?.language === 'en' ? 'en' : 'es') satisfies Language;
 
   // Build prerequisite map
   const prereqMap = new Map<string, string[]>();
-  for (const row of prereqsRes.data ?? []) {
+  for (const row of graph.prerequisites) {
     const existing = prereqMap.get(row.concept_id) ?? [];
     existing.push(row.prerequisite_id);
     prereqMap.set(row.concept_id, existing);
@@ -46,12 +33,12 @@ export default async function MiSistemaPage() {
 
   // Build mastery map (column is 'level', stored as string enum '0'-'4')
   const masteryMap = new Map<string, number>();
-  for (const row of progressRes.data ?? []) {
+  for (const row of graph.progress) {
     masteryMap.set(row.concept_id, parseInt(row.level, 10) || 0);
   }
 
   // Build concept nodes
-  const concepts: ConceptInput[] = (conceptsRes.data ?? []).map((c) => ({
+  const concepts: ConceptInput[] = graph.concepts.map((c) => ({
     id: c.id,
     name: c.name,
     phase: typeof c.phase === 'string' ? parseInt(c.phase, 10) : c.phase,
@@ -61,23 +48,23 @@ export default async function MiSistemaPage() {
 
   // Build definitions map
   const definitions: Record<string, string> = {};
-  for (const c of conceptsRes.data ?? []) {
+  for (const c of graph.concepts) {
     definitions[c.id] = c.canonical_definition;
   }
 
   // Build resource data
-  const resources: ResourceInput[] = (resourcesRes.data ?? []).map((r) => ({
+  const resources: ResourceInput[] = graph.resources.map((r) => ({
     id: r.id,
     title: r.title,
-    type: r.type,
+    type: r.type as UserResourceType,
     url: r.url,
   }));
 
-  const resourceLinks: ResourceConceptLinkInput[] = (resourceLinksRes.data ?? []).map((rl) => ({
+  const resourceLinks: ResourceConceptLinkInput[] = graph.resourceLinks.map((rl) => ({
     userResourceId: rl.user_resource_id,
     conceptId: rl.concept_id,
     relevanceScore: rl.relevance_score ?? 0.5,
-    relationship: rl.relationship ?? 'relates',
+    relationship: (rl.relationship ?? 'relates') as ConceptRelationship,
   }));
 
   return (
