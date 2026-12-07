@@ -97,7 +97,11 @@ export const voiceTables = {
     // src/lib/voice/session-digest.ts
     .index('by_user_digest', ['user_id', 'digest_status'])
     // open sessions (ended_at null) and past ones: src/lib/voice/session-digest.ts, src/app/api/voice/session/context
-    .index('by_user_ended', ['user_id', 'ended_at']),
+    .index('by_user_ended', ['user_id', 'ended_at'])
+    // ON DELETE CASCADE from resource_sections; convex/model/content.ts
+    .index('by_section', ['section_id'])
+    // convex/userResources.ts (a resource with voice sessions is not deleted)
+    .index('by_user_resource', ['user_resource_id']),
   voice_transcripts: defineTable(voiceTranscriptsFields)
     // The domain key (plan 3.3): the id every reference, URL and client state carries.
     .index('by_id_key', ['id'])
@@ -122,7 +126,9 @@ export const voiceTables = {
     // src/lib/tutor/evidence-digest.ts
     .index('by_user_concept_at', ['user_id', 'concept_id', 'at'])
     // src/lib/tutor/evidence-digest.ts (count and delete by session)
-    .index('by_session', ['session_id']),
+    .index('by_session', ['session_id'])
+    // ON DELETE SET NULL from resource_sections; convex/model/content.ts
+    .index('by_section', ['section_id']),
   voice_daily: defineTable(voiceDailyFields)
     // src/lib/api/rate-limit.ts, src/app/api/billing/status (was a sum over voice_sessions)
     .index('by_user_day', ['user_id', 'day']),

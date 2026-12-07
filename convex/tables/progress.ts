@@ -114,7 +114,9 @@ export const progressTables = {
     // src/app/api/exercises/submit (attempt number)
     .index('by_user_exercise', ['user_id', 'exercise_id', 'created_at'])
     // family A
-    .index('by_user_created', ['user_id', 'created_at']),
+    .index('by_user_created', ['user_id', 'created_at'])
+    // ON DELETE SET NULL from resource_sections; convex/model/content.ts
+    .index('by_section', ['section_id']),
   xp_events: defineTable(xpEventsFields)
     // The domain key (plan 3.3): the id every reference, URL and client state carries.
     .index('by_id_key', ['id'])

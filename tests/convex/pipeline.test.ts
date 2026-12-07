@@ -245,6 +245,75 @@ describe('pipeline.writeCourse', () => {
     expect(sections).toHaveLength(4);
   });
 
+  it('regenerating takes the learners\' rows of the removed sections as Postgres did', async () => {
+    const { t, server } = await setup();
+    await seedCurriculum(t);
+    await server.pipeline.writeCourse(course());
+    const [first, second] = await t.run(async (ctx) => (await ctx.db.query('resource_sections').collect()).map((s) => s.id));
+    await t.run(async (ctx) => {
+      // ON DELETE CASCADE: annotations, voice sessions with their transcripts and digested evidence.
+      await insertRow(ctx, 'section_annotations', { user_id: OWNER.id, section_id: first, selected_text: 'marked' });
+      await insertRow(ctx, 'voice_sessions', { id: 'vs-1', user_id: OWNER.id, section_id: first });
+      await insertRow(ctx, 'voice_transcripts', { session_id: 'vs-1', role: 'user', text: 'hi' });
+      await insertRow(ctx, 'learner_evidence', {
+        id: 1, user_id: OWNER.id, resource_id: 'yt-abc-11111111', section_id: first, session_id: 'vs-1',
+        source: 'voice', kind: 'claim', statement: 'said it', at: '2026-12-01T00:00:00.000Z',
+      });
+      // ON DELETE SET NULL: exercise results and evidence that is not of a deleted session.
+      await insertRow(ctx, 'exercise_results', {
+        user_id: OWNER.id, exercise_id: 'ex-1', section_id: second, exercise_type: 'sequence', score: 80, is_correct: true,
+      });
+      await insertRow(ctx, 'learner_evidence', {
+        id: 2, user_id: OWNER.id, resource_id: 'yt-abc-11111111', section_id: second,
+        source: 'quiz', kind: 'claim', statement: 'knew it', at: '2026-12-01T00:00:00.000Z',
+      });
+      // A session of another section of another lesson is not touched.
+      await insertRow(ctx, 'voice_sessions', { id: 'vs-other', user_id: OWNER.id, section_id: 'elsewhere' });
+    });
+
+    await server.pipeline.writeCourse(course());
+    const stored = await t.run(async (ctx) => ({
+      sections: (await ctx.db.query('resource_sections').collect()).map((s) => s.id),
+      annotations: await ctx.db.query('section_annotations').collect(),
+      sessions: (await ctx.db.query('voice_sessions').collect()).map((s) => s.id),
+      transcripts: await ctx.db.query('voice_transcripts').collect(),
+      results: await ctx.db.query('exercise_results').collect(),
+      evidence: await ctx.db.query('learner_evidence').collect(),
+    }));
+    expect(stored.sections).toHaveLength(2);
+    expect(stored.sections).not.toContain(first);
+    expect(stored.annotations).toHaveLength(0);
+    expect(stored.sessions).toEqual(['vs-other']);
+    expect(stored.transcripts).toHaveLength(0);
+    expect(stored.results).toHaveLength(1);
+    expect(stored.results[0]).toMatchObject({ exercise_id: 'ex-1', section_id: null });
+    expect(stored.evidence).toHaveLength(1);
+    expect(stored.evidence[0]).toMatchObject({ id: 2, section_id: null });
+  });
+
+  it('a section with a voice session an evaluation refers to stays, with its learners\' rows', async () => {
+    const { t, server } = await setup();
+    await seedCurriculum(t);
+    await server.pipeline.writeCourse(course());
+    const first = await t.run(async (ctx) => (await ctx.db.query('resource_sections').first())!.id);
+    await t.run(async (ctx) => {
+      await insertRow(ctx, 'section_annotations', { user_id: OWNER.id, section_id: first, selected_text: 'marked' });
+      await insertRow(ctx, 'voice_sessions', { id: 'vs-1', user_id: OWNER.id, section_id: first });
+      await insertRow(ctx, 'evaluations', {
+        user_id: OWNER.id, resource_id: 'yt-abc-11111111', prompt_version: 'v1', voice_session_id: 'vs-1', eval_method: 'voice',
+      });
+    });
+    await server.pipeline.writeCourse(course());
+    const stored = await t.run(async (ctx) => ({
+      sections: await ctx.db.query('resource_sections').collect(),
+      annotations: await ctx.db.query('section_annotations').collect(),
+      sessions: await ctx.db.query('voice_sessions').collect(),
+    }));
+    expect(stored.sections).toHaveLength(4);
+    expect(stored.annotations).toHaveLength(1);
+    expect(stored.sessions).toHaveLength(1);
+  });
+
   it('regenerating a curriculum resource that does not exist fails', async () => {
     const { server } = await setup();
     const error = await server.pipeline.writeCourse(course({ resourceId: 'nope', requireExisting: true })).catch((e) => e);

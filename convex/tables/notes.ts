@@ -39,7 +39,9 @@ export const notesTables = {
     // The domain key (plan 3.3): the id every reference, URL and client state carries.
     .index('by_id_key', ['id'])
     // family A; src/app/api/annotations/[sectionId]
-    .index('by_user_section', ['user_id', 'section_id', 'created_at']),
+    .index('by_user_section', ['user_id', 'section_id', 'created_at'])
+    // ON DELETE CASCADE from resource_sections; convex/model/content.ts
+    .index('by_section', ['section_id']),
   resource_notes: defineTable(resourceNotesFields)
     // The domain key (plan 3.3): the id every reference, URL and client state carries.
     .index('by_id_key', ['id'])

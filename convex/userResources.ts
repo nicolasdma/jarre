@@ -194,10 +194,11 @@ export const remove = userMutation({
     const doc = await ownResourceOrNull(ctx, id, ctx.user);
     if (!doc) return false;
     // voice_sessions.user_resource_id has no ON DELETE: a session that names it blocks the delete.
-    const sessions = ctx.db.query('voice_sessions').withIndex('by_user_started', (q) => q.eq('user_id', ctx.user.id));
-    for await (const session of sessions) {
-      if (session.user_resource_id === id) fail('invalid', 'a voice session refers to this resource');
-    }
+    const session = await ctx.db
+      .query('voice_sessions')
+      .withIndex('by_user_resource', (q) => q.eq('user_resource_id', id))
+      .first();
+    if (session) fail('invalid', 'a voice session refers to this resource');
     for (const link of await linksOf(ctx, id)) await deleteRow(ctx, link);
     const body = await bodyOf(ctx, id);
     if (body) await deleteRow(ctx, body);

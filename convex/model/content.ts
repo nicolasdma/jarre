@@ -9,7 +9,7 @@
  */
 
 import type { MutationCtx } from '../_generated/server';
-import { getRow, patchRow } from '../lib/rows';
+import { deleteRow, getRow, patchRow } from '../lib/rows';
 
 /** Bump the version. Returns the new one, or null if the resource does not exist. */
 export async function bumpVersion(ctx: Pick<MutationCtx, 'db'>, resource_id: string): Promise<number | null> {
@@ -27,4 +27,67 @@ export async function bumpVersion(ctx: Pick<MutationCtx, 'db'>, resource_id: str
  */
 export function curriculumSourceFor(created_by: string | null): 'core' | 'user_generated' {
   return created_by === null ? 'core' : 'user_generated';
+}
+
+/**
+ * Whether Postgres refused to delete this section because of what learners
+ * did in it: its voice sessions went with it (ON DELETE CASCADE), and an
+ * evaluation that refers to one of them has a foreign key without ON DELETE,
+ * so that DELETE failed.
+ */
+export async function sectionHeldByEvaluation(ctx: Pick<MutationCtx, 'db'>, section_id: string): Promise<boolean> {
+  const sessions = ctx.db.query('voice_sessions').withIndex('by_section', (q) => q.eq('section_id', section_id));
+  for await (const session of sessions) {
+    const evaluation = await ctx.db
+      .query('evaluations')
+      .withIndex('by_voice_session', (q) => q.eq('voice_session_id', session.id))
+      .first();
+    if (evaluation) return true;
+  }
+  return false;
+}
+
+/**
+ * What Postgres did to the learners' rows of a section when the section was
+ * deleted. ON DELETE CASCADE: its annotations and its voice sessions, with
+ * their transcripts and the evidence digested from them. ON DELETE SET NULL:
+ * `section_id` of exercise results and of the remaining evidence. Call it
+ * before deleting the section, after `sectionHeldByEvaluation` said no.
+ */
+export async function releaseSectionLearnerRows(ctx: Pick<MutationCtx, 'db'>, section_id: string): Promise<void> {
+  const annotations = await ctx.db
+    .query('section_annotations')
+    .withIndex('by_section', (q) => q.eq('section_id', section_id))
+    .collect();
+  for (const annotation of annotations) await deleteRow(ctx, annotation);
+
+  const sessions = await ctx.db
+    .query('voice_sessions')
+    .withIndex('by_section', (q) => q.eq('section_id', section_id))
+    .collect();
+  for (const session of sessions) {
+    const transcripts = await ctx.db
+      .query('voice_transcripts')
+      .withIndex('by_session_time', (q) => q.eq('session_id', session.id))
+      .collect();
+    for (const line of transcripts) await deleteRow(ctx, line);
+    const digested = await ctx.db
+      .query('learner_evidence')
+      .withIndex('by_session', (q) => q.eq('session_id', session.id))
+      .collect();
+    for (const evidence of digested) await deleteRow(ctx, evidence);
+    await deleteRow(ctx, session);
+  }
+
+  const results = await ctx.db
+    .query('exercise_results')
+    .withIndex('by_section', (q) => q.eq('section_id', section_id))
+    .collect();
+  for (const result of results) await patchRow(ctx, 'exercise_results', result, { section_id: null });
+
+  const evidence = await ctx.db
+    .query('learner_evidence')
+    .withIndex('by_section', (q) => q.eq('section_id', section_id))
+    .collect();
+  for (const row of evidence) await patchRow(ctx, 'learner_evidence', row, { section_id: null });
 }

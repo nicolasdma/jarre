@@ -33,7 +33,7 @@ import { canReadResource } from './lib/access';
 import { fail } from './lib/errors';
 import { serviceAction, serviceMutation, serviceQuery, userQuery } from './lib/functions';
 import { deleteRow, getRow, insertRow, nowIso, patchRow, requireRow, toRow, type Row } from './lib/rows';
-import { bumpVersion, curriculumSourceFor } from './model/content';
+import { bumpVersion, curriculumSourceFor, releaseSectionLearnerRows, sectionHeldByEvaluation } from './model/content';
 import { nullable, resourceType, studyPhase } from './tables/validators';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
@@ -333,9 +333,13 @@ async function linkResourceConcept(ctx: WriteCtx, resource_id: string, concept_i
  * Remove what a regenerated course replaces: quizzes (with their
  * translations) and video segments of its sections, the sections (with their
  * translations) and its concept links, as the DELETEs and their cascades
- * did. A section a question of the bank refers to could not be deleted in
- * Postgres (that foreign key has no ON DELETE), and the one DELETE over the
- * lesson's sections failed whole: then no section is deleted here either.
+ * did. With each section go the learners' rows Postgres cascaded: annotations
+ * and voice sessions are deleted, exercise results and evidence lose their
+ * `section_id` (convex/model/content.ts). A section a question of the bank
+ * refers to, or one with a voice session an evaluation refers to, could not
+ * be deleted in Postgres (those foreign keys have no ON DELETE), and the one
+ * DELETE over the lesson's sections failed whole: then no section is deleted
+ * here either.
  */
 async function clearCourse(ctx: WriteCtx, resource_id: string): Promise<void> {
   const sections = await sectionsOf(ctx, resource_id);
@@ -364,7 +368,7 @@ async function clearCourse(ctx: WriteCtx, resource_id: string): Promise<void> {
       .query('question_bank')
       .withIndex('by_section', (q) => q.eq('resource_section_id', section.id))
       .first();
-    if (question) blocked = true;
+    if (question || (await sectionHeldByEvaluation(ctx, section.id))) blocked = true;
   }
   if (!blocked) {
     for (const section of sections) {
@@ -373,6 +377,7 @@ async function clearCourse(ctx: WriteCtx, resource_id: string): Promise<void> {
         .withIndex('by_section_language', (q) => q.eq('section_id', section.id))
         .collect();
       for (const translation of translations) await deleteRow(ctx, translation);
+      await releaseSectionLearnerRows(ctx, section.id);
       await deleteRow(ctx, section);
     }
   }

@@ -25,7 +25,7 @@ import type { Doc } from './_generated/dataModel';
 import type { MutationCtx } from './_generated/server';
 import { fail } from './lib/errors';
 import { serviceMutation, serviceQuery } from './lib/functions';
-import { bumpVersion, curriculumSourceFor } from './model/content';
+import { bumpVersion, curriculumSourceFor, releaseSectionLearnerRows, sectionHeldByEvaluation } from './model/content';
 import { conceptProgressOf, setConceptLevel } from './model/mastery';
 import { enrollCards } from './model/review';
 import { deleteRow, getRow, insertRow, nowIso, patchRow, requireRow, toRow, upsertRow } from './lib/rows';
@@ -434,8 +434,16 @@ export const deactivateMissing = serviceMutation({
   },
 });
 
-/** A section and what Postgres deleted with it (ON DELETE CASCADE), and the questions detached from it. */
+/**
+ * A section and what Postgres deleted with it (ON DELETE CASCADE), the
+ * questions detached from it and the learners' rows of it
+ * (convex/model/content.ts). As in Postgres, a section with a voice session
+ * that an evaluation refers to is not deleted: the write fails.
+ */
 async function deleteSection(ctx: Ctx, doc: Doc<'resource_sections'>): Promise<void> {
+  if (await sectionHeldByEvaluation(ctx, doc.id)) {
+    fail('invalid', `section ${doc.id} has a voice session an evaluation refers to`);
+  }
   const questions = await ctx.db
     .query('question_bank')
     .withIndex('by_section', (q) => q.eq('resource_section_id', doc.id))
@@ -464,6 +472,7 @@ async function deleteSection(ctx: Ctx, doc: Doc<'resource_sections'>): Promise<v
     .withIndex('by_section_language', (q) => q.eq('section_id', doc.id))
     .collect();
   for (const t of translations) await deleteRow(ctx, t);
+  await releaseSectionLearnerRows(ctx, doc.id);
   await deleteRow(ctx, doc);
 }
 

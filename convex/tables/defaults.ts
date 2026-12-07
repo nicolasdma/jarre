@@ -260,7 +260,6 @@ export const TABLE_DEFAULTS = {
     asked_questions: [],
   },
   learner_evidence: {
-    id: 'uuid',
     section_id: null,
     concept_id: null,
     session_id: null,
