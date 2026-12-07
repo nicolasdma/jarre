@@ -13,8 +13,7 @@ import { useEffect, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useUnifiedVoiceSession } from './use-unified-voice-session';
-import { useAudioLevel } from './use-audio-level';
-import { useTutorFrequency } from './use-tutor-frequency';
+import { useVoiceOrbLevels } from '@/components/ai-orb';
 import {
   VoiceConnectingPhase,
   VoiceActivePhase,
@@ -262,10 +261,9 @@ export function VoiceEvaluationFlow({
     concepts: concepts.map((c) => ({ id: c.id, name: c.name, definition: c.canonical_definition })),
   });
 
-  const { state, tutorState, error, elapsed, result, transcript, stream, playbackAnalyser } = session;
+  const { state, tutorState, error, elapsed, result, transcript, stream, getPlaybackAnalyser } = session;
   const evaluationResult = result?.mode === 'eval' ? result.evaluationResult : null;
-  const audioLevel = useAudioLevel(stream);
-  const frequencyBands = useTutorFrequency(playbackAnalyser);
+  const levels = useVoiceOrbLevels(stream, getPlaybackAnalyser);
 
   // Keyboard shortcut: Escape to disconnect during session
   const handleDisconnect = useCallback(() => {
@@ -389,8 +387,7 @@ export function VoiceEvaluationFlow({
         elapsed={elapsed}
         maxDurationSeconds={600}
         transcript={transcript}
-        audioLevel={audioLevel}
-        frequencyBands={frequencyBands}
+        levels={levels}
         error={error}
         statusLabels={{
           listening: t('yourTurn', language),

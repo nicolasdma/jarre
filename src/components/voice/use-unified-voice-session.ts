@@ -205,8 +205,8 @@ export interface UnifiedVoiceSession {
   micStatus: () => MicStatus;
   /** The learner pressed a key in the editor (for `adaptive` turn taking). */
   noteTyping: () => void;
-  /** AnalyserNode for tutor playback audio frequency data */
-  playbackAnalyser: AnalyserNode | null;
+  /** The tutor's playback AnalyserNode right now (a getter: it changes during the call). */
+  getPlaybackAnalyser: () => AnalyserNode | null;
   /** Text into the live conversation (context, or `respond` to make the model speak now). */
   sendText: (text: string, options?: { respond?: boolean }) => void;
 
@@ -878,7 +878,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     micLastVoiceAt: voiceSession.micLastVoiceAt,
     micStatus: voiceSession.micStatus,
     noteTyping: voiceSession.noteTyping,
-    playbackAnalyser: voiceSession.playbackAnalyser,
+    getPlaybackAnalyser: voiceSession.getPlaybackAnalyser,
     sendText: voiceSession.sendText,
     start,
     stop,

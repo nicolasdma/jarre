@@ -2,9 +2,8 @@
 
 import { useEffect, useCallback, useMemo } from 'react';
 import { useVoiceSession } from './use-voice-session';
-import { VoiceAuraOverlay } from './voice-aura';
-import { useAudioLevel } from './use-audio-level';
-import { useTutorFrequency } from './use-tutor-frequency';
+import { useVoiceOrbLevels } from '@/components/ai-orb';
+import { StageEndButton, StageNote, StageStatus, VoiceStage } from './voice-stage';
 import type { Language } from '@/lib/translations';
 import { useTutorContext } from '@/lib/tutor-context';
 import { SECTION_TOOLS } from '@/lib/tutor/section-tools';
@@ -21,16 +20,6 @@ interface VoicePanelProps {
   language: Language;
   onSessionComplete?: () => void;
   onSkip?: () => void;
-}
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-function formatTime(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
 // ============================================================================
@@ -101,7 +90,7 @@ export function VoicePanel({
     connect,
     disconnect,
     stream,
-    playbackAnalyser,
+    getPlaybackAnalyser,
     sessionId: liveSessionId,
     sendText,
     sendToolResponse,
@@ -142,8 +131,7 @@ export function VoicePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveSessionId]);
 
-  const audioLevel = useAudioLevel(stream);
-  const frequencyBands = useTutorFrequency(playbackAnalyser);
+  const levels = useVoiceOrbLevels(stream, getPlaybackAnalyser);
 
   const handleDisconnect = useCallback(() => {
     disconnect();
@@ -226,37 +214,8 @@ export function VoicePanel({
   })();
 
   return (
-    <VoiceAuraOverlay
-      state={isReconnecting ? 'thinking' : tutorState}
-      audioLevel={audioLevel}
-      frequencyBands={frequencyBands}
-      className="flex flex-col items-center py-8"
-    >
-      {/* Reconnecting banner */}
-      {isReconnecting && (
-        <div className="mb-4 px-3 py-1.5 rounded-full bg-j-warm/10 border border-j-warm/20">
-          <p className="font-mono text-[10px] text-j-warm animate-pulse">
-            {language === 'es' ? 'Reconectando...' : 'Reconnecting...'}
-          </p>
-        </div>
-      )}
-
-      {/* Status + timer */}
-      <div className="flex items-center gap-3 mb-5">
-        <span className={`font-mono text-[10px] tracking-[0.1em] ${
-          tutorState === 'speaking'
-            ? 'text-j-accent'
-            : tutorState === 'listening'
-              ? 'text-j-warm'
-              : 'text-j-text-tertiary'
-        }`}>
-          {statusLabel}
-        </span>
-        <span className="text-j-border">·</span>
-        <span className="font-mono text-[10px] text-j-text-tertiary tabular-nums">
-          {formatTime(elapsed)}
-        </span>
-      </div>
+    <VoiceStage state={isReconnecting ? 'thinking' : tutorState} levels={levels}>
+      <StageStatus label={statusLabel} elapsed={elapsed} tone={isReconnecting ? 'alert' : 'normal'} />
 
       {/* A section the tutor pointed to: opening it is the learner's call (it ends this talk). */}
       {onDemand.chip && override?.goToSection && (
@@ -267,7 +226,7 @@ export function VoicePanel({
             onDemand.clearChip();
             override.goToSection?.(n - 1);
           }}
-          className="mb-5 min-h-[44px] px-4 py-2 rounded-full border border-j-accent/40 text-sm text-j-accent hover:bg-j-accent hover:text-j-text-on-accent transition-colors"
+          className="mb-5 min-h-[44px] rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm text-white backdrop-blur-md transition-colors hover:bg-white/20"
           data-testid="tutor-section-chip"
         >
           {language === 'es'
@@ -276,26 +235,9 @@ export function VoicePanel({
         </button>
       )}
 
-      {/* Stop button */}
-      <button
-        type="button"
-        onClick={handleDisconnect}
-        className="w-12 h-12 flex items-center justify-center rounded-full border-2 border-j-error/30 text-j-error hover:bg-j-error hover:text-white hover:border-j-error transition-all duration-200"
-        aria-label={language === 'es' ? 'Terminar sesión' : 'End session'}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="4" y="4" width="16" height="16" rx="3" />
-        </svg>
-      </button>
-
-      <p className="font-mono text-[10px] text-j-text-tertiary mt-3">
-        {language === 'es' ? 'Esc para terminar' : 'Esc to end'}
-      </p>
-
-      {/* Error */}
-      {error && (
-        <p className="text-xs text-j-error mt-3 max-w-xs text-center">{error}</p>
-      )}
-    </VoiceAuraOverlay>
+      <StageEndButton onClick={handleDisconnect} label={language === 'es' ? 'Terminar sesión' : 'End session'} />
+      <StageNote>{language === 'es' ? 'Esc para terminar' : 'Esc to end'}</StageNote>
+      {error && <StageNote tone="error">{error}</StageNote>}
+    </VoiceStage>
   );
 }

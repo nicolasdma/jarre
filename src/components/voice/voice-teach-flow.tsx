@@ -10,8 +10,7 @@
 
 import { useEffect, useCallback } from 'react';
 import { useUnifiedVoiceSession } from './use-unified-voice-session';
-import { useAudioLevel } from './use-audio-level';
-import { useTutorFrequency } from './use-tutor-frequency';
+import { useVoiceOrbLevels } from '@/components/ai-orb';
 import {
   VoiceConnectingPhase,
   VoiceActivePhase,
@@ -86,10 +85,9 @@ export function VoiceTeachFlow({
     conceptForTeach: { id: conceptId, name: conceptName, definition: conceptDefinition },
   });
 
-  const { state, tutorState, error, elapsed, result, transcript, stream, playbackAnalyser } = session;
+  const { state, tutorState, error, elapsed, result, transcript, stream, getPlaybackAnalyser } = session;
   const teachResult = result?.mode === 'teach' ? result.teachResult : null;
-  const audioLevel = useAudioLevel(stream);
-  const frequencyBands = useTutorFrequency(playbackAnalyser);
+  const levels = useVoiceOrbLevels(stream, getPlaybackAnalyser);
 
   const handleDisconnect = useCallback(() => {
     session.stop();
@@ -169,8 +167,7 @@ export function VoiceTeachFlow({
         elapsed={elapsed}
         maxDurationSeconds={480}
         transcript={transcript}
-        audioLevel={audioLevel}
-        frequencyBands={frequencyBands}
+        levels={levels}
         error={error}
         statusLabels={{
           listening: t('yourTurn', language),
@@ -179,8 +176,6 @@ export function VoiceTeachFlow({
         }}
         escLabel={t('escToEnd', language)}
         onStop={handleDisconnect}
-        className="p-6"
-        maxWidth="max-w-sm"
       />
     );
   }

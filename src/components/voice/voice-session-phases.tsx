@@ -7,9 +7,8 @@
  * across all voice flows (eval, practice, teach).
  */
 
-import { useState } from 'react';
-import { VoiceAuraOverlay } from './voice-aura';
-import { TranscriptLine } from './transcript-line';
+import type { OrbLevelsSource } from '@/components/ai-orb';
+import { StageCaption, StageEndButton, StageNote, StageStatus, VoiceStage } from './voice-stage';
 import type { TutorState } from './use-voice-session';
 import type { Language } from '@/lib/translations';
 
@@ -79,34 +78,28 @@ interface ActivePhaseProps {
   elapsed: number;
   maxDurationSeconds: number;
   transcript: TranscriptEntry[];
-  audioLevel: number;
+  /** The orb's audio: useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser). */
+  levels: OrbLevelsSource;
   error: string | null;
   statusLabels: StatusLabels;
   escLabel: string;
   onStop: () => void;
-  className?: string;
-  maxWidth?: string;
-  /** 8 frequency bands (0-1) from tutor playback audio */
-  frequencyBands?: Float32Array;
 }
 
+/** The live conversation: the orb full screen, status, captions and the end button in the dock. */
 export function VoiceActivePhase({
-  language: _language,
+  language,
   tutorState,
   elapsed,
   maxDurationSeconds,
   transcript,
-  audioLevel,
+  levels,
   error,
   statusLabels,
   escLabel,
   onStop,
-  className = 'py-8',
-  maxWidth = 'max-w-md',
-  frequencyBands,
 }: ActivePhaseProps) {
-  const [transcriptExpanded, setTranscriptExpanded] = useState(false);
-
+  const isEs = language === 'es';
   const statusLabel = (() => {
     switch (tutorState) {
       case 'listening': return statusLabels.listening;
@@ -116,75 +109,23 @@ export function VoiceActivePhase({
     }
   })();
 
-  const lastLine = transcript.length > 0 ? transcript[transcript.length - 1] : null;
-
   return (
-    <VoiceAuraOverlay
-      state={tutorState}
-      audioLevel={audioLevel}
-      frequencyBands={frequencyBands}
-      className={`flex flex-col items-center ${className}`}
-    >
-      <div className="flex items-center gap-3 mb-5">
-        <div className={`w-2 h-2 rounded-full ${
-          tutorState === 'speaking' ? 'bg-j-accent animate-pulse' :
-          tutorState === 'listening' ? 'bg-j-warm' :
-          tutorState === 'thinking' ? 'bg-j-text-tertiary animate-pulse' :
-          'bg-j-border'
-        }`} />
-        <span className={`font-mono text-[10px] tracking-[0.1em] ${
-          tutorState === 'speaking'
-            ? 'text-j-accent'
-            : tutorState === 'listening'
-              ? 'text-j-warm'
-              : 'text-j-text-tertiary'
-        }`}>
-          {statusLabel}
-        </span>
-        <span className="text-j-border">&middot;</span>
-        <span className="font-mono text-[10px] text-j-text-tertiary tabular-nums">
-          {formatTime(elapsed)}
-        </span>
-      </div>
+    <VoiceStage state={tutorState} levels={levels}>
+      <StageStatus label={statusLabel} elapsed={elapsed} />
+      <StageCaption transcript={transcript} userLabel={isEs ? 'Vos' : 'You'} modelLabel="Tutor" />
 
-      {/* Progress bar */}
-      <div className="w-48 h-1 bg-j-border rounded-full mb-6 overflow-hidden">
+      {/* Time used of the session */}
+      <div className="mb-5 h-0.5 w-40 overflow-hidden rounded-full bg-white/10">
         <div
-          className="h-full bg-j-accent rounded-full transition-all duration-1000"
+          className="h-full rounded-full bg-white/50 transition-all duration-1000"
           style={{ width: `${Math.min(100, (elapsed / maxDurationSeconds) * 100)}%` }}
         />
       </div>
 
-      {/* Stop button */}
-      <button
-        type="button"
-        onClick={onStop}
-        className="w-12 h-12 flex items-center justify-center rounded-full border-2 border-j-error/30 text-j-error hover:bg-j-error hover:text-white hover:border-j-error transition-all duration-200"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-          <rect x="4" y="4" width="16" height="16" rx="3" />
-        </svg>
-      </button>
-
-      <p className="font-mono text-[10px] text-j-text-tertiary mt-3">
-        {escLabel}
-      </p>
-
-      {error && (
-        <p className="text-xs text-j-error mt-3 max-w-xs text-center">{error}</p>
-      )}
-
-      {/* Transcript */}
-      <div className={`w-full ${maxWidth} mt-6`}>
-        <TranscriptLine
-          lastLine={lastLine}
-          fullTranscript={transcript}
-          expanded={transcriptExpanded}
-          onToggle={() => setTranscriptExpanded(prev => !prev)}
-        />
-      </div>
-
-    </VoiceAuraOverlay>
+      <StageEndButton onClick={onStop} label={isEs ? 'Terminar sesión' : 'End session'} />
+      <StageNote>{escLabel}</StageNote>
+      {error && <StageNote tone="error">{error}</StageNote>}
+    </VoiceStage>
   );
 }
 

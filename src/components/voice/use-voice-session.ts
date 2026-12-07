@@ -239,8 +239,12 @@ interface VoiceSession {
   noteTyping: () => void;
   /** Send tool responses back to Gemini */
   sendToolResponse: (responses: FunctionResponse[]) => void;
-  /** AnalyserNode for tutor playback audio frequency data */
-  playbackAnalyser: AnalyserNode | null;
+  /**
+   * The tutor's playback AnalyserNode right now (null before the first audio
+   * and after a cut). A getter: the playback context is created and closed
+   * during the call, so a value read at render time goes stale.
+   */
+  getPlaybackAnalyser: () => AnalyserNode | null;
   /**
    * Text into the live conversation: `respond` asks the model to speak now,
    * otherwise it is context for its next turn. No-op when not connected.
@@ -1668,6 +1672,7 @@ export function useVoiceSession({
   }, [startMic, stopMic]);
 
   const micLastVoiceAt = useCallback(() => micActivityRef.current.lastVoiceAt, []);
+  const getPlaybackAnalyser = useCallback(() => playbackAnalyserRef.current, []);
   const micStatus = useCallback((): MicStatus => {
     const track = streamRef.current?.getAudioTracks()[0];
     return {
@@ -1791,7 +1796,7 @@ export function useVoiceSession({
     micStatus,
     noteTyping,
     sendToolResponse,
-    playbackAnalyser: playbackAnalyserRef.current,
+    getPlaybackAnalyser,
     sendText,
     lessonMemory,
   };

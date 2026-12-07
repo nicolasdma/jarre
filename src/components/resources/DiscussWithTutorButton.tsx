@@ -1,12 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Mic, MicOff, Loader2, Clock, RefreshCw } from 'lucide-react';
+import { Mic, MicOff, Loader2, RefreshCw } from 'lucide-react';
 import { useUnifiedVoiceSession, type ExplorationResult } from '@/components/voice/use-unified-voice-session';
-import { useAudioLevel } from '@/components/voice/use-audio-level';
-import { useTutorFrequency } from '@/components/voice/use-tutor-frequency';
-import { VoiceAuraOverlay } from '@/components/voice/voice-aura';
-import { TranscriptLine } from '@/components/voice/transcript-line';
+import { useVoiceOrbLevels } from '@/components/ai-orb';
+import { StageCaption, StageEndButton, StageNote, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
 import type { Language } from '@/lib/translations';
 
 interface DiscussWithTutorButtonProps {
@@ -30,9 +28,7 @@ export function DiscussWithTutorButton({
     onExplorationComplete: () => setShowResult(true),
   });
 
-  const audioLevel = useAudioLevel(session.stream);
-  const frequencyBands = useTutorFrequency(session.playbackAnalyser);
-  const [transcriptExpanded, setTranscriptExpanded] = useState(false);
+  const levels = useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser);
 
   const isDisabled = resourceStatus !== 'completed';
   const isActive = session.state === 'active' || session.state === 'connecting';
@@ -40,12 +36,6 @@ export function DiscussWithTutorButton({
   const explorationResult = session.result?.mode === 'exploration'
     ? session.result.explorationResult
     : null;
-
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
 
   if (session.state === 'error') {
     return (
@@ -120,16 +110,37 @@ export function DiscussWithTutorButton({
     );
   }
 
-  const tutorStateForAura = session.state === 'active' ? (session.tutorState ?? 'idle') : 'thinking';
+  const orbState = session.state === 'active' ? (session.tutorState ?? 'idle') : 'thinking';
+  const statusLabel = session.state === 'connecting'
+    ? (isEs ? 'Conectando...' : 'Connecting...')
+    : ({
+        idle: '',
+        listening: isEs ? 'Tu turno' : 'Your turn',
+        thinking: isEs ? 'Pensando...' : 'Thinking...',
+        speaking: isEs ? 'Tutor hablando' : 'Tutor speaking',
+      } as const)[session.tutorState ?? 'idle'];
 
   return (
-    <VoiceAuraOverlay
-      state={tutorStateForAura}
-      audioLevel={audioLevel}
-      frequencyBands={frequencyBands}
-      active={isActive}
-      className="flex flex-wrap items-center gap-4"
-    >
+    <div className="flex flex-wrap items-center gap-4">
+      {isActive && (
+        <VoiceStage
+          state={orbState}
+          levels={levels}
+          header={
+            <p className="pt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-white/50">
+              {isEs ? 'Discutir con tutor' : 'Discuss with tutor'}
+            </p>
+          }
+        >
+          <StageStatus label={statusLabel} elapsed={session.elapsed} />
+          {session.state === 'active' && (
+            <StageCaption transcript={session.transcript} userLabel={isEs ? 'Vos' : 'You'} modelLabel="Tutor" />
+          )}
+          <StageEndButton onClick={() => session.stop()} label={isEs ? 'Terminar sesión' : 'End session'} />
+          {session.error && <StageNote tone="error">{session.error}</StageNote>}
+        </VoiceStage>
+      )}
+
       <button
         onClick={() => {
           if (isActive) {
@@ -165,28 +176,9 @@ export function DiscussWithTutorButton({
         )}
       </button>
 
-      {isActive && (
-        <div className="flex items-center gap-2 text-sm text-j-text-secondary">
-          <Clock size={14} />
-          <span className="font-mono">{formatTime(session.elapsed)}</span>
-        </div>
-      )}
-
       {session.error && (
         <p className="text-xs text-j-error">{session.error}</p>
       )}
-
-      {/* Transcript line when active */}
-      {session.state === 'active' && session.transcript.length > 0 && (
-        <div className="w-full mt-3">
-          <TranscriptLine
-            lastLine={session.transcript[session.transcript.length - 1]}
-            fullTranscript={session.transcript}
-            expanded={transcriptExpanded}
-            onToggle={() => setTranscriptExpanded(prev => !prev)}
-          />
-        </div>
-      )}
-    </VoiceAuraOverlay>
+    </div>
   );
 }

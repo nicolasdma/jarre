@@ -1,12 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useUnifiedVoiceSession } from './use-unified-voice-session';
-import { VoiceAuraOverlay } from './voice-aura';
-import { TranscriptLine } from './transcript-line';
-import { useAudioLevel } from './use-audio-level';
-import { useTutorFrequency } from './use-tutor-frequency';
+import { useVoiceOrbLevels } from '@/components/ai-orb';
+import { StageCaption, StageEndButton, StageNote, StageStatus, VoiceStage } from './voice-stage';
 import type { Language } from '@/lib/translations';
 
 interface VoiceSessionOverlayProps {
@@ -20,11 +18,8 @@ interface VoiceSessionOverlayProps {
   };
 }
 
-function formatTime(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-}
+const PILL =
+  'min-h-[44px] rounded-full border border-white/20 bg-white/10 px-6 py-2.5 font-mono text-xs uppercase tracking-[0.15em] text-white backdrop-blur-md transition-colors hover:bg-white/20';
 
 function VoiceSessionContent({
   mode,
@@ -34,7 +29,6 @@ function VoiceSessionContent({
 }: VoiceSessionOverlayProps) {
   const isEs = language === 'es';
   const autoStarted = useRef(false);
-  const [transcriptExpanded, setTranscriptExpanded] = useState(false);
 
   const session = useUnifiedVoiceSession({
     mode,
@@ -42,8 +36,7 @@ function VoiceSessionContent({
     debateTopic,
   });
 
-  const audioLevel = useAudioLevel(session.stream);
-  const frequencyBands = useTutorFrequency(session.playbackAnalyser);
+  const levels = useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser);
 
   useEffect(() => {
     if (!autoStarted.current) {
@@ -53,7 +46,6 @@ function VoiceSessionContent({
   }, []);
 
   const { state, transcript } = session;
-  const lastLine = transcript.length > 0 ? transcript[transcript.length - 1] : null;
 
   const stateLabels: Record<string, { es: string; en: string }> = {
     idle: { es: 'Preparando...', en: 'Preparing...' },
@@ -69,106 +61,60 @@ function VoiceSessionContent({
   const isError = state === 'error';
   const isConnecting = state === 'idle' || state === 'loading' || state === 'connecting';
 
+  const header = (
+    <>
+      <p className="pt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-white/50">
+        {mode === 'freeform' ? (isEs ? 'Sesión libre' : 'Freeform session') : 'Debate'}
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          if (isActive) session.stop();
+          onClose();
+        }}
+        className="flex h-11 w-11 items-center justify-center rounded-full text-white/60 transition-colors hover:text-white"
+        aria-label={isEs ? 'Cerrar' : 'Close'}
+      >
+        <X size={22} />
+      </button>
+    </>
+  );
+
   return (
-    <VoiceAuraOverlay
-      state={isConnecting ? 'thinking' : session.tutorState}
-      audioLevel={audioLevel}
-      frequencyBands={frequencyBands}
-      active={isConnecting || isActive}
-      className="fixed inset-0 z-50 bg-j-bg"
-    >
-      <div className="flex flex-col items-center justify-center min-h-screen">
-        {/* Close button */}
-        <button
-          onClick={() => {
-            if (isActive) session.stop();
-            onClose();
-          }}
-          className="absolute top-6 right-6 p-3 text-j-text-tertiary hover:text-j-text transition-colors z-10"
-        >
-          <X size={24} />
+    <VoiceStage state={isConnecting ? 'thinking' : isActive ? session.tutorState : 'idle'} levels={levels} header={header}>
+      {mode === 'debate' && debateTopic && (
+        <p className="mb-3 text-center font-mono text-[11px] text-white/45">&quot;{debateTopic.position}&quot;</p>
+      )}
+
+      <StageStatus
+        label={stateLabels[state]?.[isEs ? 'es' : 'en'] || state}
+        elapsed={session.elapsed}
+        tone={isError ? 'alert' : 'normal'}
+      />
+
+      {isActive && <StageCaption transcript={transcript} userLabel={isEs ? 'Vos' : 'You'} modelLabel="Tutor" />}
+
+      {isError && session.error && <StageNote tone="error">{session.error}</StageNote>}
+
+      {isActive && <StageEndButton onClick={() => session.stop()} label={isEs ? 'Terminar sesión' : 'End session'} />}
+
+      {isDone && (
+        <button type="button" onClick={onClose} className={PILL}>
+          {isEs ? 'Cerrar' : 'Close'}
         </button>
+      )}
 
-        {/* Mode label */}
-        <p className="font-mono text-[10px] tracking-[0.3em] text-j-text-tertiary uppercase mb-8">
-          {mode === 'freeform'
-            ? (isEs ? 'Sesión Libre' : 'Freeform Session')
-            : (isEs ? 'Debate' : 'Debate')}
-        </p>
-
-        {/* Timer */}
-        <p className="font-mono text-6xl font-light text-j-text mb-4">
-          {formatTime(session.elapsed)}
-        </p>
-
-        {/* State label */}
-        <p className={`font-mono text-sm mb-12 ${isError ? 'text-j-error' : 'text-j-text-secondary'}`}>
-          {stateLabels[state]?.[isEs ? 'es' : 'en'] || state}
-        </p>
-
-        {/* Error message */}
-        {isError && session.error && (
-          <p className="text-sm text-j-error mb-8 max-w-md w-full px-4 sm:px-0 text-center">{session.error}</p>
-        )}
-
-        {/* Transcript line */}
-        {isActive && (
-          <div className="w-full max-w-md w-full px-4 sm:px-0 mb-8">
-            <TranscriptLine
-              lastLine={lastLine}
-              fullTranscript={transcript}
-              expanded={transcriptExpanded}
-              onToggle={() => setTranscriptExpanded(prev => !prev)}
-            />
-          </div>
-        )}
-
-        {/* Stop button */}
-        {isActive && (
-          <button
-            onClick={() => session.stop()}
-            className="px-8 py-4 bg-j-error/10 border border-j-error text-j-error rounded-full font-mono text-sm uppercase tracking-[0.15em] hover:bg-j-error/20 transition-colors"
-          >
-            {isEs ? 'Terminar sesión' : 'End session'}
+      {isError && (
+        <div className="mt-4 flex gap-3">
+          <button type="button" onClick={() => session.start()} className={PILL}>
+            {isEs ? 'Reintentar' : 'Retry'}
           </button>
-        )}
-
-        {/* Done state */}
-        {isDone && (
-          <button
-            onClick={onClose}
-            className="px-8 py-4 bg-j-accent/10 border border-j-accent text-j-accent rounded font-mono text-sm uppercase tracking-[0.15em] hover:bg-j-accent/20 transition-colors"
-          >
+          <button type="button" onClick={onClose} className={PILL}>
             {isEs ? 'Cerrar' : 'Close'}
           </button>
-        )}
-
-        {/* Error retry */}
-        {isError && (
-          <div className="flex gap-3">
-            <button
-              onClick={() => session.start()}
-              className="px-6 py-3 bg-j-accent/10 border border-j-accent text-j-accent rounded font-mono text-sm uppercase hover:bg-j-accent/20 transition-colors"
-            >
-              {isEs ? 'Reintentar' : 'Retry'}
-            </button>
-            <button
-              onClick={onClose}
-              className="px-6 py-3 border border-j-border text-j-text-secondary rounded font-mono text-sm uppercase hover:border-j-accent transition-colors"
-            >
-              {isEs ? 'Cerrar' : 'Close'}
-            </button>
-          </div>
-        )}
-
-        {/* Debate topic */}
-        {mode === 'debate' && debateTopic && (
-          <p className="absolute bottom-8 font-mono text-xs text-j-text-tertiary max-w-md w-full px-4 sm:px-0 text-center">
-            &quot;{debateTopic.position}&quot;
-          </p>
-        )}
-      </div>
-    </VoiceAuraOverlay>
+        </div>
+      )}
+    </VoiceStage>
   );
 }
 

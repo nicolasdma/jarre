@@ -20,6 +20,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useUnifiedVoiceSession } from '@/components/voice/use-unified-voice-session';
+import { useVoiceOrbLevels } from '@/components/ai-orb';
+import { StageCaption, StageEndButton, StageNote, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
 import {
   INTERVIEW_DEPTHS,
   INTERVIEW_STYLES,
@@ -89,8 +91,28 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     transcriptEnd.current?.scrollIntoView({ block: 'nearest' });
   }, [session.transcript]);
 
+  const levels = useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser);
+  const connecting = session.state === 'loading' || session.state === 'connecting';
+
   return (
     <div className="space-y-6" data-testid="interview-mode">
+      {live && (
+        <VoiceStage
+          state={connecting ? 'thinking' : session.tutorState}
+          levels={levels}
+          header={
+            <p className="pt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-white/50">
+              {setup.persona.name}
+            </p>
+          }
+        >
+          <StageStatus label={connecting ? 'Conectando…' : TUTOR_STATE_LABEL[session.tutorState]} elapsed={session.elapsed} />
+          <StageCaption transcript={session.transcript} userLabel={presentation ? 'Tú' : 'Vos'} modelLabel={setup.persona.name} />
+          <StageEndButton onClick={() => session.stop()} label="Terminar" />
+          <StageNote>Terminar</StageNote>
+          {session.error && <StageNote tone="error">{session.error}</StageNote>}
+        </VoiceStage>
+      )}
       <div className="space-y-1">
         <h1 className="text-2xl font-bold text-j-text">{presentation ? 'Simulacro de la presentación' : 'Simulacro de entrevista'}</h1>
         <p className="text-sm text-j-text-secondary">

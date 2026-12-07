@@ -15,8 +15,7 @@
 
 import { useEffect, useCallback, useState } from 'react';
 import { useUnifiedVoiceSession, type PracticeResult } from './use-unified-voice-session';
-import { useAudioLevel } from './use-audio-level';
-import { useTutorFrequency } from './use-tutor-frequency';
+import { useVoiceOrbLevels } from '@/components/ai-orb';
 import {
   VoiceConnectingPhase,
   VoiceActivePhase,
@@ -190,10 +189,9 @@ export function VoicePracticeFlow({
     concepts: concepts.map((c) => ({ id: c.id, name: c.name, definition: c.canonical_definition })),
   });
 
-  const { state, tutorState, error, elapsed, result, transcript, stream, playbackAnalyser } = session;
+  const { state, tutorState, error, elapsed, result, transcript, stream, getPlaybackAnalyser } = session;
   const practiceResult = result?.mode === 'practice' ? result.practiceResult : null;
-  const audioLevel = useAudioLevel(stream);
-  const frequencyBands = useTutorFrequency(playbackAnalyser);
+  const levels = useVoiceOrbLevels(stream, getPlaybackAnalyser);
 
   const handleDisconnect = useCallback(() => {
     session.stop();
@@ -417,8 +415,7 @@ export function VoicePracticeFlow({
         elapsed={elapsed}
         maxDurationSeconds={420}
         transcript={transcript}
-        audioLevel={audioLevel}
-        frequencyBands={frequencyBands}
+        levels={levels}
         error={error}
         statusLabels={{
           listening: t('yourTurn', language),
