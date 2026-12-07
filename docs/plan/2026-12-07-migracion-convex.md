@@ -396,6 +396,8 @@ Decisión: **Convex Auth v2 con Google.** Por qué:
 - Better Auth se rechaza hoy: integración sin 1.0 y con versión fijada. Se anota como reemplazo posible, porque el login queda detrás de un puerto (3.2).
 - La contraseña del dueño no se migra. Si la quiere conservar hace falta el componente de Resend y una cuenta de Resend. Es la decisión 2 de la sección 7.
 
+**Confirmado en la fase 0 (2026-12-07, dueño: "solo Google, sin pantallas de contraseña; si Convex Auth v2 está flojo, Clerk").** Se volvió a mirar contra el paquete instalado (`@convex-dev/auth` 2.1.0, la v2 estable desde el 2026-11-12; pide `next ^16` y `convex ^1.48`) leyendo su código, no solo la documentación: trae el proxy para Next 16 (`@convex-dev/auth/ssr/nextjs`), Google como componente propio, cookies httpOnly, renovación del token en el proxy y ayudantes de test para `convex-test`. El flujo de Google se ejercitó contra el backend local (inicio del flujo, rechazo de un origen de retorno ajeno, sesión, cierre de sesión que corta al instante). No se encontró nada flojo para este uso, así que Clerk no hace falta: sumaría una cuenta del dueño y sacaría a los usuarios de la base. Lo que no se pudo ejercitar sin credenciales reales de Google es la vuelta desde Google en un navegador: queda en el recorrido del dueño (5.6, paso 3).
+
 Cómo pasan los usuarios: se importan los 2 perfiles con su `id` de siempre y su email. En el primer ingreso con Google, `createUser` busca el perfil por email verificado y lo adopta. Un email que no está en la lista no puede crear usuario (`signIn` con lista permitida). Así la lista de cuentas permitidas se sigue cumpliendo y ningún dato de usuario cambia de dueño.
 
 ### 2.4 Migraciones reales
@@ -470,9 +472,15 @@ src/data/
   index.ts              DataAccess = { account, content, files, review, ... }
 
 src/auth/
-  port.ts               sessionUser(), signInWithGoogle(), signOut(), accessToken()
-  convex.ts             la implementación con Convex Auth
+  port.ts               los tipos: SessionUser, AuthSession, AuthActions
+  convex.ts             la implementación con Convex Auth, lado servidor
+  convex-client.tsx     la implementación, lado navegador (useAuth)
+  server.ts, client.ts  lo que importa el resto (proxy, layout, rutas /auth; componentes)
   session.ts            getSession(): { user, data }. Reemplaza a lib/supabase/session.ts
+  unmigrated.ts         el `supabase` que lanza "ruta sin migrar" (se borra en la limpieza)
+
+src/data/errors.ts      DataError con el código que tiró la función (401, 403, 404, 400 en errorResponse)
+src/data/testing/fake.ts  fakeData({ dominio: { metodo } }): DataAccess falso para tests de rutas
 ```
 
 Reglas:
@@ -500,7 +508,7 @@ Por qué no se sigue el paso final de la guía oficial (reescribir a `_id` y end
 
 Costo: se pierde el tipo `v.id('tabla')` en las referencias y cada lectura por clave pasa por un índice (un documento leído, igual que `db.get`). Las referencias se validan en las mutaciones (`getRow` falla si no existe).
 
-Único remapeo real: la identidad del login apunta al perfil (`user_profiles.auth_subject`). El `id` del usuario sigue siendo su UUID de siempre, así que `user_id` no cambia en ninguna fila y la lista de permitidos sigue igual.
+Único remapeo real: la identidad del login apunta al perfil. Como quedó en la fase 0: la tabla de usuarios de Convex Auth **es** `user_profiles` (`usersTable`), así que la sesión guarda el `_id` del perfil y no hace falta el campo `auth_subject`. Lo que se agregó a `user_profiles` es `email` (en minúsculas, con índice `by_email`): con él `createUser` adopta el perfil en el primer ingreso con Google. **El frente M tiene que cargar `email` desde `auth.users` al importar los perfiles**; sin eso el dueño y el invitado no pueden entrar. El `id` del usuario sigue siendo su UUID de siempre, así que `user_id` no cambia en ninguna fila y la lista de permitidos sigue igual.
 
 ### 3.4 Control de acceso: de RLS a funciones
 
@@ -702,6 +710,37 @@ Hecho cuando: `npm run typecheck`, `npm run lint` y `npm run test` pasan en `con
 
 No toca: ninguna ruta de `src/app/api/` (salvo lo que el tipo de `withAuth` obligue, que es nada: el campo `supabase` sigue), ningún archivo de `src/components/` fuera de `logout-button.tsx`.
 
+### 5.2.1 Fase 0 entregada (2026-12-07): qué quedó y qué cambió respecto de este plan
+
+Rama `convex`. Productores: `npm run typecheck`, `npm run test` (los dos proyectos), `npm run build`, `node scripts/migrate/progress.mjs`.
+
+Lo que cambió, con su porqué (la medición le ganó al plan):
+
+1. **`user_profiles.email` en vez de `auth_subject`** (3.3). La tabla de usuarios de Convex Auth es `user_profiles`.
+2. **El token de acceso dura 1 hora**, el máximo que firma Convex Auth (por defecto 60 s). Una ruta lee, llama a un modelo durante minutos y escribe con el mismo token; con 60 s esas escrituras fallarían. No es lo que mantiene viva la sesión: cada función lee la fila de la sesión, así que cerrar sesión corta en el acto (test en `tests/convex/auth.test.ts`).
+3. **El navegador abre una conexión a Convex**, solo para el login (iniciar el flujo de Google y saber si la sesión sigue viva). Los datos se siguen leyendo en el servidor. Por eso el CSP de `next.config.ts` suma el origen de Convex en `connect-src`.
+4. **`src/components/header.tsx` se tocó en la fase 0** (el plan decía que no): sin eso la cabecera lanzaba "ruta sin migrar" en toda página con sesión y no se cumplía "ver la cabecera con el perfil". Lee el perfil de `data.account` y muestra 0 tarjetas pendientes hasta que el frente C agregue `review.headerCounts()`. El archivo sigue siendo del frente C.
+5. **Un solo `DataAccess`** para usuario y servicio: cada adaptador recibe `{ user, service }` y elige con cuál llama cada método. `dataForService()` devuelve el mismo tipo sin usuario (los métodos de usuario fallan `unauthenticated`).
+6. **`convex/<dominio>.ts` existe vacío para los 16 dominios y `convex/migrate.ts`**, para que `convex/_generated/api.d.ts` ya los liste. Los frentes no levantan backend y no pueden regenerar ese archivo; así ninguno lo toca. Un frente que necesite un módulo nuevo lo pide.
+7. **El falso es por método, no por dominio**: `fakeData({ review: { due: async () => [...] } })`. Lo no simulado lanza con su nombre. Ningún frente edita `src/data/testing/fake.ts`.
+8. **Las páginas `signup`, `forgot-password` y `reset-password` y `/auth/callback` redirigen a `/login`** (solo Google). Las rutas nuevas del login son `POST /auth/signin`, `/auth/refresh` y `/auth/signout`.
+9. **`tsconfig.json` suma `allowImportingTsExtensions`**: los ayudantes de test de Convex Auth se publican como TypeScript.
+10. **`src/lib/db/` y `src/lib/xp.ts` no tenían dueño** en 5.3 (3 consultas y 1 RPC): quedan para el frente H. `progress.mjs` arranca en **367**, no 370: las 2 de la cabecera y la de `getProfile` ya salieron.
+11. **Los 3 errores de `npm run lint` son anteriores** (`e2e/tests/harness.ts`, `src/components/inline-quiz.tsx` y `src/components/voice/use-unified-voice-session.ts`, los tres de `react-hooks` y en archivos que esta rama no tocó, o sea iguales a `main` en `cddbec5`). La regla nueva de Convex no tiene ninguna falla; la de Supabase da avisos, uno por archivo sin migrar.
+12. **Riesgos anotados para el frente M**: una clave de un `jsonb` que empiece con `$` o `_`, o con caracteres fuera de ASCII, o un objeto de más de 16 niveles, no entra a Convex: el ensayo lo detecta. `phase` es texto y ordena como texto (`'10' < '2'`): quien ordene por fase lo hace en JS.
+13. **No ejercitado**: la vuelta desde Google en un navegador (hacen falta credenciales reales, 5.6 paso 3) y cualquier función con datos reales. La máquina estaba muy cargada al empezar (load 63 a 194), así que ningún tiempo de esta fase vale como medición.
+
+Cómo arranca cada frente (worktree propio desde `convex`, sin tocar `main`):
+
+```
+git -C ~/Desktop/_projects/jarre worktree add ~/Desktop/_projects/jarre-wt/<frente> -b convex-<frente> convex
+cd ~/Desktop/_projects/jarre-wt/<frente> && npm ci
+node scripts/migrate/progress.mjs --front <LETRA>     # sus archivos y lo que falta
+npm run test:convex                                    # sin backend
+```
+
+`<frente>` es `a` … `h`, `m`, `t`. Archivos compartidos cerrados, además de los de 5.1: `convex/_generated/*`, `convex/auth.ts`, `convex/users.ts`, `convex/convex.config.ts`, `src/data/errors.ts`, `src/data/testing/fake.ts`, `tests/convex/harness.ts`, `tests/convex/guards.test.ts`, `tests/guards/*`, `src/lib/api/errors.ts`, `src/proxy.ts`, `tsconfig.json`, `next.config.ts`, `scripts/migrate/progress.mjs`. El mapa de RLS lo edita cada frente solo en las filas de sus tablas.
+
 ### 5.3 Frentes en paralelo (después de la fase 0)
 
 Tamaños: S hasta 10 consultas, M hasta 45, L más de 45 o con lógica delicada. "Consultas" son los `.from(` medidos en los archivos del frente.
@@ -721,7 +760,7 @@ Tamaños: S hasta 10 consultas, M hasta 45, L más de 45 o con lógica delicada.
 
 Los 10 pueden correr a la vez: no comparten ningún archivo. Por la regla de pocos frentes del dueño, el orden sugerido es de a 3: primero A, B y M (dan datos y lecciones reales a los demás), después C, D y E, después F, G y H, y T en cualquier hueco.
 
-Cada frente es dueño, además de lo que lista su ficha, de: `convex/<dominio>.ts`, `src/data/ports/<dominio>.ts`, `src/data/convex/<dominio>.ts` y `tests/convex/<dominio>.test.ts`.
+Cada frente es dueño, además de lo que lista su ficha, de: `convex/<dominio>.ts`, `src/data/ports/<dominio>.ts`, `src/data/convex/<dominio>.ts` y `tests/convex/<dominio>.test.ts` (los tres primeros ya existen vacíos desde la fase 0). El dominio `account` (completo desde la fase 0) y `src/lib/db/`, `src/lib/xp.ts` son del frente H.
 
 **Definición de hecho común a los frentes A a H**:
 
@@ -848,7 +887,7 @@ Para la landing no se propone nada acá: su deployment no se toca. Si su tope de
 
 1. Crear el equipo y el proyecto de Convex y elegir el plan (decisión 1).
 2. Correr `rls_audit.sql` y `select * from pg_policies` en el editor SQL de Supabase y pasar la salida (fase 0).
-3. En Google Cloud: agregar la URL de retorno de Convex al cliente OAuth que hoy usa Supabase, y cargar el id y el secreto en Convex.
+3. En Google Cloud, en el cliente OAuth que hoy usa Supabase: agregar como URI de redireccionamiento autorizado `<URL de HTTP actions del deployment>/oauth/google/callback` (en la nube `https://<nombre>.convex.site/oauth/google/callback`; en local `http://127.0.0.1:3221/oauth/google/callback`). En Convex: `npx convex env set AUTH_GOOGLE_CLIENT_ID <id>`, `AUTH_GOOGLE_CLIENT_SECRET <secreto>`, `SITE_URL <origen de la app>` (la sesión solo puede volver a ese origen).
 4. Cargar en Vercel: `CONVEX_DEPLOY_KEY` (producción y preview), `NEXT_PUBLIC_CONVEX_URL`, `JARRE_SERVICE_KEY`. En Convex: `JARRE_SERVICE_KEY`, `ALLOWED_USER_IDS`.
 5. Cada push.
 6. El día del corte: no usar Jarre durante la ventana, entrar con Google y hacer el recorrido de 6.4.

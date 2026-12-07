@@ -5,7 +5,7 @@
   "private": true,
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=22.0.0",
     "npm": ">=10.0.0"
   },
   "scripts": {
@@ -22,6 +22,9 @@
     "engine": "tsx engine/src/server.ts",
     "engine:dev": "tsx watch engine/src/server.ts",
     "test": "vitest run",
+    "test:convex": "vitest run --project convex",
+    "convex:local": "CONVEX_AGENT_MODE=anonymous convex dev --local-cloud-port 3220 --local-site-port 3221",
+    "migrate:progress": "node scripts/migrate/progress.mjs",
     "curriculum:audit": "tsx scripts/audit-curriculum.ts",
     "curriculum:export-template": "tsx scripts/export-curriculum-template.ts",
     "e2e:up": "node e2e/scripts/up.mjs",
