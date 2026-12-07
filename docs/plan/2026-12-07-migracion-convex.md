@@ -856,6 +856,75 @@ Cada frente es dueño, además de lo que lista su ficha, de: `convex/<dominio>.t
 4. **Corte**: 4.5.
 5. **Limpieza** (una semana después del corte, un frente solo): todo lo de 3.8, borrar `convex/migrate.ts` y el `supabase` que lanza, pasar la regla de lint de Supabase a error, actualizar `CLAUDE.md`, `README.md` y `docs/ARCHITECTURE.md`. `scripts/migrate/export.ts` se conserva hasta que el dueño borre Supabase.
 
+### 5.4.1 Integración entregada (2026-12-07): qué quedó, qué midió y qué falta
+
+Rama `convex`. Productores: `npx tsc --noEmit`, `npx tsc --noEmit -p convex/tsconfig.json`, `npm run test:convex`, `npx vitest run`, `npx eslint`, `node scripts/migrate/progress.mjs`, `npm run build`, y el ensayo local de `docs/plan/2026-12-07-migracion-dryrun.md`. Los frentes A, B, M, C, D, E, G, H y F están fusionados, en ese orden; después de cada uno los seis chequeos dieron código 0 salvo el lint, que arrastró los 3 errores viejos hasta que se arreglaron al final. `progress.mjs` da 0. `main` no tenía commits nuevos respecto de `convex` (`git log convex..main` vacío: la rama salió de `cddbec5`, que ya trae el orbe de voz), así que traerlo no cambió nada.
+
+Lo que cambió respecto de este plan, con su porqué:
+
+1. **El `supabase` que lanza se borró en la integración**, no en la limpieza (5.4 paso 5): ya no lo pedía nadie. `withAuth` entrega `{ data, user, params, byokKeys }` y `getSession()` `{ user, forbidden, data }`. `src/auth/unmigrated.ts` no existe más.
+2. **La página `/learn/[resourceId]` seguía pasando el cliente viejo** a `loadLessonContent` y `toPracticeDrills` (no tenía `.from(`, así que `progress.mjs` no la contaba): con el puente del frente A habría fallado "ruta sin migrar" en producción. Ahora pasa `data`. Lo mismo `scripts/audit-curriculum.ts` y `scripts/export-curriculum-template.ts`, que usaban `createClient` de Supabase: usan `dataForService()`.
+3. **`src/lib/xp.ts` y `src/lib/db/queries/user.ts` se borraron**: después de fusionar los frentes no tenían ningún llamador (el XP se otorga dentro de las mutaciones y el idioma sale de `data.account`). `src/lib/db/token-usage.ts` pasó a `src/lib/token-usage.ts`. En `src/lib/db/` quedan `tables.ts` y `helpers.ts`, sin uso, para la limpieza.
+4. **Borrar una sección arrastra las filas del alumno como en Postgres** (`convex/model/content.ts`: `sectionHeldByEvaluation`, `releaseSectionLearnerRows`), al regenerar un curso (`convex/pipeline.ts`) y al quitar una sección con el seed (`convex/contentWrite.ts`): se borran sus anotaciones y sus sesiones de voz con transcripciones y evidencia; `section_id` queda nulo en `exercise_results` y en la evidencia restante. Una sección con una sesión de voz a la que apunta una evaluación no se borra, porque esa clave foránea no tenía ON DELETE y el DELETE fallaba. Índices nuevos: `by_section` en `section_annotations`, `exercise_results`, `learner_evidence` y `voice_sessions`, y `by_user_resource` en `voice_sessions` (lo usa `userResources.remove`, que antes recorría todas las sesiones del usuario). `voice_daily` no se descuenta al borrar sesiones: el tiempo ya se gastó.
+5. **`resources` gana `section_count` y `drill_count`** (se suma a 3.6.6). Medido: `screens:library` leía 1.099,9 kB por carga sin caché, la mitad por leer una sección entera y un drill por recurso para saber si existen; con los contadores lee 569,7 kB. Los mantiene `countLessonParts` en cada alta y baja de sección o drill, y la importación los calcula.
+6. **`learner_evidence.id` ya no tiene valor por defecto**: el campo es un número y quien inserta lo da (`convex/tutorMemory.ts`).
+
+**Ensayo local** (backend local en 3220/3221, datos reales de producción leídos una vez, load entre 7 y 39, así que los tiempos son orientativos):
+
+| Paso | Resultado | Productor |
+|---|---|---|
+| Exportar | 41 tablas, 17,8 MB de filas, 441 archivos, 173,2 MiB, 139 s. El primer intento falló en `token_usage: count failed` sin mensaje y el segundo pasó: el export no reintenta un conteo | `scripts/migrate/export.ts` |
+| En seco | 0 errores, 0 avisos, 247 lotes | `scripts/migrate/import.ts --report` |
+| Escribir | 43.588 documentos y 441 archivos (181,6 MB) en 33 s; `voice_transcripts` 32.559 filas en 163 lotes, 16 s | `import.ts --write --url http://127.0.0.1:3220` |
+| Verificar | todo coincide, 4,5 s | `scripts/migrate/verify.ts` |
+| Repetir | 0 nuevos, 0 cambiados, 0 subidos, 9 s | `import.ts --write` otra vez |
+| Build | código 0 | `npm run build` |
+| Lección real con sesión | `/learn/mural` (de `50-aprender/entrevistas/2026-12-mural`) responde 200 con su título y 11 URL de audio de Convex, una por drill; el audio baja (200, audio/mp4). Sin sesión redirige a `/login` | `next dev` más una sesión abierta en el backend local con `auth:public:_internal_dangerous_signIn` (Google no se puede ejercitar sin las credenciales del dueño) |
+| Lección grande | `seed-lesson.ts` con `3y-health-tecnica-repaso` (1,1 MB, 105 conceptos, 105 secciones, 176 quizzes, 210 tarjetas, 105 drills): 79 s la primera vez, 41 s la segunda sin cambios; la página responde 200 con 980 kB | `scripts/seed-lesson.ts`, `curl` |
+| Salida de etapa de 4 MB | 4.185.004 bytes guardados en 128 ms y leídos iguales en 86 ms | `data.pipeline.saveStageOutput` y `stageOutputs` contra el backend local |
+
+**Medición de costo** (5.4 paso 3). Cada número sale de `usageStats` de `npx convex logs --jsonl` sobre el backend local con los datos reales, con cachés vacías, una sesión del dueño. "En caché" son llamadas que Convex contestó sin leer.
+
+| Carga | Llamadas | En caché | Documentos | kB leídos | Qué lee |
+|---|---:|---:|---:|---:|---|
+| Biblioteca, primera vez | 4 | 1 | 1.102 | 580,5 | `screens:library` 569,7; cabecera 9,4; perfil 1,4 |
+| Biblioteca, sin cambios | 5 | 4 | 14 | 9,4 | solo la cabecera |
+| Lección (`sagan`), primera vez en el proceso de Next | 6 | 3 | 49 | 67,4 | `content:lesson` 56,8 |
+| Lección, ya en memoria | 6 | 4 | 17 | 11,0 | `content:lessonVersion` 1,6; cabecera 9,4 |
+| Lección grande (`3y-health-tecnica-repaso`), primera vez | 6 | 3 | 668 | 1.026,0 | `content:lesson` 1.015,9 |
+| `/review` | 5 | 3 | 29 | 19,0 | `review:sessionCounts` 9,6; cabecera 9,4 |
+| `/api/review/due` | 3 | 2 | 316 | 222,2 | `review:due` |
+| `/api/review/stats` | 3 | 2 | 796 | 565,5 | `review:stats` (todas las filas de repaso) |
+| Contexto de voz | 4 | 2 | 40 | 78,4 | `voice:sectionContext` |
+| Cabecera (en toda página) | 1 | 0 | 14 | 9,4 | `review:headerCounts`: nunca sale de caché porque depende de la hora |
+| `/mi-sistema` | 5 | 3 | 1.542 | 790,0 | `screens:miSistema` |
+
+Contra la estimación de 5.5: la lección chica y el contexto de voz dan menos de lo estimado (67 kB contra 0,3 a 0,6 MB; 78 kB contra 0,2 MB); la cabecera da 14 documentos y 9,4 kB, no 2 documentos; la lección más grande pasa 1 MB la primera vez que un proceso de Next la abre.
+
+Un mes como noviembre de 2026 (medido en el export: 16 días con actividad, 136 sesiones de voz, 1.933 líneas de transcripción) con estos supuestos, que no están medidos: 5 cargas de biblioteca sin caché y 60 páginas por día activo, una lección abierta por sesión de voz y una de cada tres en frío a 0,3 MB.
+
+| Recurso | Un mes así | Incluido en Starter | De dónde sale |
+|---|---|---|---|
+| Database I/O | unos 80 MB de lectura (biblioteca 46, lecciones 15, contexto de voz 11, cabecera 9); con el triple de uso, 250 MB | 1 GB | tabla de arriba por los supuestos |
+| Llamadas | menos de 10.000 | 1.000.000 | unas 5 por página (2 de sesión, perfil, cabecera y la lectura) |
+| Base de datos | 17,5 MB de documentos; el archivo del backend local pesa 112 MB con el historial de dos importaciones, que es una cota superior | 500 MB | informe en seco; `du` sobre `.convex/local` |
+| Archivos | 181,6 MB (441 audios) | 1 GB | `import.ts` |
+
+Costo esperado: sigue siendo 0 USD por mes. Lo que más pesa y se podría bajar después, sin urgencia: `review:stats` (565 kB por llamada, la pide la cabecera del cliente) y `screens:miSistema` (790 kB).
+
+**Decisiones del dueño que la integración solo midió**:
+
+- **Resumen de exploración**: con `canonical_definition` en la lista de conceptos el prompt de `/api/resources/exploration-summary` crece 227.822 caracteres con los 691 conceptos de hoy, unos 57.000 tokens a 4 caracteres por token (el frente F estimó 35.000), de 11.500 a 68.500 solo la lista. En `token_usage` no hay ninguna fila `exploration_summary` ni `insight_debate_topics` desde febrero de 2026: hoy esa ruta no gasta porque no se usa. Productor: `concepts.jsonl` y `token_usage.jsonl` del export. Queda el código de F.
+- **Tope de notas**: notas más lienzo, 1.000.000 bytes por documento (Postgres aceptaba 10 MB). Hoy `resource_notes` tiene 9 filas, 14,5 kB en total, la mayor de 2,7 kB (`resource_notes.jsonl` del export).
+- **`GET` y `PUT /api/notes/[resourceId]`** (las secciones) no tienen llamador en el cliente. `src/lib/lessons/translate-service.ts` tampoco tiene llamadores. Candidatos a borrar; no se borraron.
+
+**Lo que falta**:
+
+- Frente T: el arnés e2e (`e2e/scripts/up.mjs`, `run.mjs`, `e2e/lib/env.mjs`, `global-setup.ts`) sigue levantando Supabase local, y el CI. Para entrar sin Google en local sirve la misma mutación que usa `tests/convex/harness.ts` (`_internal_dangerous_signIn`), con las cookies `__convexAuthJWT` y `__convexAuthRefreshToken`.
+- Revisión de acceso (5.4 paso 2): la lectura del diff de `convex/` por un agente que no escribió ningún frente no se hizo.
+- Corte (4.5): además de 5.6, **`VOICE_SESSION_TOKEN_SECRET` tiene que estar definida en Vercel**: `src/lib/voice/session-write-token.ts` cae hoy a `SUPABASE_SECRET_KEY`, y sin ninguna de las dos la voz no abre. El esquema nuevo se despliega antes de importar: un deployment con recursos importados antes de `section_count` no acepta el esquema hasta reimportar `resources`.
+- Limpieza (3.8): `src/lib/supabase/`, `src/lib/db/`, los paquetes, las variables, el origen de Supabase en el CSP de `next.config.ts`, la regla de lint a error, `convex/migrate.ts`.
+
 ### 5.5 Convex recomendado y costo
 
 **Recomendación**: un equipo de Convex nuevo solo para Jarre, con un proyecto `jarre`, en plan **Starter**. Región de Estados Unidos (las otras cuestan 1,3 veces). Las funciones de Vercel en la región más cercana a la de Convex.
@@ -890,6 +959,7 @@ Para la landing no se propone nada acá: su deployment no se toca. Si su tope de
 3. En Google Cloud, en el cliente OAuth que hoy usa Supabase: agregar como URI de redireccionamiento autorizado `<URL de HTTP actions del deployment>/oauth/google/callback` (en la nube `https://<nombre>.convex.site/oauth/google/callback`; en local `http://127.0.0.1:3221/oauth/google/callback`). En Convex: `npx convex env set AUTH_GOOGLE_CLIENT_ID <id>`, `AUTH_GOOGLE_CLIENT_SECRET <secreto>`, `SITE_URL <origen de la app>` (la sesión solo puede volver a ese origen).
 4. Cargar en Vercel: `CONVEX_DEPLOY_KEY` (producción y preview), `NEXT_PUBLIC_CONVEX_URL`, `JARRE_SERVICE_KEY`. En Convex: `JARRE_SERVICE_KEY`, `ALLOWED_USER_IDS`.
 5. Cada push.
+4b. Cargar en Vercel `VOICE_SESSION_TOKEN_SECRET` (al menos 32 caracteres): hoy la firma del token de escritura de voz cae a `SUPABASE_SECRET_KEY`, que se va.
 6. El día del corte: no usar Jarre durante la ventana, entrar con Google y hacer el recorrido de 6.4.
 7. Cuando quiera borrar Supabase: el archivo de 4.6.
 
