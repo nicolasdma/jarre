@@ -11,7 +11,7 @@ node --env-file=$HOME/Desktop/_projects/jarre/.env.local node_modules/.bin/tsx s
 node_modules/.bin/tsx scripts/migrate/import.ts --from <esa carpeta> --report <archivo.md>
 ```
 
-`export.ts` leyó las 41 tablas vivas por PostgREST, los 2 usuarios de Auth (id, email, proveedores y fechas; sin hashes ni tokens) y bajó los 441 audios de `lesson-audio`. No leyó las 35 tablas muertas, ni `pipeline_jobs.stage_outputs` (el select nombra las columnas), ni el bucket `source-documents`. La carpeta quedó en el scratchpad de la sesión, fuera del repo, y se borró al terminar.
+`export.ts` leyó las 41 tablas vivas por PostgREST, los 2 usuarios de Auth (id, email, proveedores y fechas; sin hashes ni tokens) y bajó los 441 audios de `lesson-audio`. No leyó las 35 tablas muertas, ni `pipeline_jobs.stage_outputs` (el select nombra las columnas), ni el bucket `source-documents`. La carpeta quedó en el scratchpad de la sesión, fuera del repo; el agente no tuvo permiso para borrarla y la borra el dueño.
 
 `import.ts` sin `--write` es el ensayo en seco: transforma cada fila, la valida contra el validador de su tabla en `convex/schema.ts` (`validate` de convex-helpers, la misma regla que aplica Convex al insertar) y contra los topes de valores de Convex, chequea cada clave foránea y arma los lotes. No toca la red.
 
