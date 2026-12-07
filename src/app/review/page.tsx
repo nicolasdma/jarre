@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
 import { t, type Language } from '@/lib/translations';
-import { REVIEW_SESSION_CAP, todayStart } from '@/lib/review-scoring';
+import { countsNow, dueInSession } from '@/lib/review/counts';
 import { ReviewSession } from './review-session';
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ReviewPage() {
-  const { supabase, user } = await getSession();
+  const { data, user } = await getSession();
 
   if (!user) {
     redirect('/login');
@@ -21,32 +21,16 @@ export default async function ReviewPage() {
 
   preloadHeader();
 
-  // One round of parallel queries: the profile (shared with the header), the
-  // cards reviewed today (daily cap), the cards due now and the total.
-  const now = new Date().toISOString();
-  const [profile, { count: reviewedToday }, { count: due }, { count: totalCards }] = await Promise.all([
-    getProfile(),
-    supabase
-      .from('review_schedule')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .gte('last_reviewed_at', todayStart()),
-    supabase
-      .from('review_schedule')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .lte('next_review_at', now),
-    supabase
-      .from('review_schedule')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id),
-  ]);
+  // The profile (shared with the header) and one read of the counts: cards
+  // reviewed today (daily cap), due now and the stored total.
+  const [profile, counts] = await Promise.all([getProfile(), data.review.sessionCounts(countsNow())]);
 
   const lang = (profile?.language || 'es') as Language;
+  const reviewedToday = counts.reviewedToday;
+  const totalCards = counts.total;
 
   // Due cards, capped by what is left of today's session.
-  const dailyRemaining = Math.max(0, REVIEW_SESSION_CAP - (reviewedToday || 0));
-  const dueCount = dailyRemaining > 0 ? Math.min(due || 0, dailyRemaining) : 0;
+  const dueCount = dueInSession(counts);
 
   return (
     <div className="min-h-screen bg-j-bg">

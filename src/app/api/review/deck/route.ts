@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
 import { createLogger } from '@/lib/logger';
-import { parseMasteryLevel } from '@/lib/db/helpers';
+import { masteryLevelNumber } from '@/lib/review/map-review-cards';
 
 const log = createLogger('Review/Deck');
 
 interface DeckConcept {
   conceptId: string;
   conceptName: string;
-  phase: number;
+  phase: string;
   masteryLevel: number;
   isUnlocked: boolean;
   totalCards: number;
@@ -21,85 +20,43 @@ interface DeckConcept {
  * GET /api/review/deck
  * Returns deck overview: per-concept card counts, due status, and unlock state.
  */
-export const GET = withAuth(async (_request, { supabase, user }) => {
+export const GET = withAuth(async (_request, { data }) => {
   try {
     const now = new Date().toISOString();
 
-    // Four independent reads: one round trip instead of four in a row.
-    const [
-      { data: concepts, error: conceptError },
-      { data: progressRows },
-      { data: questionSchedules },
-      { data: cardSchedules },
-    ] = await Promise.all([
-      // Get all concepts with their phases
-      supabase
-        .from(TABLES.concepts)
-        .select('id, name, phase')
-        .order('phase', { ascending: true }),
-
-      // Get user's mastery levels
-      supabase
-        .from(TABLES.conceptProgress)
-        .select('concept_id, level')
-        .eq('user_id', user.id),
-
-      // Count total cards per concept (both question_bank + concept_cards in review_schedule)
-      // We need to do two queries: one for question_bank and one for concept_cards
-      supabase
-        .from(TABLES.reviewSchedule)
-        .select('question_id, next_review_at, question_bank!inner(concept_id)')
-        .eq('user_id', user.id)
-        .not('question_id', 'is', null),
-
-      supabase
-        .from(TABLES.reviewSchedule)
-        .select('card_id, next_review_at, concept_cards!inner(concept_id)')
-        .eq('user_id', user.id)
-        .not('card_id', 'is', null),
-    ]);
-
-    if (conceptError) {
-      log.error('Error fetching concepts:', conceptError);
+    // One read: every concept (in phase order), the user's mastery levels,
+    // and the concept and due date of every enrolled question and card.
+    let deckData;
+    try {
+      deckData = await data.review.deck();
+    } catch (error) {
+      log.error('Error fetching concepts:', error);
       return NextResponse.json({ error: 'Failed to fetch concepts' }, { status: 500 });
     }
+    const { concepts, levels, items } = deckData;
 
     const masteryMap = new Map<string, number>();
-    for (const row of (progressRows || [])) {
-      masteryMap.set(row.concept_id, parseMasteryLevel(row.level));
+    for (const row of levels) {
+      masteryMap.set(row.concept_id, masteryLevelNumber(row.level));
     }
 
     // Build per-concept counts
     const conceptStats = new Map<string, { total: number; due: number; nextDue: string | null }>();
 
-    for (const row of (questionSchedules || [])) {
-      const conceptId = (row.question_bank as any).concept_id;
+    for (const { conceptId, nextReviewAt } of items) {
       const stats = conceptStats.get(conceptId) || { total: 0, due: 0, nextDue: null };
       stats.total++;
-      if (row.next_review_at && row.next_review_at <= now) {
+      if (nextReviewAt && nextReviewAt <= now) {
         stats.due++;
       }
-      if (row.next_review_at && (!stats.nextDue || row.next_review_at < stats.nextDue)) {
-        stats.nextDue = row.next_review_at;
-      }
-      conceptStats.set(conceptId, stats);
-    }
-
-    for (const row of (cardSchedules || [])) {
-      const conceptId = (row.concept_cards as any).concept_id;
-      const stats = conceptStats.get(conceptId) || { total: 0, due: 0, nextDue: null };
-      stats.total++;
-      if (row.next_review_at && row.next_review_at <= now) {
-        stats.due++;
-      }
-      if (row.next_review_at && (!stats.nextDue || row.next_review_at < stats.nextDue)) {
-        stats.nextDue = row.next_review_at;
+      if (nextReviewAt && (!stats.nextDue || nextReviewAt < stats.nextDue)) {
+        stats.nextDue = nextReviewAt;
       }
       conceptStats.set(conceptId, stats);
     }
 
     // Build response
-    const deck: DeckConcept[] = (concepts || []).map(c => {
+    const deck: DeckConcept[] = concepts.map(c => {
       const mastery = masteryMap.get(c.id) ?? 0;
       const stats = conceptStats.get(c.id) || { total: 0, due: 0, nextDue: null };
       return {

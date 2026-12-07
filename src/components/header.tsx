@@ -5,6 +5,7 @@ import { LogoutButton } from '@/components/logout-button';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { MobileNav } from '@/components/mobile-nav';
 import { ScrollHeader } from '@/components/scroll-header';
+import { countsNow, dueInSession } from '@/lib/review/counts';
 import { t, type Language } from '@/lib/translations';
 
 interface HeaderProps {
@@ -13,24 +14,21 @@ interface HeaderProps {
 
 /**
  * What the header shows about the user: profile badges and how many cards are
- * due today. Read once per render. A page that renders the header calls
- * `preloadHeader()` first thing, so this runs alongside the page's own
- * queries instead of after them.
- *
- * The due count is 0 until front C adds `data.review.headerCounts()` (plan
- * 5.3): one stored document and one capped range instead of the two counts
- * this did against Supabase (due today, capped by REVIEW_SESSION_CAP minus
- * the cards reviewed since todayStart(), both in @/lib/review-scoring).
+ * due today. Read once per render, two reads at once: the profile and the
+ * review counts (reviewed today and due now, each read only up to the
+ * session cap). A page that renders the header calls `preloadHeader()` first
+ * thing, so these run alongside the page's own reads instead of after them.
  */
 const getHeaderData = cache(async () => {
-  const { user } = await getSession();
+  const { user, data } = await getSession();
   if (!user) return { user, lang: 'es' as Language, dueCount: 0, streakDays: 0, totalXp: 0, xpLevel: 1 };
 
-  const profile = await getProfile();
+  const [profile, counts] = await Promise.all([getProfile(), data.review.headerCounts(countsNow())]);
   return {
     user,
     lang: (profile?.language || 'es') as Language,
-    dueCount: 0,
+    // Due cards, capped by what is left of today's session.
+    dueCount: dueInSession(counts),
     streakDays: profile?.streak_days ?? 0,
     totalXp: profile?.total_xp ?? 0,
     xpLevel: profile?.xp_level ?? 1,

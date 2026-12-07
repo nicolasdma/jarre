@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
-import { parseMasteryLevel } from '@/lib/db/helpers';
 import { createLogger } from '@/lib/logger';
 
 const log = createLogger('Review/Enroll');
@@ -12,85 +10,30 @@ const log = createLogger('Review/Enroll');
  * for all concepts where the user has mastery >= 1.
  * Safe to call multiple times (skips already enrolled cards).
  */
-export const POST = withAuth(async (_request, { supabase, user }) => {
+export const POST = withAuth(async (_request, { data }) => {
   try {
-    // Get all concepts with mastery >= 1
-    const { data: progressRows } = await supabase
-      .from(TABLES.conceptProgress)
-      .select('concept_id, level')
-      .eq('user_id', user.id);
+    // One mutation: the active cards of every concept at level 1 or more,
+    // skipping the ones already enrolled (review_stats moves with them).
+    const { unlockedConcepts, activeCards, enrolled } = await data.review.enroll();
 
-    const unlockedConceptIds = (progressRows || [])
-      .filter(row => parseMasteryLevel(row.level) >= 1)
-      .map(row => row.concept_id);
-
-    if (unlockedConceptIds.length === 0) {
+    if (unlockedConcepts === 0) {
       return NextResponse.json({ enrolled: 0, message: 'No unlocked concepts' });
     }
 
-    // Get all active concept cards for unlocked concepts
-    const { data: cards } = await supabase
-      .from(TABLES.conceptCards)
-      .select('id, concept_id')
-      .in('concept_id', unlockedConceptIds)
-      .eq('is_active', true);
-
-    if (!cards || cards.length === 0) {
+    if (activeCards === 0) {
       return NextResponse.json({ enrolled: 0, message: 'No concept cards to enroll' });
     }
 
-    // Get already enrolled card IDs
-    const { data: existing } = await supabase
-      .from(TABLES.reviewSchedule)
-      .select('card_id')
-      .eq('user_id', user.id)
-      .not('card_id', 'is', null);
-
-    const enrolledIds = new Set((existing || []).map(e => e.card_id));
-    const now = new Date().toISOString();
-
-    const newEntries = cards
-      .filter(c => !enrolledIds.has(c.id))
-      .map(c => ({
-        user_id: user.id,
-        card_id: c.id,
-        ease_factor: 2.5,
-        interval_days: 0,
-        repetition_count: 0,
-        streak: 0,
-        correct_count: 0,
-        incorrect_count: 0,
-        next_review_at: now,
-        fsrs_state: 0,
-        fsrs_reps: 0,
-        fsrs_lapses: 0,
-      }));
-
-    if (newEntries.length === 0) {
+    if (enrolled === 0) {
       return NextResponse.json({ enrolled: 0, message: 'All cards already enrolled' });
     }
 
-    // Insert in batches of 50
-    let totalEnrolled = 0;
-    for (let i = 0; i < newEntries.length; i += 50) {
-      const batch = newEntries.slice(i, i + 50);
-      const { error } = await supabase
-        .from(TABLES.reviewSchedule)
-        .insert(batch);
-
-      if (error) {
-        log.error(`Error enrolling batch ${i / 50 + 1}:`, error);
-      } else {
-        totalEnrolled += batch.length;
-      }
-    }
-
-    log.info(`Retroactively enrolled ${totalEnrolled} concept cards for ${unlockedConceptIds.length} concepts`);
+    log.info(`Retroactively enrolled ${enrolled} concept cards for ${unlockedConcepts} concepts`);
 
     return NextResponse.json({
-      enrolled: totalEnrolled,
-      concepts: unlockedConceptIds.length,
-      message: `Enrolled ${totalEnrolled} concept cards`,
+      enrolled,
+      concepts: unlockedConcepts,
+      message: `Enrolled ${enrolled} concept cards`,
     });
   } catch (error) {
     log.error('Unexpected error:', error);
