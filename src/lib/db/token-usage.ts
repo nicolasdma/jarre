@@ -1,35 +1,27 @@
 /**
- * Token Usage Tracking
+ * Token usage tracking: fire-and-forget logging of the model tokens a request
+ * spent, which the spend caps of rate-limit.ts read back. Never throws:
+ * failures are logged and don't break the caller.
  *
- * Fire-and-forget utility to log DeepSeek token consumption.
- * Never throws — failures are logged but don't break the caller.
+ * The call shape did not change in the migration: `logTokenUsage({ userId,
+ * category, tokens })`. It records as the server (`dataForService()`), since
+ * only the server writes usage; a test or a caller that already holds a
+ * DataAccess passes it as the second argument.
  */
 
-import { createAdminClient } from '@/lib/supabase/server';
+import { dataForService, type DataAccess } from '@/data';
 import { createLogger } from '@/lib/logger';
-import { TABLES } from './tables';
 
 const log = createLogger('TokenUsage');
 
-export async function logTokenUsage(params: {
-  userId: string;
-  category: string;
-  tokens: number;
-}): Promise<void> {
+export async function logTokenUsage(
+  params: { userId: string; category: string; tokens: number },
+  data?: Pick<DataAccess, 'usage'>,
+): Promise<void> {
   if (params.tokens <= 0) return;
-
   try {
-    const supabase = createAdminClient();
-    const { error } = await supabase.from(TABLES.tokenUsage).insert({
-      user_id: params.userId,
-      category: params.category,
-      tokens: params.tokens,
-    });
-
-    if (error) {
-      log.warn(`Failed to log ${params.tokens} tokens (${params.category}):`, error.message);
-    }
+    await (data ?? dataForService()).usage.recordTokens(params.userId, params.category, params.tokens);
   } catch (err) {
-    log.warn('Token usage insert failed:', (err as Error).message);
+    log.warn(`Failed to log ${params.tokens} tokens (${params.category}):`, (err as Error).message);
   }
 }

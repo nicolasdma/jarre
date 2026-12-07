@@ -1,47 +1,51 @@
 /**
- * XP module — awards experience points via the award_xp RPC.
+ * XP: award experience points to a user. Total, level, daily goal and streak
+ * are updated atomically in one Convex mutation (`usage.awardXp`, a service
+ * function: the server decides what earns XP).
  *
- * Fire-and-forget safe: logs errors, never throws.
- * All XP is granted atomically in the database (streak + level included).
+ * Fire-and-forget safe: logs errors, never throws, except for a caller that
+ * was not converted (see below).
+ *
+ * Integration seam (front H, 2026-12-07): the first argument is a DataAccess
+ * (`ctx.data`, `getSession().data`, `dataForService()`). Routes not converted
+ * yet still pass the old `supabase`; that shape still compiles and throws
+ * "Ruta sin migrar" instead of silently awarding nothing. Once every caller
+ * passes `data`, `XpSource` becomes `Pick<DataAccess, 'usage'>`.
  */
 
+import { UnmigratedRouteError, type UnmigratedSupabase } from '@/auth/unmigrated';
+import type { DataAccess } from '@/data';
 import { createLogger } from '@/lib/logger';
 import type { XPResult } from '@/types';
 
 const log = createLogger('XP');
 
-/**
- * Award XP to a user. Returns the result or null on failure.
- * Safe to call fire-and-forget — errors are logged, never thrown.
- *
- * Accepts any Supabase client (server or client-side).
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type XpSource = Pick<DataAccess, 'usage'> | UnmigratedSupabase;
+
+/** Award XP to a user. Returns the result, or null on failure or when the user has no profile. */
 export async function awardXP(
-  supabase: { rpc: (...args: any[]) => any },
+  source: XpSource,
   userId: string,
   amount: number,
-  source: string,
-  sourceId?: string
+  xpSource: string,
+  sourceId?: string,
 ): Promise<XPResult | null> {
   try {
-    const { data, error } = await supabase.rpc('award_xp', {
-      p_user_id: userId,
-      p_xp_amount: amount,
-      p_source: source,
-      p_source_id: sourceId ?? null,
-    });
-
-    if (error) {
-      log.error(`Failed to award ${amount} XP (${source}):`, error);
+    const result = await (source as Pick<DataAccess, 'usage'>).usage.awardXp(
+      userId,
+      amount,
+      xpSource,
+      sourceId ?? null,
+    );
+    if (!result) {
+      log.error(`Failed to award ${amount} XP (${xpSource}): no profile`);
       return null;
     }
-
-    const result = data as XPResult;
-    log.info(`Awarded ${amount} XP (${source}) → total=${result.totalXp}, level=${result.xpLevel}`);
+    log.info(`Awarded ${amount} XP (${xpSource}) → total=${result.totalXp}, level=${result.xpLevel}`);
     return result;
   } catch (err) {
-    log.error(`Unexpected error awarding XP (${source}):`, err);
+    if (err instanceof UnmigratedRouteError) throw err;
+    log.error(`Unexpected error awarding XP (${xpSource}):`, err);
     return null;
   }
 }
