@@ -44,7 +44,7 @@ describe('OrbSimulation', () => {
 
   it('is born small and swells into place', () => {
     const sim = new OrbSimulation('idle');
-    expect(sim.frame.scale).toBeLessThan(0.7);
+    expect(sim.frame.scale).toBeLessThan(0.9);
     run(sim, 2);
     expect(sim.frame.scale).toBeGreaterThan(0.95);
   });
@@ -53,9 +53,11 @@ describe('OrbSimulation', () => {
     const speaking = new OrbSimulation('speaking');
     run(speaking, 2);
     const quiet = speaking.frame.scale;
-    run(speaking, 0.1, { input: 0, output: 0.8, low: 0.5, mid: 0.5, high: 0.3 });
+    run(speaking, 0.4, { input: 0, output: 0.8, low: 0.5, mid: 0.5, high: 0.3 });
     expect(speaking.frame.energy).toBeGreaterThan(0.5);
-    expect(speaking.frame.scale).toBeGreaterThan(quiet + 0.04);
+    // A calm swell, never a punch: a few percent.
+    expect(speaking.frame.scale).toBeGreaterThan(quiet + 0.015);
+    expect(speaking.frame.scale).toBeLessThan(quiet + 0.08);
 
     const ignoresPerson = new OrbSimulation('speaking');
     run(ignoresPerson, 2);
@@ -81,7 +83,7 @@ describe('OrbSimulation', () => {
     const sim = new OrbSimulation('speaking');
     run(sim, 2);
     run(sim, 0.3, { input: 0, output: 0.9, low: 0.5, mid: 0.5, high: 0.3 });
-    run(sim, 1.5);
+    run(sim, 2);
     expect(sim.frame.energy).toBeLessThan(0.02);
   });
 

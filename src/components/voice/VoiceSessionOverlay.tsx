@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useUnifiedVoiceSession } from './use-unified-voice-session';
 import { useVoiceOrbLevels } from '@/components/ai-orb';
-import { StageCaption, StageEndButton, StageNote, StageStatus, VoiceStage } from './voice-stage';
+import { StageCaption, StageEndButton, StageLabel, StageNote, StageStatus, VoiceStage } from './voice-stage';
 import type { Language } from '@/lib/translations';
 
 interface VoiceSessionOverlayProps {
@@ -19,7 +19,7 @@ interface VoiceSessionOverlayProps {
 }
 
 const PILL =
-  'min-h-[44px] rounded-full border border-white/20 bg-white/10 px-6 py-2.5 font-mono text-xs uppercase tracking-[0.15em] text-white backdrop-blur-md transition-colors hover:bg-white/20';
+  'min-h-[44px] rounded-full bg-white/[0.07] ring-1 ring-white/10 px-6 py-2.5 text-[13px] font-medium text-white/85 transition-colors hover:bg-white/15';
 
 function VoiceSessionContent({
   mode,
@@ -63,9 +63,9 @@ function VoiceSessionContent({
 
   const header = (
     <>
-      <p className="pt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-white/50">
+      <StageLabel>
         {mode === 'freeform' ? (isEs ? 'Sesión libre' : 'Freeform session') : 'Debate'}
-      </p>
+      </StageLabel>
       <button
         type="button"
         onClick={() => {
@@ -83,7 +83,7 @@ function VoiceSessionContent({
   return (
     <VoiceStage state={isConnecting ? 'thinking' : isActive ? session.tutorState : 'idle'} levels={levels} header={header}>
       {mode === 'debate' && debateTopic && (
-        <p className="mb-3 text-center font-mono text-[11px] text-white/45">&quot;{debateTopic.position}&quot;</p>
+        <p className="mb-3 text-center text-[13px] text-white/40">&quot;{debateTopic.position}&quot;</p>
       )}
 
       <StageStatus

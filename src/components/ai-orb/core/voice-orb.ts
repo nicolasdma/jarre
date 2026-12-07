@@ -1,6 +1,7 @@
 /**
- * mountVoiceOrb: the AI's face. One call puts a full-bleed, audio-reactive
- * liquid orb inside any element, and returns a small controller.
+ * mountVoiceOrb: the AI's face. One call puts a calm, audio-reactive orb
+ * (a flat circle of drifting clouds, or a pearl of light) inside any element,
+ * and returns a small controller.
  *
  *   const orb = mountVoiceOrb(el, { state: 'idle', levels });
  *   orb.setState('speaking');
@@ -13,15 +14,21 @@
  */
 
 import { emptyLevels, type OrbLevelsSource } from './levels';
-import { resolvePalette, type VoiceOrbPalette } from './palette';
+import { ORB_STYLES, PEARL_PALETTE, AMBER_PALETTE, resolvePalette, type OrbStyleId, type VoiceOrbPalette } from './palette';
 import { OrbSimulation, type VoiceOrbState } from './simulation';
 import { WebGLOrbRenderer, type OrbLayout } from './webgl-renderer';
 import { CssOrbRenderer } from './css-renderer';
+import type { VoiceOrbLook } from './shader';
 
 export interface VoiceOrbOptions {
   state?: VoiceOrbState;
   /** Called once per frame to read audio levels. Omit for a silent orb. */
   levels?: OrbLevelsSource | null;
+  /** A ready design: 'a' amber sky (default), 'b' tide sky, 'c' pearl. Read once, at mount. */
+  style?: OrbStyleId;
+  /** The material, if not using `style`: 'sky' or 'pearl'. Read once, at mount. */
+  look?: VoiceOrbLook;
+  /** Colors over the style's own. */
   palette?: Partial<VoiceOrbPalette>;
   /** Size and position. Default: centered, a third of the short side as radius. */
   layout?: Partial<OrbLayout>;
@@ -71,7 +78,7 @@ export interface VoiceOrbController {
   destroy(): void;
 }
 
-const DEFAULT_LAYOUT: OrbLayout = { radius: 0.32, x: 0.5, y: 0.5 };
+const DEFAULT_LAYOUT: OrbLayout = { radius: 0.26, x: 0.5, y: 0.5 };
 const WINDOW = 120;
 /** Below ~45 fps for this long, the internal resolution steps down. */
 const SLOW_INTERVAL_MS = 22;
@@ -95,7 +102,10 @@ export function mountVoiceOrb(container: HTMLElement, options: VoiceOrbOptions =
   const isReduced = () => (reducedSetting === 'auto' ? !!motionQuery?.matches : reducedSetting);
 
   const sim = new OrbSimulation(options.state ?? 'idle', { reducedMotion: isReduced() });
-  let palette = resolvePalette(options.palette);
+  const style = options.style ? ORB_STYLES[options.style] : null;
+  const look: VoiceOrbLook = style?.look ?? options.look ?? 'sky';
+  const basePalette = style?.palette ?? (look === 'pearl' ? PEARL_PALETTE : AMBER_PALETTE);
+  let palette = resolvePalette(options.palette, basePalette);
   let layout: OrbLayout = { ...DEFAULT_LAYOUT, ...(options.layout ?? {}) };
   let levelsSource: OrbLevelsSource | null = options.levels ?? null;
   const levels = emptyLevels();
@@ -113,11 +123,11 @@ export function mountVoiceOrb(container: HTMLElement, options: VoiceOrbOptions =
     canvas.setAttribute('data-voice-orb', 'webgl2');
     canvas.setAttribute('aria-hidden', 'true');
     Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' });
-    gl = WebGLOrbRenderer.create(canvas, palette);
+    gl = WebGLOrbRenderer.create(canvas, palette, look);
     if (gl) container.appendChild(canvas);
     else canvas = null;
   }
-  if (!gl) css = new CssOrbRenderer(container, palette);
+  if (!gl) css = new CssOrbRenderer(container, palette, look);
   const rendererKind: 'webgl2' | 'css' = gl ? 'webgl2' : 'css';
 
   // ---- Size ----
@@ -279,7 +289,7 @@ export function mountVoiceOrb(container: HTMLElement, options: VoiceOrbOptions =
       if (!running) renderOnce();
     },
     setPalette(next) {
-      palette = resolvePalette(next);
+      palette = resolvePalette(next, basePalette);
       gl?.setPalette(palette);
       css?.setPalette(palette);
       if (!running) renderOnce();

@@ -3,7 +3,7 @@
  * Uniform locations are looked up once; a frame only sets floats.
  */
 
-import { FRAGMENT_SHADER, VERTEX_SHADER } from './shader';
+import { FRAGMENT_SHADERS, VERTEX_SHADER, type VoiceOrbLook } from './shader';
 import { hexToRgb, type VoiceOrbPalette } from './palette';
 import type { OrbFrame } from './simulation';
 
@@ -43,7 +43,7 @@ export class WebGLOrbRenderer {
   private paletteDirty = true;
   private dither = 0;
 
-  static create(canvas: HTMLCanvasElement, palette: VoiceOrbPalette): WebGLOrbRenderer | null {
+  static create(canvas: HTMLCanvasElement, palette: VoiceOrbPalette, look: VoiceOrbLook = 'sky'): WebGLOrbRenderer | null {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
@@ -54,7 +54,7 @@ export class WebGLOrbRenderer {
       powerPreference: 'default',
     });
     if (!gl) return null;
-    const renderer = new WebGLOrbRenderer(gl, palette);
+    const renderer = new WebGLOrbRenderer(gl, palette, FRAGMENT_SHADERS[look]);
     try {
       renderer.init();
     } catch {
@@ -63,16 +63,19 @@ export class WebGLOrbRenderer {
     return renderer;
   }
 
-  private constructor(gl: WebGL2RenderingContext, palette: VoiceOrbPalette) {
+  private fragment: string;
+
+  private constructor(gl: WebGL2RenderingContext, palette: VoiceOrbPalette, fragment: string) {
     this.gl = gl;
     this.palette = palette;
+    this.fragment = fragment;
   }
 
   /** Builds the program. Called again after a lost context is restored. */
   init(): void {
     const gl = this.gl;
     const vs = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fs = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    const fs = compile(gl, gl.FRAGMENT_SHADER, this.fragment);
     const program = gl.createProgram();
     if (!program) throw new Error('voice-orb: createProgram failed');
     gl.attachShader(program, vs);

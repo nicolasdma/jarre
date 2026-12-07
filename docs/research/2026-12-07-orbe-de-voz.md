@@ -1,32 +1,43 @@
 # Orbe de voz: la identidad visual de la IA en una conversación
 
-Fecha: 2026-12-07. Reemplaza las líneas de `voice-aura/` por una bola líquida a pantalla completa (`src/components/ai-orb/`, `src/components/voice/voice-stage.tsx`).
+Fecha: 2026-12-07. Reemplaza las líneas de `voice-aura/` por un orbe a pantalla completa (`src/components/ai-orb/`, `src/components/voice/voice-stage.tsx`). Segunda vuelta el mismo día: el dueño juzgó la primera "muy feita" y pidió algo más elegante y minimalista, "digno de Vercel, basement.studio o Apple"; la referencia pasó a ser el orbe del modo de voz avanzado de ChatGPT.
+
+## Qué es "elegante" acá
+
+- **Vercel**: casi negro y blanco, un solo acento, tipografía Geist chica y callada; nada compite con el contenido.
+- **basement.studio**: WebGL de oficio, pero un solo efecto bien hecho y movimiento sutil, nunca varios a la vez.
+- **Apple**: calidad de material y luz suave; los estados cambian por matices, no por saltos de color.
+- **El orbe de ChatGPT (modo de voz avanzado)**: un círculo plano de borde nítido, sin halo ni brillo, sobre casi negro; adentro nubes suaves que derivan de un tope pálido a un fondo saturado en diagonal. Con la voz, las nubes corren y se aclaran y el círculo crece apenas. Captura del dueño y https://aiadvances.org/chatgpts-advanced-voice-mode-is-here-my-first-impressions-df92a1b36b52. Se toma el lenguaje, no su paleta: los colores son de Jarre.
+- **Por lo tanto**: un objeto chico con aire alrededor (radio 0,30 del lado corto en el teléfono, 0,20 en el escritorio), un solo material, sin borde iridiscente ni halo ni cambios de tinte entre estados, degradados con dither, movimiento lento y amortiguado (el nivel sigue frases, no sílabas: ataque 0,09 s, caída 0,42 s, el tamaño se mueve unos pocos por ciento).
+- **Lo que se sacó de la primera vuelta**: el borde de película fina, el halo, la iridiscencia, el viraje teal/naranja por estado, el patadón por sílaba y el rebote del resorte.
 
 ## Qué hace el estado del arte (2025-2026)
 
 - **LiveKit Agents UI** publica la receta de su visualizador por estados: en reposo intensidad 0,3 y velocidad 1; escuchando, pulso 0,5-0,8 a velocidad 2,5; pensando, pulso 0,25-0,5 a velocidad 4; hablando, intensidad 0,3 + 0,7 × volumen; FFT de 512 con suavizado 0,55, y los valores animados con resortes, no saltando. https://docs.livekit.io/frontends/agents-ui/audio-visualizer/custom/
-- **Codrops (junio 2025)**: una esfera desplazada con ruido simplex y brillo de fresnel, el volumen de Web Audio empujando la amplitud. https://tympanus.net/codrops/2025/06/18/coding-a-3d-audio-visualizer-with-three-js-gsap-web-audio-api/
-- **Foro de three.js** (metal líquido que reacciona al audio): desplazar sobre la normal con ruido y escalar por banda de frecuencia; el ruido directo por frecuencia queda nervioso, hay que suavizarlo. https://discourse.threejs.org/t/i-am-stuck-building-a-liquid-metal-audio-visualizer-can-you-help-me-out/69144
-- **Google, "Illustrating the Gemini app"**: los degradados son el lenguaje de la IA; se concentran cuando escucha y se difunden cuando piensa, y ondulan con la voz. https://design.google/library/gemini-ai-visual-design · el rediseño de 2026: https://9to5google.com/2026/01/17/gemini-gradient-design/
-- **Siri (Apple Intelligence)**: el brillo responde a la voz real, no a un pulso aleatorio; eso es lo que lo hace sentirse vivo. https://www.techradar.com/phones/ios/the-next-siri-will-make-it-look-like-youre-squishing-your-phone-and-other-secrets-of-apple-intelligence-you-may-have-missed
-- **Orbes de voz en React** (Medium, 21st.dev): los mismos cuatro estados (reposo, escucha, piensa, habla), el nivel con envolvente de ataque rápido y caída lenta. https://medium.com/@therealmilesjackson/building-a-voice-reactive-orb-in-react-audio-visualization-for-voice-assistants-2bee12797b93 · https://21st.dev/@aqualang89/components/voice-orb/speaking-state
-- La técnica del modo voz de ChatGPT no es pública: se toma la idea (una forma líquida que respira y habla), nunca su look ni sus colores.
+- **Google, "Illustrating the Gemini app"**: los degradados son el lenguaje de la IA; se concentran cuando escucha y se difunden cuando piensa. https://design.google/library/gemini-ai-visual-design
+- **Siri (Apple Intelligence)**: el brillo responde a la voz real, no a un pulso aleatorio. https://www.techradar.com/phones/ios/the-next-siri-will-make-it-look-like-youre-squishing-your-phone-and-other-secrets-of-apple-intelligence-you-may-have-missed (se toma solo eso: nada del look de Siri).
+- **Orbes de voz en React** (Medium, 21st.dev): los mismos cuatro estados, el nivel con envolvente de ataque rápido y caída lenta. https://medium.com/@therealmilesjackson/building-a-voice-reactive-orb-in-react-audio-visualization-for-voice-assistants-2bee12797b93
+- La técnica del orbe de ChatGPT no es pública: se reprodujo su lenguaje con ruido propio, no su código ni sus colores.
 
-## Qué se adoptó y por qué
+## Qué se construyó
 
-- **WebGL2 crudo, un solo triángulo y todo en el fragment shader** (sin three.js): ruido simplex 3D sobre una esfera analítica, con *domain warping* para que se lea como tinta que se pliega adentro de un volumen; borde de película fina (fresnel) para el vidrio; halo que crece con la energía. Sin `atan`, así no hay costura en el borde; dither triangular contra el banding en los degradados oscuros.
-- **Los estados de LiveKit, adaptados**: cada estado escucha su propia voz (escucha → el micrófono, habla → la voz de la IA, piensa → nada, un remolino interior). Los estados se funden (τ 0,4 s), las fases se integran (un cambio de velocidad nunca salta) y el tamaño va en un resorte con un leve rebote líquido. Las sílabas patean (inicio sobre la envolvente lenta), así se ve hablar, no solo "más grande".
-- **Paleta propia de Jarre**: teal profundo y el naranja de acento (`#f6833b`), con iridiscencia violeta solo en el borde. Escuchando tira a teal, hablando a naranja.
-- **Audio sin capturar dos veces**: el nivel del usuario sale de un analizador sobre el mismo `MediaStream` que ya abrió la sesión; el de la IA, de un getter al analizador de reproducción (el contexto se crea y se cierra durante la llamada, un valor leído en el render queda viejo).
-- **Rendimiento**: DPR tope 1,5, resolución interna que baja sola (hasta 0,55) si los cuadros se atrasan respecto del mejor intervalo del propio display, pausa con la pestaña oculta o fuera de pantalla, cero asignaciones por cuadro. `prefers-reduced-motion` frena todo a 0,15 y casi no escucha; sin WebGL2, un orbe de degradados en CSS.
+- **WebGL2 crudo, un solo triángulo, todo en el fragment shader** (sin three.js). Dos "looks" con los mismos uniforms, el mismo ruido y el mismo acabado con dither triangular:
+  - `sky`: el círculo plano. Nubes de simplex 3D con *domain warping* suave que derivan sobre una pendiente diagonal pálida arriba y saturada abajo, una nube clara sobre la frontera entre masas; borde de 1,2 px con antialias y nada afuera.
+  - `pearl`: una esfera mate de luz, monocroma, con un terminador ancho, un flujo leve bajo la superficie y un contraluz tenue en el borde en sombra.
+- **Tres variantes** (`ORB_STYLES`, opción `style`): **A, cielo ámbar** (look `sky`, crema a naranja de Jarre, la principal), **B, cielo marea** (look `sky`, blanco a teal), **C, perla** (look `pearl`, gris casi blanco sobre negro).
+- **Estados por matices**: reposo respira (0,12 Hz, ~1 %); escuchando y hablando, la voz de cada uno acelera las nubes, las aclara un 5 % y agranda el círculo unos pocos por ciento; pensando, el cielo gira lento y se achica apenas. Los estados se funden (τ 0,6 s), las fases se integran (un cambio de velocidad nunca salta), el tamaño va en un resorte sin rebote visible (ζ ≈ 0,75).
+- **Pantalla**: Geist, todo chico y callado (estado en 13 px al 50 %, la última línea en 17 px, el botón de terminar de 48 px en vidrio, sin rojo), dentro de las safe areas.
+- **Audio sin capturar dos veces**: el nivel del usuario sale de un analizador sobre el mismo `MediaStream` de la sesión; el de la IA, de un getter al analizador de reproducción.
+- **Rendimiento**: DPR tope 1,5, resolución interna que baja sola (hasta 0,55) si los cuadros se atrasan, pausa con la pestaña oculta o fuera de pantalla, cero asignaciones por cuadro. `prefers-reduced-motion` frena todo a 0,15 y casi no escucha; sin WebGL2, un orbe en CSS del mismo look (degradado lineal con nubes de gradientes radiales, o la perla radial).
 
-## Medición (2026-12-07)
+## Medición (2026-12-07, segunda vuelta)
 
-`benchmark(60)` del controlador (un `readPixels` por cuadro, así el tiempo incluye la GPU), Chromium headless con ANGLE sobre Metal, MacBook Pro M1 Pro, load ~19; script en el scratchpad de la sesión (`orb-shots.mjs`), una pestaña por vez:
+`benchmark(60)` del controlador (un `readPixels` por cuadro, así el tiempo incluye la GPU), Chromium headless con ANGLE sobre Metal, MacBook Pro M1 Pro, load 3,4, estado hablando con la voz de muestra; script en el scratchpad de la sesión (`orb-shots.mjs`), una pestaña por vez:
 
-| Pantalla | Buffer | ms por cuadro (GPU) | CPU por cuadro |
-|---|---|---|---|
-| Escritorio 1440x900 @2x | 2160x1350 (DPR 1,5) | 1,9 a 2,3 | 0,05 a 0,07 ms |
-| Teléfono 390x844 @3x | 585x1266 (DPR 1,5) | 1,5 a 3,0 | 0,05 a 0,06 ms |
+| Variante | Escritorio 1440x900 (buffer 2160x1350) | Teléfono 390x844 (buffer 585x1266) |
+|---|---|---|
+| A · cielo ámbar | 1,67 ms GPU · 0,065 ms CPU | 0,87 ms GPU · 0,053 ms CPU |
+| B · cielo marea | 1,62 ms GPU · 0,051 ms CPU | 0,88 ms GPU · 0,053 ms CPU |
+| C · perla | 1,39 ms GPU · 0,071 ms CPU | 0,69 ms GPU · 0,059 ms CPU |
 
-Intervalo medio 16,7 ms (p95 17,7) en todos los estados: 60 fps sin bajar la resolución. No se midió en un iPhone real: el tope de DPR y la resolución adaptativa están para eso.
+Intervalo medio 16,7 ms (p95 17,7) en todas: 60 fps sin bajar la resolución. No se midió en un iPhone real: el tope de DPR y la resolución adaptativa están para eso.

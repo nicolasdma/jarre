@@ -4,17 +4,20 @@
  * DEV ONLY: the voice stage with the orb, driven by a synthetic voice (or a
  * real mic, or any audio file), to look at every state without calling an AI.
  *
- * URL params: ?state=idle|listening|thinking|speaking, ?auto=1 (cycle the
- * states), ?reduced=1 (reduced motion), ?fallback=1 (the CSS orb, no WebGL).
+ * URL params: ?v=a|b|c (the design), ?state=idle|listening|thinking|speaking,
+ * ?auto=1 (cycle the states), ?reduced=1 (reduced motion), ?fallback=1 (the
+ * CSS orb, no WebGL), ?stats=1 (frame timing).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { VoiceStage } from '@/components/voice/voice-stage';
+import { StageLabel, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
 import {
   createAnalyserLevels,
   createStreamAnalyser,
   ORB_STATES,
+  ORB_STYLES,
+  type OrbStyleId,
   type VoiceOrbController,
   type VoiceOrbState,
 } from '@/components/ai-orb';
@@ -34,6 +37,23 @@ const LABEL: Record<VoiceOrbState, string> = {
   thinking: 'Pensando…',
   speaking: 'Hablando',
 };
+
+const STATE_NAME: Record<VoiceOrbState, string> = {
+  idle: 'Reposo',
+  listening: 'Escucha',
+  thinking: 'Piensa',
+  speaking: 'Habla',
+};
+
+const VARIANT_NAME: Record<OrbStyleId, string> = {
+  a: 'A · Cielo ámbar',
+  b: 'B · Cielo marea',
+  c: 'C · Perla',
+};
+
+function isVariant(v: string | null): v is OrbStyleId {
+  return !!v && v in ORB_STYLES;
+}
 
 const CAPTION: Record<VoiceOrbState, string> = {
   idle: '',
@@ -62,6 +82,9 @@ export function OrbPreview() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [stats, setStats] = useState('');
   const [started, setStarted] = useState(false);
+  const initialVariant = params.get('v');
+  const [variant, setVariant] = useState<OrbStyleId>(isVariant(initialVariant) ? initialVariant : 'a');
+  const showStats = params.get('stats') === '1';
 
   const audioRef = useRef<Audio | null>(null);
   const micRef = useRef<{ analyser: AnalyserNode; dispose: () => void; stream: MediaStream } | null>(null);
@@ -187,13 +210,22 @@ export function OrbPreview() {
     setAuto(false);
   };
 
-  const pill = 'min-h-[40px] rounded-full border px-3 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors';
+  const segment = 'h-8 rounded-full px-3 text-[12px] transition-colors';
+  const quiet = 'text-[12px] text-white/40 underline-offset-4 transition-colors hover:text-white/80';
+  const pickVariant = (v: OrbStyleId) => {
+    setVariant(v);
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', v);
+    window.history.replaceState(null, '', url);
+  };
 
   return (
     <VoiceStage
+      key={variant}
       state={state}
       levels={levels}
       orbOptions={{
+        style: variant,
         reducedMotion: params.get('reduced') === '1' ? true : 'auto',
         forceFallback: params.get('fallback') === '1',
       }}
@@ -203,10 +235,21 @@ export function OrbPreview() {
       }}
       header={
         <>
-          <span className="pt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-white/60">AI orb · dev</span>
-          <span className="max-w-[60%] pt-3 text-right font-mono text-[9px] leading-tight text-white/40" data-testid="orb-stats">
-            {stats}
-          </span>
+          <StageLabel>{VARIANT_NAME[variant]}</StageLabel>
+          <div className="mt-1.5 flex rounded-full bg-white/[0.06] p-1 ring-1 ring-white/10" role="radiogroup" aria-label="Variante">
+            {(Object.keys(ORB_STYLES) as OrbStyleId[]).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={variant === v}
+                onClick={() => pickVariant(v)}
+                className={cn(segment, 'w-8 px-0 uppercase', variant === v ? 'bg-white text-black' : 'text-white/55 hover:text-white')}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
         </>
       }
     >
@@ -214,18 +257,16 @@ export function OrbPreview() {
         <button
           type="button"
           onClick={() => ensureAudio()}
-          className="mb-4 min-h-[44px] rounded-full bg-white px-5 font-mono text-[11px] uppercase tracking-[0.15em] text-black"
+          className="mb-6 h-10 rounded-full bg-white px-5 text-[13px] font-medium text-black transition-opacity hover:opacity-90"
         >
-          Tocar para activar el audio
+          Activar el audio de muestra
         </button>
       )}
 
-      <p className="mb-1 font-mono text-[11px] uppercase tracking-[0.2em] text-white/70" aria-live="polite">
-        {LABEL[state]}
-      </p>
-      <p className="mb-5 min-h-[3em] text-center text-[15px] leading-snug text-white/90">{CAPTION[state]}</p>
+      <StageStatus label={LABEL[state]} />
+      <p className="mb-7 min-h-[3.2em] text-[17px] leading-snug tracking-[-0.01em] text-white/90">{CAPTION[state]}</p>
 
-      <div className="mb-3 flex flex-wrap justify-center gap-2" role="radiogroup" aria-label="Estado">
+      <div className="mb-4 flex rounded-full bg-white/[0.06] p-1 ring-1 ring-white/10" role="radiogroup" aria-label="Estado">
         {ORB_STATES.map((s) => (
           <button
             key={s}
@@ -236,29 +277,29 @@ export function OrbPreview() {
               setAuto(false);
               setState(s);
             }}
-            className={cn(pill, state === s && !auto ? 'border-white bg-white text-black' : 'border-white/30 text-white/80')}
+            className={cn(segment, state === s && !auto ? 'bg-white text-black' : 'text-white/55 hover:text-white')}
           >
-            {s}
+            {STATE_NAME[s]}
           </button>
         ))}
         <button
           type="button"
           onClick={() => setAuto((a) => !a)}
-          className={cn(pill, auto ? 'border-white bg-white text-black' : 'border-white/30 text-white/80')}
+          className={cn(segment, auto ? 'bg-white text-black' : 'text-white/55 hover:text-white')}
         >
-          auto
+          Auto
         </button>
       </div>
 
-      <div className="flex flex-wrap justify-center gap-2">
-        <button type="button" onClick={() => setAudible((a) => !a)} className={cn(pill, 'border-white/30 text-white/80')}>
-          {audible ? 'sonido on' : 'sonido off'}
+      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+        <button type="button" onClick={() => setAudible((a) => !a)} className={quiet}>
+          {audible ? 'Silenciar' : 'Con sonido'}
         </button>
-        <button type="button" onClick={() => void toggleMic()} className={cn(pill, micOn ? 'border-white bg-white text-black' : 'border-white/30 text-white/80')}>
-          {micOn ? 'mic on' : 'mic real'}
+        <button type="button" onClick={() => void toggleMic()} className={cn(quiet, micOn && 'text-white/85')}>
+          {micOn ? 'Micrófono activo' : 'Usar micrófono'}
         </button>
-        <label className={cn(pill, 'flex cursor-pointer items-center border-white/30 text-white/80')}>
-          {fileName ? fileName.slice(0, 18) : 'audio como IA'}
+        <label className={cn(quiet, 'cursor-pointer')}>
+          {fileName ? fileName.slice(0, 22) : 'Audio como IA'}
           <input
             type="file"
             accept="audio/*"
@@ -270,6 +311,12 @@ export function OrbPreview() {
           />
         </label>
       </div>
+
+      {showStats && (
+        <p className="mt-4 text-[11px] tabular-nums text-white/25" data-testid="orb-stats">
+          {stats}
+        </p>
+      )}
     </VoiceStage>
   );
 }

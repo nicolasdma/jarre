@@ -1,34 +1,75 @@
 /**
- * The orb's colors. Hex strings in, linear-ish RGB triplets out for the shader.
+ * The orb's colors (hex in, 0..1 RGB out for the shader) and its looks: which
+ * shader fills the circle and with which colors.
  *
- * The default is Jarre's own: the deep teal of its dark theme, a living teal,
- * its orange turned to molten amber, cream highlights, and a violet that only
- * shows in the thin-film rim.
+ * The sky looks read their palette top to bottom: `light` is the pale top,
+ * `cool` the middle, `warm` the saturated bottom and `deep` its deepest shade.
+ * The pearl is monochrome: `light` lit, `deep` in shadow.
  */
+
+import type { VoiceOrbLook } from './shader';
 
 export interface VoiceOrbPalette {
   /** The screen behind the orb. */
   background: string;
-  /** Depth pockets inside the liquid. */
+  /** Deepest shade (sky: very bottom; pearl: the shadow side). */
   deep: string;
-  /** The listening side of the liquid. */
+  /** Middle tone of the sky. */
   cool: string;
-  /** The speaking side of the liquid. */
+  /** Saturated tone of the sky. */
   warm: string;
-  /** Highlights, filaments, specular. */
+  /** The pale top of the sky; the pearl's light. */
   light: string;
-  /** Thin-film rim tint. */
+  /** Reserved for looks that need a second accent. */
   iris: string;
 }
 
-export const JARRE_PALETTE: VoiceOrbPalette = {
-  background: '#04090a',
-  deep: '#06272b',
-  cool: '#1d8f86',
-  warm: '#f6833b',
-  light: '#fff0dc',
-  iris: '#7a6cff',
+/** Jarre's own sky: cream into its orange. */
+export const AMBER_PALETTE: VoiceOrbPalette = {
+  background: '#0c0c0c',
+  deep: '#e2601f',
+  cool: '#f8b585',
+  warm: '#f3843f',
+  light: '#fff7ef',
+  iris: '#ffffff',
 };
+
+/** The deep teal of Jarre's dark theme, as a sky. */
+export const TIDE_PALETTE: VoiceOrbPalette = {
+  background: '#0c0c0c',
+  deep: '#0d6a63',
+  cool: '#86d6c8',
+  warm: '#1c9486',
+  light: '#f0fbf8',
+  iris: '#ffffff',
+};
+
+/** Light only. */
+export const PEARL_PALETTE: VoiceOrbPalette = {
+  background: '#0a0a0a',
+  deep: '#121315',
+  cool: '#8a8f96',
+  warm: '#cfd3d8',
+  light: '#eef0f2',
+  iris: '#ffffff',
+};
+
+/** The default palette (kept under its old name for existing imports). */
+export const JARRE_PALETTE = AMBER_PALETTE;
+
+export interface OrbStyle {
+  look: VoiceOrbLook;
+  palette: VoiceOrbPalette;
+}
+
+/** The designs to choose from: a = amber sky, b = tide sky, c = pearl. */
+export const ORB_STYLES = {
+  a: { look: 'sky', palette: AMBER_PALETTE },
+  b: { look: 'sky', palette: TIDE_PALETTE },
+  c: { look: 'pearl', palette: PEARL_PALETTE },
+} as const satisfies Record<string, OrbStyle>;
+
+export type OrbStyleId = keyof typeof ORB_STYLES;
 
 export type Rgb = [number, number, number];
 
@@ -40,6 +81,6 @@ export function hexToRgb(hex: string): Rgb {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-export function resolvePalette(partial?: Partial<VoiceOrbPalette>): VoiceOrbPalette {
-  return { ...JARRE_PALETTE, ...(partial ?? {}) };
+export function resolvePalette(partial?: Partial<VoiceOrbPalette>, base: VoiceOrbPalette = JARRE_PALETTE): VoiceOrbPalette {
+  return { ...base, ...(partial ?? {}) };
 }

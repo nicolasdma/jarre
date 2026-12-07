@@ -1,20 +1,16 @@
 /**
- * The orb's shaders (WebGL2 / GLSL ES 3.00).
+ * The orb's shaders (WebGL2 / GLSL ES 3.00): one full-screen triangle, the
+ * fragment shader draws everything. The looks share the same uniforms, noise
+ * and finish, and differ only in what fills the circle:
  *
- * One full-screen triangle; the fragment shader draws everything:
- *  - background with a soft vignette;
- *  - the silhouette: a circle whose radius is pushed by 3D simplex noise
- *    sampled on the rim direction (no atan, so no seam), plus a fine ripple
- *    driven by the voice's high band;
- *  - the body: an analytic sphere normal inside the disc, and a
- *    domain-warped noise field sampled on that sphere, slowly rotating, so the
- *    color reads as liquid moving inside a volume; thinking twists it into a
- *    vortex around the center;
- *  - light: soft diffuse, two specular lobes, caustic filaments, a core glow
- *    that rises with the voice, and a thin-film rim (fresnel-weighted palette
- *    cycle) that makes it read as glass;
- *  - a halo whose reach and strength follow the energy;
- *  - a soft tone curve and triangular dither (no banding on dark gradients).
+ *  - sky:   a flat circle with a crisp edge, filled with soft clouds drifting
+ *           from a pale top into a saturated bottom, painterly edges between
+ *           the masses. No rim, no halo, no light outside the edge.
+ *  - pearl: a matte sphere of light, lit from the top left with a wide soft
+ *           terminator, a whisper of flow under the surface and a faint
+ *           back-light on its shadowed edge. Monochrome.
+ *
+ * Both: a dithered finish, so dark gradients never band.
  */
 
 export const VERTEX_SHADER = /* glsl */ `#version 300 es
@@ -24,7 +20,7 @@ void main() {
 }
 `;
 
-export const FRAGMENT_SHADER = /* glsl */ `#version 300 es
+const PRELUDE = /* glsl */ `#version 300 es
 precision highp float;
 
 uniform vec2 uRes;      // drawing buffer, px
@@ -107,106 +103,127 @@ float hash12(vec2 p) {
 
 mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
+// Where this pixel is: short-side units, relative to the orb's center.
+vec2 orbPoint(out float ss) {
+  ss = min(uRes.x, uRes.y);
+  vec2 screen = (gl_FragCoord.xy - 0.5 * uRes) / ss;
+  return screen - uCenter;
+}
+
+// Triangular dither: one 8-bit step of noise, so smooth gradients never band.
+vec4 finish(vec3 col) {
+  float dn = hash12(gl_FragCoord.xy + uDither) + hash12(gl_FragCoord.xy * 1.37 + uDither * 1.7) - 1.0;
+  return vec4(col + dn / 255.0, 1.0);
+}
+`;
+
+const SKY = PRELUDE + /* glsl */ `
+// Big, soft masses: three octaves, the fine ones faint.
+float fbm(vec3 p) {
+  float a = 0.55, s = 0.0;
+  for (int i = 0; i < 3; i++) {
+    s += a * snoise(p);
+    p = p * 1.97 + vec3(1.7, -2.3, 0.9);
+    a *= 0.42;
+  }
+  return s;
+}
+
 void main() {
-  float shortSide = min(uRes.x, uRes.y);
-  vec2 screen = (gl_FragCoord.xy - 0.5 * uRes) / shortSide;
-  vec2 p = screen - uCenter;
+  float ss;
+  vec2 p = orbPoint(ss);
+  float R = uRadius * uScale;
+  float d = length(p) / R;
+  vec3 col = uBg;
+
+  // Crisp edge: a 1.2 px anti-aliased step, nothing outside.
+  float mask = 1.0 - smoothstep(1.0 - 1.2 / (R * ss), 1.0, d);
+  if (mask > 0.0) {
+    vec2 q = p / R;
+    // Thinking turns the sky slowly around the center.
+    q = rot2(uSwirl * 0.35 + uTwist * 0.25 * (1.0 - dot(q, q))) * q;
+
+    // Clouds drift along the band, and change shape slower than they move.
+    float t = uFlow;
+    vec2 drift = vec2(t * 0.05, -t * 0.018);
+    vec3 cp = vec3(q * 0.72 + drift, t * 0.03);
+    vec2 warp = vec2(snoise(cp), snoise(cp + vec3(5.2, 1.3, 2.1)));
+    float cloud = fbm(cp * 1.15 + vec3(warp * 0.55, 0.0));
+    // A faint finer texture: the watercolor bloom at the borders, not smoke.
+    float grain = snoise(vec3(q * 2.6 + warp * 0.6 + drift * 2.0, t * 0.05));
+
+    // The sky's main slope: pale above, saturated below, on a soft diagonal.
+    float slope = q.y * 0.80 - q.x * 0.32;
+    float h = slope + 0.42 * cloud + 0.06 * grain;
+
+    vec3 sky = mix(uWarmC, uCool, smoothstep(-0.70, 0.05, h));   // saturated -> mid
+    sky = mix(sky, uLight, smoothstep(-0.18, 0.55, h));            // mid -> pale
+    sky = mix(uDeep, sky, smoothstep(-1.25, -0.55, h));            // deepest at the very bottom
+
+    // A brighter cloud riding the border between the masses.
+    float band = exp(-pow((h + 0.02) * 2.6, 2.0));
+    float puff = smoothstep(-0.25, 0.55, cloud + 0.25 * grain);
+    sky = mix(sky, uLight, band * puff * (0.5 + 0.2 * uEnergy));
+
+    // The voice brightens it a touch.
+    sky *= 1.0 + 0.05 * uEnergy;
+
+    col = mix(col, sky, mask);
+  }
+  outColor = finish(col);
+}
+`;
+
+const PEARL = PRELUDE + /* glsl */ `
+void main() {
+  float ss;
+  vec2 p = orbPoint(ss);
   float r = length(p);
   vec2 dir = r > 1e-5 ? p / r : vec2(1.0, 0.0);
-
   float baseR = uRadius * uScale;
-
-  // ---- Silhouette: noise on the rim direction, faded out far away (cheap, continuous) ----
-  float near = 1.0 - smoothstep(1.3, 1.55, r / baseR);
-  float n1 = 0.0;
-  float disp = 0.0;
-  if (near > 0.0) {
-    n1 = snoise(vec3(dir * uDispFreq, uWobble));
-    float n2 = snoise(vec3(dir * (uDispFreq * 2.1) + 3.1, uWobble * 1.6 + 7.0));
-    disp = uDisp * (n1 + n2 * (0.16 + 0.34 * uHigh)) * near;
-  }
+  float near = 1.0 - smoothstep(1.2, 1.4, r / baseR);
+  float disp = near > 0.0 ? uDisp * snoise(vec3(dir * uDispFreq, uWobble)) * near : 0.0;
   float R = baseR * (1.0 + disp);
   float d = r / R;
 
-  // ---- Background ----
-  float vig = smoothstep(0.15, 1.25, length(screen));
-  vec3 col = uBg * (1.0 - 0.45 * vig);
-
-  // ---- Halo ----
+  vec3 col = uBg;
   float outside = max(r - R, 0.0) / uRadius;
-  float reach = mix(6.5, 2.6, uGlow);
-  float halo = exp(-outside * reach) * (0.12 + 0.6 * uGlow);
-  // Halo color turns slowly around the orb (smooth in angle: no rays).
-  vec2 hd = rot2(uFlow * 0.07) * dir;
-  float side = 0.5 + 0.5 * clamp(uWarm + 0.45 * hd.y, -1.0, 1.0);
-  vec3 haloCol = mix(uCool, uWarmC, side);
-  haloCol = mix(haloCol, uIris, 0.16 * (0.5 + 0.5 * hd.x));
-  col += haloCol * halo;
-  // A wide, faint atmosphere so the whole screen belongs to the orb.
-  col += mix(uDeep, haloCol, 0.35) * exp(-outside * 1.1) * (0.10 + 0.22 * uGlow);
+  col += uLight * exp(-outside * mix(6.5, 4.5, uGlow)) * (0.02 + 0.05 * uGlow);
 
-  // ---- Body ----
-  float aa = 1.75 / (R * shortSide);
-  float mask = 1.0 - smoothstep(1.0 - aa, 1.0, d);
+  float mask = 1.0 - smoothstep(1.0 - 1.4 / (R * ss), 1.0, d);
   if (mask > 0.0) {
     vec2 q = p / R;
     float q2 = min(dot(q, q), 1.0);
     float z = sqrt(1.0 - q2);
+    vec3 N = vec3(q, z);
 
-    // Thinking: a vortex, strongest at the center.
-    float tw = uSwirl + uTwist * (1.0 - q2) * 2.6;
-    vec3 pos = vec3(rot2(tw) * q, z);
-    pos.xz = rot2(uFlow * 0.12) * pos.xz;
-    pos *= 0.85;
+    // Light moving under the surface: a slow, faint bend of the normal.
+    vec3 pos = N;
+    pos.xy = rot2(uSwirl * 0.4 + uTwist * (1.0 - q2) * 1.2) * pos.xy;
+    pos.xz = rot2(uFlow * 0.08) * pos.xz;
+    float f = snoise(pos * 0.9 + vec3(0.0, uFlow * 0.07, uFlow * 0.05));
+    vec3 Nf = normalize(N + vec3(f * 0.11, f * 0.08, 0.0));
 
-    // Big, slow masses of color: ink folding into itself.
-    vec3 w = vec3(
-      snoise(pos + vec3(0.0, 0.0, uFlow * 0.21)),
-      snoise(pos + vec3(5.2, 1.3, -uFlow * 0.17)),
-      snoise(pos + vec3(-2.7, 4.1, uFlow * 0.15))
-    );
-    vec3 wp = pos + 0.62 * w;
-    float f = snoise(wp * 0.8 + vec3(0.0, uFlow * 0.1, 0.0));
-    float g = snoise(wp * 1.15 - vec3(uFlow * 0.16));
-    // Caustic sheets: a soft bright fold where the second field crosses zero.
-    float caustic = exp(-g * g * 14.0);
+    vec3 L = normalize(vec3(-0.42, 0.58, 0.70));
+    float lam = dot(Nf, L);
+    // A wide, soft terminator: light wraps around like on a matte pearl.
+    float diff = smoothstep(-0.5, 1.0, lam);
+    diff = diff * diff * (3.0 - 2.0 * diff);
+    float level = 0.78 + 0.08 * uGlow + 0.12 * uEnergy;
+    vec3 body = mix(uDeep, uLight * level, diff);
+    body += uLight * pow(z, 3.0) * (0.02 + 0.06 * uEnergy);
+    float back = pow(1.0 - z, 3.5) * smoothstep(0.1, -0.7, lam);
+    body += uLight * back * (0.16 + 0.10 * uGlow);
 
-    // Two inks; where they meet, a luminous seam instead of the grey their mix would make.
-    float ink = smoothstep(-0.55, 0.55, f + uWarm * 0.55);
-    vec3 base = mix(uCool, uWarmC, ink);
-    base += mix(uLight, uIris, 0.25) * pow(1.0 - abs(ink * 2.0 - 1.0), 3.0) * 0.14;
-    float depth = smoothstep(-0.7, 0.55, w.x + 0.35 * f);
-    // Shadows keep the hue (a darker self, tinted by the deep color): no mud where orange meets teal.
-    base = mix(base * 0.38 + uDeep * 0.4, base, depth);
-
-    vec3 N = normalize(vec3(q + w.xy * 0.05, z));
-    vec3 L = normalize(vec3(-0.45, 0.62, 0.64));
-    float diff = 0.62 + 0.38 * dot(N, L);
-    float spec = pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 90.0);
-    float spec2 = pow(max(dot(N, normalize(vec3(0.55, -0.6, 0.6) + vec3(0.0, 0.0, 1.0))), 0.0), 14.0);
-    float fres = pow(1.0 - N.z, 2.6);
-
-    vec3 orb = base * diff;
-    orb += mix(base, uLight, 0.55) * caustic * (0.16 + 0.55 * uEnergy) * depth;
-    // Light from inside: the voice lights the core.
-    orb += mix(uWarmC, uLight, 0.45) * pow(z, 2.5) * (0.05 + 0.4 * uEnergy);
-
-    // Thin-film rim: a slow palette cycle that only lives where the glass turns away.
-    float ph = fres * 2.2 + f * 0.6 + uFlow * 0.05;
-    vec3 iris = mix(mix(uIris, uCool, 0.5 + 0.5 * sin(ph * 6.2831)), uWarmC, 0.5 + 0.5 * sin(ph * 6.2831 * 0.7 + 2.1));
-    orb = mix(orb, orb * 0.4 + iris * 0.95, fres * 0.8);
-    orb += uLight * (spec * 0.9 + spec2 * 0.18);
-    orb += uLight * smoothstep(0.9, 1.0, d) * 0.08;
-    // A touch more saturation: the tone curve below pulls toward grey.
-    orb = max(mix(vec3(dot(orb, vec3(0.299, 0.587, 0.114))), orb, 1.18), 0.0);
-
-    col = mix(col, orb, mask);
+    col = mix(col, body, mask);
   }
-
-  // ---- Tone and dither ----
-  col = 1.0 - exp(-col * 1.15);
-  float dn = hash12(gl_FragCoord.xy + uDither) + hash12(gl_FragCoord.xy * 1.37 + uDither * 1.7) - 1.0;
-  col += dn / 255.0;
-  outColor = vec4(col, 1.0);
+  outColor = finish(col);
 }
 `;
+
+export type VoiceOrbLook = 'sky' | 'pearl';
+
+export const FRAGMENT_SHADERS: Record<VoiceOrbLook, string> = {
+  sky: SKY,
+  pearl: PEARL,
+};

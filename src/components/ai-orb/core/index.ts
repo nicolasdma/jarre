@@ -4,6 +4,7 @@ export { createAnalyserLevels, createStreamAnalyser, emptyLevels, rmsToLevel } f
 export type { OrbLevels, OrbLevelsSource, AnalyserLevelsOptions } from './levels';
 export { OrbSimulation, ORB_STATES } from './simulation';
 export type { VoiceOrbState, OrbFrame } from './simulation';
-export { JARRE_PALETTE, resolvePalette } from './palette';
-export type { VoiceOrbPalette } from './palette';
+export { JARRE_PALETTE, AMBER_PALETTE, TIDE_PALETTE, PEARL_PALETTE, ORB_STYLES, resolvePalette } from './palette';
+export type { VoiceOrbPalette, OrbStyle, OrbStyleId } from './palette';
+export type { VoiceOrbLook } from './shader';
 export type { OrbLayout } from './webgl-renderer';

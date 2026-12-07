@@ -1,6 +1,6 @@
 # ai-orb
 
-La bola líquida que es la cara de la IA en una conversación por voz. Un núcleo sin framework (`core/`, WebGL2 crudo, sin dependencias) y un wrapper de React encima.
+El orbe que es la cara de la IA en una conversación por voz: un círculo plano con nubes que derivan (o una perla mate), callado, que reacciona a la voz. Un núcleo sin framework (`core/`, WebGL2 crudo, sin dependencias) y un wrapper de React encima.
 
 ## Núcleo (cualquier página: HTML, el panel, otra app)
 
@@ -24,7 +24,7 @@ orb.destroy();
 - El contenedor tiene que tener tamaño (por ejemplo `position: fixed; inset: 0`); el orbe pinta todo su fondo.
 - Para el micrófono, sin abrir otra captura: `const { analyser, dispose } = createStreamAnalyser(stream)` sobre el `MediaStream` que ya tenés.
 - `levels` también puede ser tu propia función `(out) => { out.input = …; out.output = …; out.low = out.mid = out.high = … }`, todo 0..1.
-- Opciones: `palette` (colores en hex), `maxPixelRatio` (1,5), `minRenderScale` (0,55), `reducedMotion` (`'auto'` lee `prefers-reduced-motion`), `forceFallback` (el orbe en CSS).
+- Opciones: `style` (`'a'` cielo ámbar, la de Jarre; `'b'` cielo marea; `'c'` perla), o a mano `look` (`'sky'` el círculo plano con nubes, `'pearl'` la esfera mate) y `palette` (colores en hex, encima de la del estilo); `maxPixelRatio` (1,5), `minRenderScale` (0,55), `reducedMotion` (`'auto'` lee `prefers-reduced-motion`), `forceFallback` (el orbe en CSS).
 - Sin WebGL2 cae solo al orbe de degradados en CSS. Se pausa con la pestaña oculta o el contenedor fuera de pantalla.
 
 Un archivo suelto para una página sin bundler:
@@ -44,10 +44,10 @@ const levels = useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser);
 <VoiceOrb state={session.tutorState} levels={levels} />
 ```
 
-En Jarre las conversaciones usan `VoiceStage` (`src/components/voice/voice-stage.tsx`): el orbe a pantalla completa y abajo el estado, la última línea y el botón de terminar, dentro de las safe areas.
+En Jarre las conversaciones usan `VoiceStage` (`src/components/voice/voice-stage.tsx`): el orbe en el centro de una pantalla casi negra, con aire alrededor, y abajo el estado, la última línea y el botón de terminar, dentro de las safe areas.
 
 ## Verlo
 
-`npm run dev` y `http://localhost:3000/dev/orb-preview` (solo en desarrollo): tocar para activar el audio de muestra (voz sintética, sin red), botones por estado, `?auto=1` recorre los cuatro, `?reduced=1`, `?fallback=1`, "mic real" y "audio como IA" (un archivo propio como voz de la IA).
+`npm run dev` y `http://localhost:3000/dev/orb-preview` (solo en desarrollo): `?v=a|b|c` elige la variante (también el selector de arriba), "Activar el audio de muestra" (voz sintética, sin red), los estados abajo, `?auto=1` recorre los cuatro, `?reduced=1`, `?fallback=1`, `?stats=1` (tiempos por cuadro), "Usar micrófono" y "Audio como IA" (un archivo propio como voz de la IA).
 
 Investigación y medición: `docs/research/2026-12-07-orbe-de-voz.md`.

@@ -1,10 +1,11 @@
 /**
- * The orb without WebGL: layered radial gradients on one element, moved by the
- * same simulation (size, swirl, glow). Self-contained inline styles, so it
- * needs no stylesheet in the host app.
+ * The orb without WebGL: one circle of layered gradients, moved by the same
+ * simulation (size, a slow drift of the clouds). Self-contained inline styles,
+ * so it needs no stylesheet in the host app.
  */
 
 import type { VoiceOrbPalette } from './palette';
+import type { VoiceOrbLook } from './shader';
 import type { OrbFrame } from './simulation';
 import type { OrbLayout } from './webgl-renderer';
 
@@ -17,54 +18,59 @@ function alpha(hex: string, a: number): string {
 export class CssOrbRenderer {
   private root: HTMLDivElement;
   private ball: HTMLDivElement;
-  private halo: HTMLDivElement;
+  private clouds: HTMLDivElement;
+  private look: VoiceOrbLook;
 
-  constructor(container: HTMLElement, palette: VoiceOrbPalette) {
+  constructor(container: HTMLElement, palette: VoiceOrbPalette, look: VoiceOrbLook = 'sky') {
+    this.look = look;
     this.root = document.createElement('div');
     this.root.setAttribute('data-voice-orb', 'css');
     Object.assign(this.root.style, { position: 'absolute', inset: '0', overflow: 'hidden' });
-    this.halo = document.createElement('div');
     this.ball = document.createElement('div');
-    for (const el of [this.halo, this.ball]) {
-      Object.assign(el.style, {
-        position: 'absolute',
-        left: '0',
-        top: '0',
-        borderRadius: '50%',
-        willChange: 'transform, opacity',
-        pointerEvents: 'none',
-      });
-    }
-    this.halo.style.filter = 'blur(40px)';
-    this.root.append(this.halo, this.ball);
+    this.clouds = document.createElement('div');
+    Object.assign(this.ball.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      borderRadius: '50%',
+      overflow: 'hidden',
+      willChange: 'transform',
+      pointerEvents: 'none',
+    });
+    // The cloud layer is larger than the circle and turns slowly inside it.
+    Object.assign(this.clouds.style, { position: 'absolute', inset: '-25%', willChange: 'transform' });
+    this.ball.appendChild(this.clouds);
+    this.root.appendChild(this.ball);
     container.appendChild(this.root);
     this.setPalette(palette);
   }
 
   setPalette(p: VoiceOrbPalette): void {
-    this.root.style.background = `radial-gradient(120% 90% at 50% 42%, ${p.background}, ${p.background} 60%, #000)`;
-    this.ball.style.background = [
-      `radial-gradient(circle at 34% 28%, ${alpha(p.light, 0.95)} 0%, ${alpha(p.light, 0)} 22%)`,
-      `radial-gradient(circle at 70% 72%, ${alpha(p.warm, 0.95)} 0%, ${alpha(p.warm, 0)} 55%)`,
-      `radial-gradient(circle at 30% 70%, ${alpha(p.iris, 0.55)} 0%, ${alpha(p.iris, 0)} 45%)`,
-      `radial-gradient(circle at 50% 50%, ${p.cool} 0%, ${p.deep} 100%)`,
+    this.root.style.background = p.background;
+    if (this.look === 'pearl') {
+      this.ball.style.background = `radial-gradient(circle at 34% 28%, ${p.light} 0%, ${alpha(p.light, 0.85)} 30%, ${p.cool} 70%, ${p.deep} 100%)`;
+      this.clouds.style.background = 'none';
+      this.ball.style.boxShadow = `0 0 80px ${alpha(p.light, 0.08)}`;
+      return;
+    }
+    this.ball.style.background = `linear-gradient(160deg, ${p.light} 0%, ${p.light} 30%, ${p.cool} 55%, ${p.warm} 78%, ${p.deep} 100%)`;
+    this.clouds.style.background = [
+      `radial-gradient(40% 18% at 45% 48%, ${alpha('#ffffff', 0.7)} 0%, ${alpha('#ffffff', 0)} 100%)`,
+      `radial-gradient(30% 14% at 70% 56%, ${alpha(p.light, 0.55)} 0%, ${alpha(p.light, 0)} 100%)`,
+      `radial-gradient(35% 20% at 30% 64%, ${alpha(p.cool, 0.5)} 0%, ${alpha(p.cool, 0)} 100%)`,
     ].join(',');
-    this.ball.style.boxShadow = `inset 0 0 60px ${alpha(p.light, 0.25)}`;
-    this.halo.style.background = `radial-gradient(circle, ${alpha(p.cool, 0.55)} 0%, ${alpha(p.warm, 0.25)} 45%, ${alpha(p.warm, 0)} 70%)`;
+    this.ball.style.boxShadow = 'none';
   }
 
   draw(frame: OrbFrame, layout: OrbLayout, width: number, height: number): void {
     const size = 2 * layout.radius * Math.min(width, height);
     const x = layout.x * width - size / 2;
     const y = layout.y * height - size / 2;
-    const s = frame.scale * (1 + frame.disp * 0.5);
-    for (const el of [this.ball, this.halo]) {
-      el.style.width = `${size}px`;
-      el.style.height = `${size}px`;
-    }
-    this.ball.style.transform = `translate(${x}px,${y}px) rotate(${(frame.flow * 40 + frame.swirl * 57) % 360}deg) scale(${s})`;
-    this.halo.style.transform = `translate(${x}px,${y}px) scale(${s * (1.5 + frame.glow * 0.6)})`;
-    this.halo.style.opacity = String(0.35 + frame.glow * 0.6);
+    this.ball.style.width = `${size}px`;
+    this.ball.style.height = `${size}px`;
+    this.ball.style.transform = `translate(${x}px,${y}px) scale(${frame.scale})`;
+    const drift = Math.sin(frame.flow * 0.2) * 6;
+    this.clouds.style.transform = `translate(${drift}%, ${drift * 0.4}%) rotate(${(frame.swirl * 20) % 360}deg)`;
   }
 
   dispose(): void {

@@ -23,8 +23,8 @@ export interface VoiceOrbProps {
   layout?: Partial<OrbLayout>;
   palette?: Partial<VoiceOrbPalette>;
   className?: string;
-  /** Mount-time options (reduced motion, fallback, pixel ratio cap): read once. */
-  options?: Pick<VoiceOrbOptions, 'reducedMotion' | 'forceFallback' | 'maxPixelRatio' | 'minRenderScale'>;
+  /** Mount-time options (style, look, reduced motion, fallback, pixel ratio cap): read once. */
+  options?: Pick<VoiceOrbOptions, 'style' | 'look' | 'reducedMotion' | 'forceFallback' | 'maxPixelRatio' | 'minRenderScale'>;
   /** Receives the controller (stats, imperative calls) once mounted, and null when it goes. */
   onReady?: (orb: VoiceOrbController | null) => void;
 }

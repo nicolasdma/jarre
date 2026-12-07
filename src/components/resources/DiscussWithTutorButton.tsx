@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Mic, MicOff, Loader2, RefreshCw } from 'lucide-react';
 import { useUnifiedVoiceSession, type ExplorationResult } from '@/components/voice/use-unified-voice-session';
 import { useVoiceOrbLevels } from '@/components/ai-orb';
-import { StageCaption, StageEndButton, StageNote, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
+import { StageCaption, StageEndButton, StageLabel, StageNote, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
 import type { Language } from '@/lib/translations';
 
 interface DiscussWithTutorButtonProps {
@@ -127,9 +127,9 @@ export function DiscussWithTutorButton({
           state={orbState}
           levels={levels}
           header={
-            <p className="pt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-white/50">
+            <StageLabel>
               {isEs ? 'Discutir con tutor' : 'Discuss with tutor'}
-            </p>
+            </StageLabel>
           }
         >
           <StageStatus label={statusLabel} elapsed={session.elapsed} />

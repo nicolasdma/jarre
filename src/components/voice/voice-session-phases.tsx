@@ -115,9 +115,9 @@ export function VoiceActivePhase({
       <StageCaption transcript={transcript} userLabel={isEs ? 'Vos' : 'You'} modelLabel="Tutor" />
 
       {/* Time used of the session */}
-      <div className="mb-5 h-0.5 w-40 overflow-hidden rounded-full bg-white/10">
+      <div className="mb-6 h-px w-32 overflow-hidden rounded-full bg-white/10">
         <div
-          className="h-full rounded-full bg-white/50 transition-all duration-1000"
+          className="h-full rounded-full bg-white/40 transition-all duration-1000"
           style={{ width: `${Math.min(100, (elapsed / maxDurationSeconds) * 100)}%` }}
         />
       </div>

@@ -21,7 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useUnifiedVoiceSession } from '@/components/voice/use-unified-voice-session';
 import { useVoiceOrbLevels } from '@/components/ai-orb';
-import { StageCaption, StageEndButton, StageNote, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
+import { StageCaption, StageEndButton, StageLabel, StageNote, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
 import {
   INTERVIEW_DEPTHS,
   INTERVIEW_STYLES,
@@ -101,15 +101,14 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
           state={connecting ? 'thinking' : session.tutorState}
           levels={levels}
           header={
-            <p className="pt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-white/50">
+            <StageLabel>
               {setup.persona.name}
-            </p>
+            </StageLabel>
           }
         >
           <StageStatus label={connecting ? 'Conectando…' : TUTOR_STATE_LABEL[session.tutorState]} elapsed={session.elapsed} />
           <StageCaption transcript={session.transcript} userLabel={presentation ? 'Tú' : 'Vos'} modelLabel={setup.persona.name} />
           <StageEndButton onClick={() => session.stop()} label="Terminar" />
-          <StageNote>Terminar</StageNote>
           {session.error && <StageNote tone="error">{session.error}</StageNote>}
         </VoiceStage>
       )}
