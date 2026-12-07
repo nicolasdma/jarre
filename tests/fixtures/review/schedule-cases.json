@@ -1,0 +1,3305 @@
+{
+  "producer": "src/lib/review/apply-schedule.ts at convex a4dd0a8 (Supabase era), run with a stub client",
+  "now": "2026-12-07T15:00:00.000Z",
+  "schedules": {
+    "none": null,
+    "enrolled": {
+      "ease_factor": 2.5,
+      "interval_days": 0,
+      "repetition_count": 0,
+      "streak": 0,
+      "correct_count": 0,
+      "incorrect_count": 0,
+      "fsrs_stability": null,
+      "fsrs_difficulty": null,
+      "fsrs_state": 0,
+      "fsrs_reps": 0,
+      "fsrs_lapses": 0,
+      "fsrs_last_review": null,
+      "next_review_at": "2026-12-04T15:00:00.000Z",
+      "last_reviewed_at": null
+    },
+    "learning": {
+      "ease_factor": 2.5,
+      "interval_days": 0,
+      "repetition_count": 1,
+      "streak": 1,
+      "correct_count": 1,
+      "incorrect_count": 0,
+      "fsrs_stability": 0.4,
+      "fsrs_difficulty": 6.2,
+      "fsrs_state": 1,
+      "fsrs_reps": 1,
+      "fsrs_lapses": 0,
+      "fsrs_last_review": "2026-12-07T14:45:36.000Z",
+      "next_review_at": "2026-12-07T14:58:33.600Z",
+      "last_reviewed_at": "2026-12-07T14:45:36.000Z"
+    },
+    "review": {
+      "ease_factor": 2.5,
+      "interval_days": 8,
+      "repetition_count": 5,
+      "streak": 3,
+      "correct_count": 4,
+      "incorrect_count": 1,
+      "fsrs_stability": 8.3,
+      "fsrs_difficulty": 5.1,
+      "fsrs_state": 2,
+      "fsrs_reps": 5,
+      "fsrs_lapses": 1,
+      "fsrs_last_review": "2026-11-28T15:00:00.000Z",
+      "next_review_at": "2026-12-06T15:00:00.000Z",
+      "last_reviewed_at": "2026-11-28T15:00:00.000Z"
+    },
+    "relearning": {
+      "ease_factor": 2.5,
+      "interval_days": 0,
+      "repetition_count": 7,
+      "streak": 0,
+      "correct_count": 4,
+      "incorrect_count": 3,
+      "fsrs_stability": 1.2,
+      "fsrs_difficulty": 8.9,
+      "fsrs_state": 3,
+      "fsrs_reps": 7,
+      "fsrs_lapses": 3,
+      "fsrs_last_review": "2026-12-07T03:00:00.000Z",
+      "next_review_at": "2026-12-07T12:36:00.000Z",
+      "last_reviewed_at": "2026-12-07T03:00:00.000Z"
+    },
+    "overdue": {
+      "ease_factor": 2.5,
+      "interval_days": 30,
+      "repetition_count": 9,
+      "streak": 9,
+      "correct_count": 9,
+      "incorrect_count": 0,
+      "fsrs_stability": 30,
+      "fsrs_difficulty": 3.3,
+      "fsrs_state": 2,
+      "fsrs_reps": 9,
+      "fsrs_lapses": 0,
+      "fsrs_last_review": "2026-09-18T15:00:00.000Z",
+      "next_review_at": "2026-10-18T15:00:00.000Z",
+      "last_reviewed_at": "2026-09-18T15:00:00.000Z"
+    },
+    "difficultyMissing": {
+      "ease_factor": 2.5,
+      "interval_days": 0,
+      "repetition_count": 2,
+      "streak": 2,
+      "correct_count": 2,
+      "incorrect_count": 0,
+      "fsrs_stability": 4,
+      "fsrs_difficulty": null,
+      "fsrs_state": null,
+      "fsrs_reps": null,
+      "fsrs_lapses": null,
+      "fsrs_last_review": null,
+      "next_review_at": "2026-12-05T15:00:00.000Z",
+      "last_reviewed_at": "2026-12-03T15:00:00.000Z"
+    },
+    "sm2": {
+      "ease_factor": 2.2,
+      "interval_days": 6,
+      "repetition_count": 3,
+      "streak": 2,
+      "correct_count": 3,
+      "incorrect_count": 1,
+      "fsrs_stability": null,
+      "fsrs_difficulty": null,
+      "fsrs_state": null,
+      "fsrs_reps": null,
+      "fsrs_lapses": null,
+      "fsrs_last_review": null,
+      "next_review_at": "2026-12-07T03:00:00.000Z",
+      "last_reviewed_at": "2026-12-01T15:00:00.000Z"
+    },
+    "sm2Hard": {
+      "ease_factor": 1.3,
+      "interval_days": 1,
+      "repetition_count": 6,
+      "streak": 0,
+      "correct_count": 2,
+      "incorrect_count": 4,
+      "fsrs_stability": null,
+      "fsrs_difficulty": null,
+      "fsrs_state": null,
+      "fsrs_reps": null,
+      "fsrs_lapses": null,
+      "fsrs_last_review": null,
+      "next_review_at": "2026-12-05T15:00:00.000Z",
+      "last_reviewed_at": "2026-12-04T15:00:00.000Z"
+    }
+  },
+  "cases": [
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 0,
+        "correct_count": 0,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 0,
+        "correct_count": 0,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 0,
+        "correct_count": 0,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "none",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 0,
+        "correct_count": 0,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 0,
+        "correct_count": 0,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 0,
+        "correct_count": 0,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "enrolled",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 1,
+        "streak": 1,
+        "correct_count": 1,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 2,
+        "streak": 0,
+        "correct_count": 1,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.15084193,
+        "fsrs_difficulty": 8.73619421,
+        "fsrs_state": 1,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 2,
+        "streak": 0,
+        "correct_count": 1,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.15084193,
+        "fsrs_difficulty": 8.73619421,
+        "fsrs_state": 1,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.25949371,
+        "fsrs_difficulty": 7.46261129,
+        "fsrs_state": 1,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.25949371,
+        "fsrs_difficulty": 7.46261129,
+        "fsrs_state": 1,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.44640762,
+        "fsrs_difficulty": 6.18902837,
+        "fsrs_state": 2,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.44640762,
+        "fsrs_difficulty": 6.18902837,
+        "fsrs_state": 2,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.76795603,
+        "fsrs_difficulty": 4.91544545,
+        "fsrs_state": 2,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.76795603,
+        "fsrs_difficulty": 4.91544545,
+        "fsrs_state": 2,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 2,
+        "streak": 0,
+        "correct_count": 1,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.15084193,
+        "fsrs_difficulty": 8.73619421,
+        "fsrs_state": 1,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.25949371,
+        "fsrs_difficulty": 7.46261129,
+        "fsrs_state": 1,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.44640762,
+        "fsrs_difficulty": 6.18902837,
+        "fsrs_state": 2,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "learning",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 2,
+        "streak": 2,
+        "correct_count": 2,
+        "incorrect_count": 0,
+        "fsrs_stability": 0.76795603,
+        "fsrs_difficulty": 4.91544545,
+        "fsrs_state": 2,
+        "fsrs_reps": 2,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 6,
+        "streak": 0,
+        "correct_count": 4,
+        "incorrect_count": 2,
+        "fsrs_stability": 1.27375375,
+        "fsrs_difficulty": 8.37463169,
+        "fsrs_state": 3,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 2,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 6,
+        "streak": 0,
+        "correct_count": 4,
+        "incorrect_count": 2,
+        "fsrs_stability": 1.27375375,
+        "fsrs_difficulty": 8.37463169,
+        "fsrs_state": 3,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 2,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 20,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 20.11054411,
+        "fsrs_difficulty": 6.73238003,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-27T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-27T15:00:00.000Z",
+        "intervalDays": 20,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 20,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 20.11054411,
+        "fsrs_difficulty": 6.73238003,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-27T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-27T15:00:00.000Z",
+        "intervalDays": 20,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 28,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 27.93841722,
+        "fsrs_difficulty": 5.09012837,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-04T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2027-01-04T15:00:00.000Z",
+        "intervalDays": 28,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 28,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 27.93841722,
+        "fsrs_difficulty": 5.09012837,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-04T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2027-01-04T15:00:00.000Z",
+        "intervalDays": 28,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 45,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 45.08079161,
+        "fsrs_difficulty": 3.4478767,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-21T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2027-01-21T15:00:00.000Z",
+        "intervalDays": 45,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 45,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 45.08079161,
+        "fsrs_difficulty": 3.4478767,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-21T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2027-01-21T15:00:00.000Z",
+        "intervalDays": 45,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 6,
+        "streak": 0,
+        "correct_count": 4,
+        "incorrect_count": 2,
+        "fsrs_stability": 1.27375375,
+        "fsrs_difficulty": 8.37463169,
+        "fsrs_state": 3,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 2,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 20,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 20.11054411,
+        "fsrs_difficulty": 6.73238003,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-27T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-27T15:00:00.000Z",
+        "intervalDays": 20,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 28,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 27.93841722,
+        "fsrs_difficulty": 5.09012837,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-04T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2027-01-04T15:00:00.000Z",
+        "intervalDays": 28,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "review",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 45,
+        "repetition_count": 6,
+        "streak": 4,
+        "correct_count": 5,
+        "incorrect_count": 1,
+        "fsrs_stability": 45.08079161,
+        "fsrs_difficulty": 3.4478767,
+        "fsrs_state": 2,
+        "fsrs_reps": 6,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-21T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2027-01-21T15:00:00.000Z",
+        "intervalDays": 45,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 8,
+        "streak": 0,
+        "correct_count": 4,
+        "incorrect_count": 4,
+        "fsrs_stability": 0.42096769,
+        "fsrs_difficulty": 9.62366585,
+        "fsrs_state": 3,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 8,
+        "streak": 0,
+        "correct_count": 4,
+        "incorrect_count": 4,
+        "fsrs_stability": 0.42096769,
+        "fsrs_difficulty": 9.62366585,
+        "fsrs_state": 3,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 0.72419166,
+        "fsrs_difficulty": 9.25499711,
+        "fsrs_state": 3,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:15:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:15:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 0.72419166,
+        "fsrs_difficulty": 9.25499711,
+        "fsrs_state": 3,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:15:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:15:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 1.24582853,
+        "fsrs_difficulty": 8.88632837,
+        "fsrs_state": 2,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 1.24582853,
+        "fsrs_difficulty": 8.88632837,
+        "fsrs_state": 2,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 2,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 2.14320163,
+        "fsrs_difficulty": 8.51765963,
+        "fsrs_state": 2,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-09T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-09T15:00:00.000Z",
+        "intervalDays": 2,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 2,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 2.14320163,
+        "fsrs_difficulty": 8.51765963,
+        "fsrs_state": 2,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-09T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-09T15:00:00.000Z",
+        "intervalDays": 2,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 8,
+        "streak": 0,
+        "correct_count": 4,
+        "incorrect_count": 4,
+        "fsrs_stability": 0.42096769,
+        "fsrs_difficulty": 9.62366585,
+        "fsrs_state": 3,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 0.72419166,
+        "fsrs_difficulty": 9.25499711,
+        "fsrs_state": 3,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:15:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:15:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 1,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 1.24582853,
+        "fsrs_difficulty": 8.88632837,
+        "fsrs_state": 2,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-08T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-08T15:00:00.000Z",
+        "intervalDays": 1,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "relearning",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 2,
+        "repetition_count": 8,
+        "streak": 1,
+        "correct_count": 5,
+        "incorrect_count": 3,
+        "fsrs_stability": 2.14320163,
+        "fsrs_difficulty": 8.51765963,
+        "fsrs_state": 2,
+        "fsrs_reps": 8,
+        "fsrs_lapses": 3,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-09T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-09T15:00:00.000Z",
+        "intervalDays": 2,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 10,
+        "streak": 0,
+        "correct_count": 9,
+        "incorrect_count": 1,
+        "fsrs_stability": 2.71889928,
+        "fsrs_difficulty": 7.78298393,
+        "fsrs_state": 3,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 10,
+        "streak": 0,
+        "correct_count": 9,
+        "incorrect_count": 1,
+        "fsrs_stability": 2.71889928,
+        "fsrs_difficulty": 7.78298393,
+        "fsrs_state": 3,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 109,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 108.84238716,
+        "fsrs_difficulty": 5.53745615,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-03-26T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2027-03-26T15:00:00.000Z",
+        "intervalDays": 109,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 109,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 108.84238716,
+        "fsrs_difficulty": 5.53745615,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-03-26T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2027-03-26T15:00:00.000Z",
+        "intervalDays": 109,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 161,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 161.09808307,
+        "fsrs_difficulty": 3.29192837,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-05-17T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2027-05-17T15:00:00.000Z",
+        "intervalDays": 161,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 161,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 161.09808307,
+        "fsrs_difficulty": 3.29192837,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-05-17T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2027-05-17T15:00:00.000Z",
+        "intervalDays": 161,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 180,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 275.53359978,
+        "fsrs_difficulty": 1.04640058,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-06-05T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2027-06-05T15:00:00.000Z",
+        "intervalDays": 180,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 180,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 275.53359978,
+        "fsrs_difficulty": 1.04640058,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-06-05T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2027-06-05T15:00:00.000Z",
+        "intervalDays": 180,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 10,
+        "streak": 0,
+        "correct_count": 9,
+        "incorrect_count": 1,
+        "fsrs_stability": 2.71889928,
+        "fsrs_difficulty": 7.78298393,
+        "fsrs_state": 3,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 109,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 108.84238716,
+        "fsrs_difficulty": 5.53745615,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-03-26T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2027-03-26T15:00:00.000Z",
+        "intervalDays": 109,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 161,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 161.09808307,
+        "fsrs_difficulty": 3.29192837,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-05-17T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2027-05-17T15:00:00.000Z",
+        "intervalDays": 161,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "overdue",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 180,
+        "repetition_count": 10,
+        "streak": 10,
+        "correct_count": 10,
+        "incorrect_count": 0,
+        "fsrs_stability": 275.53359978,
+        "fsrs_difficulty": 1.04640058,
+        "fsrs_state": 2,
+        "fsrs_reps": 10,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-06-05T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2027-06-05T15:00:00.000Z",
+        "intervalDays": 180,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 0,
+        "correct_count": 2,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 0,
+        "correct_count": 2,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 0,
+        "correct_count": 2,
+        "incorrect_count": 1,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 0,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "difficultyMissing",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.5,
+        "interval_days": 8,
+        "repetition_count": 3,
+        "streak": 3,
+        "correct_count": 3,
+        "incorrect_count": 0,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 0,
+        "repetition_count": 4,
+        "streak": 0,
+        "correct_count": 3,
+        "incorrect_count": 2,
+        "fsrs_stability": 1.08685038,
+        "fsrs_difficulty": 7.76654927,
+        "fsrs_state": 3,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 2,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 0,
+        "repetition_count": 4,
+        "streak": 0,
+        "correct_count": 3,
+        "incorrect_count": 2,
+        "fsrs_stability": 1.08685038,
+        "fsrs_difficulty": 7.76654927,
+        "fsrs_state": 3,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 2,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 17,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 17.17828417,
+        "fsrs_difficulty": 5.50426382,
+        "fsrs_state": 2,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-24T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-24T15:00:00.000Z",
+        "intervalDays": 17,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 17,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 17.17828417,
+        "fsrs_difficulty": 5.50426382,
+        "fsrs_state": 2,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-24T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-24T15:00:00.000Z",
+        "intervalDays": 17,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 25,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 24.58710372,
+        "fsrs_difficulty": 3.24197837,
+        "fsrs_state": 2,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-01T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2027-01-01T15:00:00.000Z",
+        "intervalDays": 25,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 25,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 24.58710372,
+        "fsrs_difficulty": 3.24197837,
+        "fsrs_state": 2,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-01T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2027-01-01T15:00:00.000Z",
+        "intervalDays": 25,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 41,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 40.81178655,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-17T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2027-01-17T15:00:00.000Z",
+        "intervalDays": 41,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 41,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 40.81178655,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 4,
+        "fsrs_lapses": 1,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2027-01-17T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2027-01-17T15:00:00.000Z",
+        "intervalDays": 41,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 0,
+        "repetition_count": 4,
+        "streak": 0,
+        "correct_count": 3,
+        "incorrect_count": 2,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 0,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 0,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 2.2,
+        "interval_days": 8,
+        "repetition_count": 4,
+        "streak": 3,
+        "correct_count": 4,
+        "incorrect_count": 1,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 0,
+        "repetition_count": 7,
+        "streak": 0,
+        "correct_count": 2,
+        "incorrect_count": 5,
+        "fsrs_stability": 0.35247133,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 3,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 5,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 0,
+        "repetition_count": 7,
+        "streak": 0,
+        "correct_count": 2,
+        "incorrect_count": 5,
+        "fsrs_stability": 0.35247133,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 3,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 5,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 2,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 1.64073175,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 2,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 4,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-09T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-09T15:00:00.000Z",
+        "intervalDays": 2,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 2,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 1.64073175,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 2,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 4,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-09T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-09T15:00:00.000Z",
+        "intervalDays": 2,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 3,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 2.06540032,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 2,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 4,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-10T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-10T15:00:00.000Z",
+        "intervalDays": 3,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 3,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 2.06540032,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 2,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 4,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-10T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-10T15:00:00.000Z",
+        "intervalDays": 3,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 4,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 2.99538826,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 2,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 4,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-11T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-11T15:00:00.000Z",
+        "intervalDays": 4,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "question",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": 2,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 4,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 2.99538826,
+        "fsrs_difficulty": 9.98522837,
+        "fsrs_state": 2,
+        "fsrs_reps": 7,
+        "fsrs_lapses": 4,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-11T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy",
+        "confidence_level": 2
+      },
+      "result": {
+        "nextReviewAt": "2026-12-11T15:00:00.000Z",
+        "intervalDays": 4,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "card",
+      "rating": "wrong",
+      "isCorrect": false,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 0,
+        "repetition_count": 7,
+        "streak": 0,
+        "correct_count": 2,
+        "incorrect_count": 5,
+        "fsrs_stability": 0.212,
+        "fsrs_difficulty": 6.4133,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:01:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "wrong"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:01:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "card",
+      "rating": "hard",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 0,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 1.2931,
+        "fsrs_difficulty": 5.11217071,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:06:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "hard"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:06:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "card",
+      "rating": "good",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 0,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 2.3065,
+        "fsrs_difficulty": 2.11810397,
+        "fsrs_state": 1,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-07T15:10:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "good"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-07T15:10:00.000Z",
+        "intervalDays": 0,
+        "masteryAdvanced": false
+      }
+    },
+    {
+      "scheduleName": "sm2Hard",
+      "itemType": "card",
+      "rating": "easy",
+      "isCorrect": true,
+      "confidenceLevel": null,
+      "written": {
+        "ease_factor": 1.3,
+        "interval_days": 8,
+        "repetition_count": 7,
+        "streak": 1,
+        "correct_count": 3,
+        "incorrect_count": 4,
+        "fsrs_stability": 8.2956,
+        "fsrs_difficulty": 1,
+        "fsrs_state": 2,
+        "fsrs_reps": 1,
+        "fsrs_lapses": 0,
+        "fsrs_last_review": "2026-12-07T15:00:00.000Z",
+        "next_review_at": "2026-12-15T15:00:00.000Z",
+        "last_reviewed_at": "2026-12-07T15:00:00.000Z",
+        "last_rating": "easy"
+      },
+      "result": {
+        "nextReviewAt": "2026-12-15T15:00:00.000Z",
+        "intervalDays": 8,
+        "masteryAdvanced": false
+      }
+    }
+  ]
+}
