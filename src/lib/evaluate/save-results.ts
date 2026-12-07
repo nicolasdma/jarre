@@ -10,7 +10,6 @@
  * its history, review enrollment, profile count, XP and consumption log.
  */
 
-import { getSession } from '@/auth/session';
 import type { DataAccess } from '@/data';
 import type { EvaluationToSave, MasteryLevel, QuestionToSave, SavedEvaluation } from '@/data/ports/evaluations';
 import { computeNewLevelFromEvaluation } from '@/lib/mastery';
@@ -61,19 +60,7 @@ interface SaveEvaluationInput {
   triggerType?: MasteryTriggerType;
 }
 
-/**
- * How /api/evaluate/voice-score (front E) still calls this until that front
- * converts it: the old client and the user id, both unused. The data then
- * comes from the request's session. Delete at the integration, once every
- * caller passes `data`.
- */
-interface UnconvertedCaller {
-  data?: undefined;
-  supabase: unknown;
-  userId: string;
-}
-
-type SaveEvaluationParams = SaveEvaluationInput & ({ data: DataAccess } | UnconvertedCaller);
+type SaveEvaluationParams = SaveEvaluationInput & { data: DataAccess };
 
 interface SaveEvaluationResult {
   evaluationId: string | null;
@@ -141,8 +128,7 @@ export function decideMastery(
 // ============================================================================
 
 export async function saveEvaluationResults(params: SaveEvaluationParams): Promise<SaveEvaluationResult> {
-  const data = params.data ?? (await getSession()).data;
-  return save(data, params);
+  return save(params.data, params);
 }
 
 async function save(

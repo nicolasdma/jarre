@@ -13,12 +13,12 @@ import type { EvaluationDetail } from '@/data/ports/evaluations';
 const session = vi.hoisted(() => ({ data: undefined as unknown }));
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data, supabase: {} }),
+  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data }),
 }));
 vi.mock('@/lib/api/rate-limit', () => ({
   checkTokenBudget: async () => ({ allowed: true, used: 0, limit: 1, remaining: 1 }),
 }));
-vi.mock('@/lib/db/token-usage', () => ({ logTokenUsage: async () => undefined }));
+vi.mock('@/lib/token-usage', () => ({ logTokenUsage: async () => undefined }));
 vi.mock('@/lib/llm/deepseek', async (original) => ({
   ...(await original<typeof import('@/lib/llm/deepseek')>()),
   callDeepSeek: async () => ({

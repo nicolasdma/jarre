@@ -94,36 +94,13 @@ export async function updateLearnerConceptMemories(
   }
 }
 
-/**
- * How /api/resources/exploration-summary (front F) still calls
- * `updateLearnerConceptMemory` until that front converts it: the old client
- * and the user id. It compiles and fails with a clear message, like every
- * other unconverted path (src/auth/unmigrated.ts). Delete at the integration,
- * once every caller passes `data`.
- */
-type UnconvertedCaller = { from: unknown };
-
 /** Update the signed-in learner's memory of one concept. Never throws. */
 export async function updateLearnerConceptMemory(
   data: MemoryData,
   conceptId: string,
   updates: UpdateMemoryParams,
-): Promise<void>;
-export async function updateLearnerConceptMemory(
-  supabase: UnconvertedCaller,
-  userId: string,
-  conceptId: string,
-  updates: UpdateMemoryParams,
-): Promise<void>;
-export async function updateLearnerConceptMemory(
-  first: MemoryData | UnconvertedCaller,
-  second: string,
-  third: string | UpdateMemoryParams,
 ): Promise<void> {
-  if (typeof third === 'string' || !('tutorMemory' in first)) {
-    throw new Error('Ruta sin migrar: updateLearnerConceptMemory recibe data (src/data), no el cliente de Supabase.');
-  }
-  await updateLearnerConceptMemories(first, [{ conceptId: second, ...third }]);
+  await updateLearnerConceptMemories(data, [{ conceptId, ...updates }]);
 }
 
 // ============================================================================

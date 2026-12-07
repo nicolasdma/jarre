@@ -26,7 +26,7 @@ import { VoicePracticeScoringResponseSchema, ConsolidationResponseSchema } from 
 import { buildVoicePracticeScoringPrompt } from '@/lib/llm/voice-practice-prompts';
 import { buildConsolidationPrompt } from '@/lib/llm/consolidation-prompts';
 import { updateLearnerConceptMemories } from '@/lib/learner-memory';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
@@ -36,9 +36,9 @@ const MIN_USER_TURNS = 3;
 const MIN_DURATION_SECONDS = 120; // 2 minutes
 const PRACTICE_GATE_SCORE = 70;
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   try {
-    const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+    const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
       return NextResponse.json(
         { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

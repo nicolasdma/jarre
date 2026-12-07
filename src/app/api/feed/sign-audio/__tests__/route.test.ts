@@ -15,7 +15,7 @@ const session: { data: DataAccess; user: { id: string; email: string | null } | 
 };
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ ...session, forbidden: false, supabase: {} }),
+  getSession: async () => ({ ...session, forbidden: false }),
 }));
 
 const { POST } = await import('../route');

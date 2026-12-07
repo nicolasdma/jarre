@@ -5,15 +5,15 @@ import { createLogger } from '@/lib/logger';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { GenerateQuestionsResponseSchema } from '@/lib/llm/schemas';
 import { buildGenerateQuestionsPrompt, getSystemPrompt, PROMPT_VERSIONS } from '@/lib/llm/prompts';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
 const log = createLogger('Evaluate/Generate');
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   try {
-    const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+    const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
       return NextResponse.json(
         { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

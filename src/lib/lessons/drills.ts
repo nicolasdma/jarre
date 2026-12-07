@@ -8,7 +8,7 @@
 import type { PracticeDrill } from '@/components/practice/types';
 import type { LessonDrill } from '@/data/ports/content';
 import { segmentsFit, type PhraseSegment } from '@/lib/practice/phrase-segments';
-import { dataFrom, type DataSource } from './data-source';
+import type { DataAccess } from '@/data';
 
 /** Phrase timings as stored: kept only when they are a well-formed list for this text. */
 function storedSegments(text: string, value: unknown): PhraseSegment[] | null {
@@ -31,31 +31,12 @@ export function toPracticeDrill(row: LessonDrill): PracticeDrill {
   };
 }
 
-/**
- * Drill rows as the practice views take them.
- *
- * `source` is only checked: src/app/learn/[resourceId]/page.tsx (front D)
- * still calls this with its client first. Both go at integration with the
- * bridge of ./data-source.ts; then `rows.map(toPracticeDrill)` is the call.
- */
-export async function toPracticeDrills(source: DataSource, rows: LessonDrill[]): Promise<PracticeDrill[]> {
-  dataFrom(source);
+/** Drill rows as the practice views take them. */
+export function toPracticeDrills(rows: LessonDrill[]): PracticeDrill[] {
   return rows.map(toPracticeDrill);
 }
 
 /** Which of these resources have practice drills. */
-export async function resourcesWithDrills(source: DataSource, resourceIds: string[]): Promise<Set<string>> {
-  return new Set(await dataFrom(source).content.resourcesWithDrills(resourceIds));
-}
-
-/**
- * @deprecated Compile bridge, deleted at integration. Audio URLs come with the
- * drills (`LessonDrill.audio_url`) and, for a refresh, from front B's
- * `data.files.audioUrls`. Kept only so src/app/api/feed/sign-audio (front B)
- * compiles until its conversion lands.
- */
-export async function signLessonAudio(source: DataSource, paths: string[]): Promise<Map<string, string>> {
-  dataFrom(source);
-  void paths;
-  throw new Error('signLessonAudio is gone: audio URLs come from data.files.audioUrls (front B)');
+export async function resourcesWithDrills(data: DataAccess, resourceIds: string[]): Promise<Set<string>> {
+  return new Set(await data.content.resourcesWithDrills(resourceIds));
 }

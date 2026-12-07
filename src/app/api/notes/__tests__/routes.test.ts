@@ -14,7 +14,7 @@ import type { NoteSection } from '@/types/notes';
 const session = vi.hoisted(() => ({ data: null as unknown as DataAccess }));
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data, supabase: {} }),
+  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data }),
 }));
 
 const notes = await import('../[resourceId]/route');

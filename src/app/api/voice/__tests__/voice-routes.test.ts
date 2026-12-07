@@ -25,7 +25,6 @@ vi.mock('@/auth/session', () => ({
     user: session.signedIn ? FAKE_USER : null,
     forbidden: false,
     data: session.data,
-    supabase: {},
   }),
 }));
 vi.mock('@/data', async (original) => ({
@@ -38,7 +37,7 @@ vi.mock('next/server', async (original) => ({
     session.after.push(task());
   },
 }));
-vi.mock('@/lib/db/token-usage', () => ({ logTokenUsage: async () => undefined }));
+vi.mock('@/lib/token-usage', () => ({ logTokenUsage: async () => undefined }));
 vi.mock('@/lib/voice/memory', () => ({ generateConversationSummary: vi.fn(async () => 'A made-up summary.') }));
 vi.mock('@/lib/llm/deepseek', async (original) => ({
   ...(await original<typeof import('@/lib/llm/deepseek')>()),

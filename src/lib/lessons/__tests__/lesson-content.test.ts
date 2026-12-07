@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Lesson } from '@/data/ports/content';
 import { fakeData } from '@/data/testing/fake';
-import { unmigratedSupabase } from '@/auth/unmigrated';
 import { forgetLessons, loadLessonContent } from '../lesson-content';
 
 function lessonAt(version: number, title: string): Lesson {
@@ -71,9 +70,5 @@ describe('loadLessonContent', () => {
     await loadLessonContent(data, 'missing');
     expect(state.reads).toBe(2);
     expect(state.versionReads).toBe(0);
-  });
-
-  it('refuses an unconverted caller that still passes its Supabase client', async () => {
-    await expect(loadLessonContent(unmigratedSupabase(), 'l1')).rejects.toThrow(/Ruta sin migrar/);
   });
 });

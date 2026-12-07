@@ -6,7 +6,7 @@ import { isDataError } from '@/data/errors';
 import type { SupportedLanguage } from '@/lib/llm/prompts';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { createLogger } from '@/lib/logger';
 
@@ -35,7 +35,7 @@ const CopilotResponseSchema = z.object({
 
 type CopilotResponse = z.infer<typeof CopilotResponseSchema>;
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const rawBody = await request.json().catch(() => null);
   const parsedBody = RequestSchema.safeParse(rawBody);
   if (!parsedBody.success) {
@@ -50,7 +50,7 @@ export const POST = withAuth(async (request, { data, supabase, user, byokKeys })
   const language = (profile?.language || 'es') as SupportedLanguage;
   const currentPhase = profile?.current_phase || '1';
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json(
       { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

@@ -1,18 +1,14 @@
 /**
- * The data-backed half of the spend caps, XP, token logging and the profile
- * reads (front H), against a fake data layer: what each asks `data` for, how
- * a failed read fails closed, and that an unconverted caller fails loudly.
+ * The data-backed half of the spend caps and token logging, against a fake
+ * data layer: what each asks `data` for and how a failed read fails closed.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { unmigratedSupabase } from '@/auth/unmigrated';
 import { DataError } from '@/data';
 import { FAKE_USER, fakeData, fakeProfile } from '@/data/testing/fake';
 import type { TokenSpend, VoiceSpend } from '@/data/ports/usage';
 import { checkTokenBudget, checkVoiceTimeBudget, readVoiceUsage, resetRateLimits } from '../rate-limit';
-import { logTokenUsage } from '@/lib/db/token-usage';
-import { getUserLanguage, getUserProfile } from '@/lib/db/queries/user';
-import { awardXP } from '@/lib/xp';
+import { logTokenUsage } from '@/lib/token-usage';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -50,10 +46,6 @@ describe('checkTokenBudget', () => {
     });
     expect(await checkTokenBudget(broken, FAKE_USER.id, false)).toMatchObject({ allowed: false, reason: 'check_failed' });
   });
-
-  it('throws "Ruta sin migrar" for a caller that still passes supabase', async () => {
-    await expect(checkTokenBudget(unmigratedSupabase(), FAKE_USER.id, false)).rejects.toThrow('Ruta sin migrar');
-  });
 });
 
 describe('readVoiceUsage and checkVoiceTimeBudget', () => {
@@ -80,7 +72,6 @@ describe('readVoiceUsage and checkVoiceTimeBudget', () => {
       },
     });
     expect(await checkVoiceTimeBudget(broken, FAKE_USER.id, false)).toMatchObject({ allowed: false, reason: 'check_failed' });
-    await expect(readVoiceUsage(unmigratedSupabase(), FAKE_USER.id, false)).rejects.toThrow('Ruta sin migrar');
   });
 });
 
@@ -133,46 +124,5 @@ describe('logTokenUsage', () => {
       },
     });
     await expect(logTokenUsage({ userId: FAKE_USER.id, category: 'tutor', tokens: 5 }, broken)).resolves.toBeUndefined();
-  });
-});
-
-describe('awardXP', () => {
-  it('awards through usage.awardXp and returns its result', async () => {
-    const result = { totalXp: 30, xpLevel: 1, dailyXp: 30, dailyTarget: 50, dailyGoalHit: false, streakDays: 1, longestStreak: 1, levelUp: false, streakMilestone: 0, xpAwarded: 30 };
-    const calls: unknown[][] = [];
-    const data = fakeData({ usage: { awardXp: async (...args) => (calls.push(args), result) } });
-    expect(await awardXP(data, FAKE_USER.id, 30, 'review')).toEqual(result);
-    expect(calls).toEqual([[FAKE_USER.id, 30, 'review', null]]);
-  });
-
-  it('is null on a failure or no profile, and loud for an unconverted caller', async () => {
-    const none = fakeData({ usage: { awardXp: async () => null } });
-    expect(await awardXP(none, FAKE_USER.id, 5, 'x')).toBeNull();
-    const broken = fakeData({
-      usage: {
-        awardXp: async () => {
-          throw new Error('down');
-        },
-      },
-    });
-    expect(await awardXP(broken, FAKE_USER.id, 5, 'x')).toBeNull();
-    await expect(awardXP(unmigratedSupabase(), FAKE_USER.id, 5, 'x')).rejects.toThrow('Ruta sin migrar');
-  });
-});
-
-describe('getUserLanguage and getUserProfile', () => {
-  it('read the signed-in profile, with the old defaults when there is none', async () => {
-    const data = fakeData({}, fakeProfile({ language: 'en', current_phase: '3' }));
-    expect(await getUserLanguage(data, FAKE_USER.id)).toBe('en');
-    expect(await getUserProfile(data)).toEqual({ language: 'en', currentPhase: '3' });
-    const missing = fakeData({
-      account: {
-        profile: async () => {
-          throw new DataError('not_found', 'no profile');
-        },
-      },
-    });
-    expect(await getUserProfile(missing)).toEqual({ language: 'es', currentPhase: '1' });
-    await expect(getUserLanguage(unmigratedSupabase(), FAKE_USER.id)).rejects.toThrow('Ruta sin migrar');
   });
 });

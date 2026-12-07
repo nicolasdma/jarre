@@ -14,7 +14,7 @@ import { FAKE_USER, fakeData } from '@/data/testing/fake';
 const session = vi.hoisted(() => ({ data: null as unknown as DataAccess }));
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data, supabase: {} }),
+  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data }),
 }));
 
 const { GET, POST, PATCH, DELETE } = await import('../[sectionId]/route');

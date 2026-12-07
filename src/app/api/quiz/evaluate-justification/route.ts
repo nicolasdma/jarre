@@ -8,7 +8,7 @@ import {
   getRubricSystemPrompt,
 } from '@/lib/llm/review-prompts';
 import { JUSTIFICATION_RUBRIC } from '@/lib/llm/rubrics';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
@@ -26,12 +26,12 @@ const log = createLogger('Quiz/EvalJustification');
  * Body: { quizId, questionText, options, correctAnswer, selectedAnswer, explanation, justification }
  * Returns: { overallResult, justificationScore, dimensionScores, feedback, reasoning }
  */
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   try {
     // The language is read while the budget is checked (one round trip, not two)
     const languageRead = data.account.language();
     languageRead.catch(() => {}); // awaited below unless the request ends first
-    const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+    const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
       return NextResponse.json(
         { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

@@ -12,14 +12,14 @@ import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
 import { callDeepSeek } from '@/lib/llm/deepseek';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { createLogger } from '@/lib/logger';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
 const log = createLogger('VoiceCompress');
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const body = await request.json().catch(() => null);
 
   const conversation = body?.conversation;
@@ -32,7 +32,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     throw badRequest('sectionTitle is required');
   }
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json(
       { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

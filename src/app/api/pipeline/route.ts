@@ -25,7 +25,7 @@ function buildUserPdfResourceId(pdfUrl: string, userId: string): string {
   return `pdf-${hash}-${userId.slice(0, 8)}`;
 }
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const body = await request.json();
   const {
     url: requestedUrl,
@@ -97,7 +97,7 @@ export const POST = withAuth(async (request, { data, supabase, user, byokKeys })
   // Get user's preferred language
   const language = await data.account.language();
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json(
       { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

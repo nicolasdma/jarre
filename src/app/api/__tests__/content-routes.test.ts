@@ -12,12 +12,12 @@ import type { CoreCurriculum } from '@/data/ports/content';
 const session = vi.hoisted(() => ({ data: null as unknown as DataAccess }));
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data, supabase: {} }),
+  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data }),
 }));
 vi.mock('@/lib/api/rate-limit', () => ({
   checkTokenBudget: async () => ({ allowed: true }),
 }));
-vi.mock('@/lib/db/token-usage', () => ({ logTokenUsage: async () => {} }));
+vi.mock('@/lib/token-usage', () => ({ logTokenUsage: async () => {} }));
 vi.mock('@/lib/llm/deepseek', async (actual) => ({
   ...(await actual<typeof import('@/lib/llm/deepseek')>()),
   callDeepSeek: vi.fn(async () => ({ content: '{"reply":"Start with phase 1.","suggestedResources":[]}', tokensUsed: 10 })),

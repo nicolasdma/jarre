@@ -13,7 +13,7 @@ import type { ProjectWithProgress } from '@/data/ports/progress';
 const session = vi.hoisted(() => ({ data: undefined as unknown }));
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data, supabase: {} }),
+  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data }),
 }));
 
 function use(data: DataAccess) {

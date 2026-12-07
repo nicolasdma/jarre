@@ -80,26 +80,16 @@ describe('row types come from the schema', () => {
       .filter(({ path }) => /^(src|convex|scripts)\//.test(path))
       .filter(({ text }) => ROW_TYPE.test(text))
       .map(({ path }) => path);
-    // What existed before the migration, each in a file some front converts
-    // (plan 5.3). A front that removes one does not edit this list: the test
-    // only fails on a file that is not in it, which is a new hand-written row.
+    // What is left after the fronts: shapes named …Row that are not stored
+    // rows (a view of a transcript line, a graph node, the SM-2 input). The
+    // test fails on any file that is not in the list.
     expect(offenders.filter((path) => !KNOWN_ROW_TYPES.includes(path))).toEqual([]);
   });
 });
 
 const KNOWN_ROW_TYPES: string[] = [
-  'src/app/api/voice/session/context/route.ts',
-  'src/app/library/page.tsx',
-  'src/lib/curriculum/template.ts',
   'src/lib/feed/feed-graph.ts',
   'src/lib/fsrs.ts',
-  'src/lib/lessons/drills.ts',
-  'src/lib/lessons/lesson-content.ts',
-  'src/lib/pipeline/orchestrator.ts',
-  'src/lib/pipeline/sync-user-resource.ts',
-  'src/lib/review/apply-schedule.ts',
-  'src/lib/review/map-review-cards.ts',
-  'src/lib/translation/translate-service.ts',
   'src/lib/tutor/evidence.ts',
   'src/lib/voice/transcript-store.ts',
 ];

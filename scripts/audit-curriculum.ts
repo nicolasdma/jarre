@@ -1,5 +1,5 @@
-import { createClient } from '@supabase/supabase-js';
 import * as dotenv from 'dotenv';
+import { dataForService } from '../src/data';
 import {
   auditCurriculumTemplate,
   buildCoreCurriculumTemplate,
@@ -8,21 +8,12 @@ import {
 
 dotenv.config({ path: '.env.local' });
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SECRET_KEY;
-
-if (!url || !key) {
-  console.error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY in .env.local');
-  process.exit(1);
-}
-
 const strictMode = process.argv.includes('--strict');
 const jsonMode = process.argv.includes('--json');
 
 async function main() {
-  const supabase = createClient(url!, key!, { auth: { persistSession: false } });
-
-  const template = await buildCoreCurriculumTemplate(supabase);
+  // The deployment of NEXT_PUBLIC_CONVEX_URL, with JARRE_SERVICE_KEY (src/data).
+  const template = await buildCoreCurriculumTemplate(dataForService(), 'ai', 'service');
   const report = auditCurriculumTemplate(template);
 
   console.log('Curriculum Audit Summary');

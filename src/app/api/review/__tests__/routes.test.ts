@@ -14,7 +14,7 @@ let data: DataAccess;
 let session: { user: typeof FAKE_USER | null; forbidden: boolean };
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ ...session, data, supabase: {} }),
+  getSession: async () => ({ ...session, data }),
 }));
 
 const { GET: due } = await import('../due/route');

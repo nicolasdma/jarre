@@ -15,7 +15,7 @@ import { nextSchedule, type StoredSchedule } from '@/lib/review/apply-schedule';
 import { getRubricForQuestionType } from '@/lib/llm/rubrics';
 import { MICRO_TEST_THRESHOLD } from '@/lib/mastery';
 import { XP_REWARDS, TOKEN_BUDGETS } from '@/lib/constants';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import type { DataAccess } from '@/data';
 import type { QuestionBankType, ReviewRating } from '@/types';
@@ -72,7 +72,7 @@ async function storeReview(data: DataAccess, review: GradedReview) {
  * Returns: { score, feedback, isCorrect, expectedAnswer, rating, nextReviewAt, intervalDays,
  *            dimensionScores?, reasoning?, masteryAdvanced? }
  */
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   try {
     const body = await request.json();
     const { questionId, cardId, userAnswer, selectedAnswer, selfRating, confidence } = body;
@@ -175,7 +175,7 @@ export const POST = withAuth(async (request, { data, supabase, user, byokKeys })
     // language, read at the same time
     const [language, budget] = await Promise.all([
       data.account.language(),
-      checkTokenBudget(supabase, user.id, !!byokKeys.deepseek),
+      checkTokenBudget(data, user.id, !!byokKeys.deepseek),
     ]);
     if (!budget.allowed) {
       return NextResponse.json(

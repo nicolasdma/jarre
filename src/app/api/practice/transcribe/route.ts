@@ -11,7 +11,7 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { withAuth } from '@/lib/api/middleware';
 import { checkTokenBudget, takeRateLimit } from '@/lib/api/rate-limit';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { createLogger } from '@/lib/logger';
 import {
   TRANSCRIBE_MAX_OUTPUT_TOKENS,
@@ -24,10 +24,10 @@ import {
 
 const log = createLogger('Transcribe');
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   return handleTranscribe(request, {
     rateLimit: () => takeRateLimit(`transcribe:${user.id}`, TRANSCRIBE_PER_MINUTE, 60_000),
-    budget: () => checkTokenBudget(supabase, user.id, !!byokKeys.gemini),
+    budget: () => checkTokenBudget(data, user.id, !!byokKeys.gemini),
     logTokens: (tokens) => void logTokenUsage({ userId: user.id, category: 'transcribe', tokens }),
     transcribe: async ({ data, mimeType, language }) => {
       const apiKey = byokKeys.gemini || process.env.GEMINI_API_KEY;

@@ -20,7 +20,7 @@ const session = vi.hoisted(() => ({
 }));
 
 vi.mock('@/auth/session', () => ({
-  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data, supabase: {} }),
+  getSession: async () => ({ user: FAKE_USER, forbidden: false, data: session.data }),
 }));
 vi.mock('@/data', async (actual) => ({
   ...(await actual<typeof import('@/data')>()),

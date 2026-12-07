@@ -10,7 +10,7 @@
 
 import type { DataAccess } from '@/data';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { createLogger } from '@/lib/logger';
 import { z } from 'zod';
 import { TOKEN_BUDGETS } from '@/lib/constants';

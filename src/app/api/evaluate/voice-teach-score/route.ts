@@ -19,16 +19,16 @@ import { VoiceEvalScoringResponseSchema } from '@/lib/llm/schemas';
 import { buildVoiceTeachScoringPrompt } from '@/lib/llm/voice-eval-prompts';
 import { computeNewLevelFromTeaching } from '@/lib/mastery';
 import { TOKEN_BUDGETS } from '@/lib/constants';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
 const log = createLogger('Evaluate/VoiceTeachScore');
 
 const MIN_USER_TURNS = 3;
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   try {
-    const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+    const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
       return NextResponse.json(
         { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

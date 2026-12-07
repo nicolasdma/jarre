@@ -9,7 +9,6 @@ import { dataForUser, isDataError, type DataAccess } from '../data';
 import type { Profile } from '../data/ports/account';
 import { readSession } from './convex';
 import type { SessionUser } from './port';
-import { unmigratedSupabase, type UnmigratedSupabase } from './unmigrated';
 
 export interface Session {
   /** The signed-in, allow-listed user, or null. */
@@ -17,8 +16,6 @@ export interface Session {
   /** True for a signed-in account that is not on the allow-list (403 instead of 401). */
   forbidden: boolean;
   data: DataAccess;
-  /** Throws "ruta sin migrar" on use (plan 5.1). Gone at the cleanup. */
-  supabase: UnmigratedSupabase;
 }
 
 export const getSession = cache(async (): Promise<Session> => {
@@ -28,7 +25,6 @@ export const getSession = cache(async (): Promise<Session> => {
     user: allowed ? session.user : null,
     forbidden: session.user !== null && !session.allowed,
     data: dataForUser(allowed ? session.token : null),
-    supabase: unmigratedSupabase(),
   };
 });
 

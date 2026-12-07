@@ -19,7 +19,7 @@
 
 import type { Lesson, LessonQuiz } from '@/data/ports/content';
 import type { InlineQuiz } from '@/types';
-import { dataFrom, type DataSource } from './data-source';
+import type { DataAccess } from '@/data';
 
 /** A quiz as the lesson views take it: its format and options as the app types them. */
 export type LessonContentQuiz = Omit<LessonQuiz, 'format' | 'options'> & {
@@ -72,18 +72,11 @@ function remember(resourceId: string, version: number, content: LessonContent): 
 /**
  * The lesson's shared content: from memory when its version has not moved,
  * otherwise read and kept. A resource the caller may not read is no lesson.
- *
- * `_defer` is still accepted because src/app/learn/[resourceId]/page.tsx
- * (front D) passes next's `after`; nothing is deferred any more. It goes with
- * the bridge of ./data-source.ts at integration.
  */
 export async function loadLessonContent(
-  source: DataSource,
+  data: DataAccess,
   resourceId: string,
-  _defer?: unknown,
 ): Promise<LessonContent> {
-  void _defer;
-  const data = dataFrom(source);
   const hit = remembered.get(resourceId);
   if (hit) {
     if ((await data.content.lessonVersion(resourceId)) === hit.version) {

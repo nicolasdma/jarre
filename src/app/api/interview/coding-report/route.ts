@@ -17,7 +17,7 @@ import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import { TOKEN_BUDGETS } from '@/lib/constants';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { findProblem, parseCodingConfig } from '@/lib/coding/format';
 import { buildCodingReportMessages, hasCandidateSpeech, parseCodingReport } from '@/lib/coding/report';
 import { callDeepSeek } from '@/lib/llm/deepseek';
@@ -52,7 +52,7 @@ const BodySchema = z.object({
   }),
 });
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw badRequest('resourceId, problemId, a transcript, the final code and the facts are required');
   const { resourceId, problemId, transcript, finalCode, facts } = parsed.data;
@@ -63,7 +63,7 @@ export const POST = withAuth(async (request, { data, supabase, user, byokKeys })
   const lessonReads = data.content.interviewLesson(resourceId, { drills: true });
   lessonReads.catch(() => {}); // awaited below unless the budget refuses
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }

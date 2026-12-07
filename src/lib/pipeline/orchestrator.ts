@@ -15,7 +15,7 @@ import { createLogger } from '@/lib/logger';
 import type { DataAccess } from '@/data';
 import type { JobPatch, StageOutputName } from '@/data/ports/pipeline';
 import { PIPELINE_TOTAL_STAGES } from '@/lib/constants';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { extractYouTubeVideoId, resolveYouTube } from './stages/resolve-youtube';
 import { resolvePdf } from './stages/resolve-pdf';
 import { segmentContent } from './stages/segment-content';

@@ -11,7 +11,7 @@
  */
 
 import { callDeepSeek } from '@/lib/llm/deepseek';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { createLogger } from '@/lib/logger';
 import type { EvidenceToStore } from '@/data/ports/tutorMemory';
 import type { DigestContext } from '@/lib/voice/session-digest';

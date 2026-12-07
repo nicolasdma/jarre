@@ -25,16 +25,8 @@
  * The sums are read by the server for the user the route names
  * (`data.usage.tokenSpendOf`, `voiceSpendOf`), and no user can write usage, so
  * nobody lowers their own count.
- *
- * Integration seam (front H, 2026-12-07): the first argument is a DataAccess.
- * Routes not converted yet still pass the old `supabase`; its type is accepted
- * so they compile, and it throws "Ruta sin migrar" on use, like any route that
- * was not converted. Once every caller passes `data`, `UsageSource` becomes
- * `Pick<DataAccess, 'usage'>` and the union goes.
  */
 
-import type { UnmigratedSupabase } from '@/auth/unmigrated';
-import { UnmigratedRouteError } from '@/auth/unmigrated';
 import type { DataAccess } from '@/data';
 import { utcMonth } from '@/data/ports/usage';
 import { IS_SELF_HOSTED } from '@/lib/config';
@@ -133,15 +125,10 @@ export function resetRateLimits(): void {
 // ---------------------------------------------------------------------------
 
 /** Where the sums are read: `data` (ctx.data, getSession().data, dataForService()). */
-export type UsageSource = Pick<DataAccess, 'usage'> | UnmigratedSupabase;
+export type UsageSource = Pick<DataAccess, 'usage'>;
 
-function usageOf(source: UsageSource): DataAccess['usage'] {
-  return (source as Pick<DataAccess, 'usage'>).usage;
-}
-
-/** A failed read fails closed; an unconverted caller fails loudly, as everywhere else. */
-function rethrowUnmigrated(error: unknown): string {
-  if (error instanceof UnmigratedRouteError) throw error;
+/** A failed read fails closed. */
+function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -214,7 +201,7 @@ export async function checkTokenBudget(
   let usedToday: number;
   let monthly: { used: number; limit: number } | null = null;
   try {
-    const spend = await usageOf(source).tokenSpendOf(
+    const spend = await source.usage.tokenSpendOf(
       userId,
       new Date(now.getTime() - DAY_MS).toISOString(),
       managed ? utcMonth(now) : null,
@@ -227,7 +214,7 @@ export async function checkTokenBudget(
       };
     }
   } catch (error) {
-    log.error('Failed to check token budget:', rethrowUnmigrated(error));
+    log.error('Failed to check token budget:', messageOf(error));
     return { allowed: false, used: 0, limit: 0, remaining: 0, reason: 'check_failed', message: 'Usage check failed' };
   }
 
@@ -302,13 +289,13 @@ export async function readVoiceUsage(
   const now = new Date();
   let spend;
   try {
-    spend = await usageOf(source).voiceSpendOf(
+    spend = await source.usage.voiceSpendOf(
       userId,
       new Date(now.getTime() - DAY_MS).toISOString(),
       !IS_SELF_HOSTED && !hasByokKeys ? utcMonth(now) : null,
     );
   } catch (error) {
-    return { ok: false, log: 'Failed to check voice usage:', error: rethrowUnmigrated(error) };
+    return { ok: false, log: 'Failed to check voice usage:', error: messageOf(error) };
   }
   const sessionsToday = spend.sessions_since;
   const secondsToday = spend.seconds_since;

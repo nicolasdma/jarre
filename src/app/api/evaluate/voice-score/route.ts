@@ -24,7 +24,7 @@ import { buildVoiceScoringPrompt } from '@/lib/llm/voice-eval-prompts';
 import { buildConsolidationPrompt } from '@/lib/llm/consolidation-prompts';
 import { saveEvaluationResults } from '@/lib/evaluate/save-results';
 import { updateLearnerConceptMemories } from '@/lib/learner-memory';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
@@ -34,9 +34,9 @@ const MIN_USER_TURNS = 4;
 const MIN_DURATION_SECONDS = 180; // 3 minutes
 const VOICE_EVAL_PROMPT_VERSION = 'voice-v2.0.0';
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   try {
-    const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+    const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
       return NextResponse.json(
         { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

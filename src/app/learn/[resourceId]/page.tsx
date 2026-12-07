@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
 import Link from 'next/link';
 import { DDIAChapter1 } from './ddia-ch1';
 
@@ -38,7 +37,6 @@ import type { LearnProgress } from '@/lib/learn-progress';
 import type { InlineQuiz, VideoSegment } from '@/types';
 import { toPracticeDrills } from '@/lib/lessons/drills';
 import { loadLessonContent } from '@/lib/lessons/lesson-content';
-import type { PracticeDrill } from '@/components/practice/types';
 
 interface PageProps {
   params: Promise<{ resourceId: string }>;
@@ -92,7 +90,7 @@ const AVAILABLE_RESOURCES = new Set(Object.keys(EXPLANATION_COMPONENTS));
 
 export default async function LearnPage({ params }: PageProps) {
   const { resourceId } = await params;
-  const { data, supabase, user } = await getSession();
+  const { data, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/learn/${resourceId}`);
@@ -101,13 +99,12 @@ export default async function LearnPage({ params }: PageProps) {
   // The lesson's content (the same for every learner, kept in memory:
   // lesson-content.ts) and this learner's language and progress, all at once.
   const [content, profile, progress] = await Promise.all([
-    loadLessonContent(supabase, resourceId, after),
+    loadLessonContent(data, resourceId),
     getProfile(),
     data.progress.learn(resourceId),
   ]);
-  // Signed audio URLs are reused while fresh (drills.ts); a failed signing
-  // means a lesson without practice.
-  const drills = await toPracticeDrills(supabase, content.drillRows).catch(() => [] as PracticeDrill[]);
+  // Each drill row comes with its audio URL (data.content.lesson).
+  const drills = toPracticeDrills(content.drillRows);
 
   const resource = content.resource;
   const language = (profile?.language || 'es') as Language;

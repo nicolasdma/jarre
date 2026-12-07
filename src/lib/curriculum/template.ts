@@ -8,7 +8,7 @@
  */
 
 import type { CoreCurriculum } from '@/data/ports/content';
-import { dataFrom, type DataSource } from '@/lib/lessons/data-source';
+import type { DataAccess } from '@/data';
 
 type ResourceConceptLink = CoreCurriculum['resourceConcepts'][number];
 
@@ -115,11 +115,10 @@ function defaultPhaseOutcomes(titleEs: string, titleEn: string): { es: string[];
  * signed-in user (the route) or the service (the scripts).
  */
 export async function buildCoreCurriculumTemplate(
-  source: DataSource,
+  data: DataAccess,
   track: string = 'ai',
   as: 'user' | 'service' = 'user',
 ): Promise<CurriculumTemplate> {
-  const data = dataFrom(source);
   const curriculum = as === 'service'
     ? await data.content.coreCurriculumForService(track)
     : await data.content.coreCurriculum(track);

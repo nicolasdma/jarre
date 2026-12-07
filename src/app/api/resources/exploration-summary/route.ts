@@ -16,14 +16,14 @@ import { badRequest, jsonOk } from '@/lib/api/errors';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { ExplorationSummaryResponseSchema } from '@/lib/llm/schemas';
 import { updateLearnerConceptMemory } from '@/lib/learner-memory';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { createLogger } from '@/lib/logger';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
 const log = createLogger('ExplorationSummary');
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const body = await request.json().catch(() => null);
   const sessionId = body?.sessionId;
   const userResourceId = body?.userResourceId;
@@ -35,7 +35,7 @@ export const POST = withAuth(async (request, { data, supabase, user, byokKeys })
     throw badRequest('userResourceId is required');
   }
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json(
       { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },
@@ -147,7 +147,7 @@ Return valid JSON matching the schema.`,
       const conceptId = conceptNameToId[pc.conceptName.toLowerCase()];
       if (!conceptId) continue;
 
-      await updateLearnerConceptMemory(supabase, user.id, conceptId, {
+      await updateLearnerConceptMemory(data, conceptId, {
         misconceptions: pc.misconceptions,
         strengths: pc.strengths,
         analogies: pc.analogies,

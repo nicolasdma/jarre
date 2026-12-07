@@ -8,7 +8,7 @@
 
 import { z } from 'zod';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { createLogger } from '@/lib/logger';
 import type { DataAccess } from '@/data';
 import { TOKEN_BUDGETS, DEFINITION_TRUNCATION_CHARS } from '@/lib/constants';

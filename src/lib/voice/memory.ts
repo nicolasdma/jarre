@@ -7,7 +7,7 @@
 
 import { callDeepSeek } from '@/lib/llm/deepseek';
 import { createLogger } from '@/lib/logger';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 
 const log = createLogger('VoiceMemory');

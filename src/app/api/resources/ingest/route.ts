@@ -23,7 +23,7 @@ const log = createLogger('Ingest');
 
 const VALID_TYPES = ['youtube', 'article', 'paper', 'book', 'podcast', 'other'];
 
-export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const body = await request.json().catch(() => null);
 
   if (!body?.title || typeof body.title !== 'string') {
@@ -44,7 +44,7 @@ export const POST = withAuth(async (request, { data, supabase, user, byokKeys })
   const language = profile?.language || 'es';
   const currentPhase = profile?.current_phase || '1';
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json(
       { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },
