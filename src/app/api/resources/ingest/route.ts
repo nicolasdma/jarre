@@ -11,11 +11,9 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
 import { resolveContent } from '@/lib/ingest/content-resolver';
 import { extractConcepts } from '@/lib/ingest/extract-concepts';
 import { linkToCurriculum } from '@/lib/ingest/link-to-curriculum';
-import { getUserProfile } from '@/lib/db/queries/user';
 import { createLogger } from '@/lib/logger';
 import { generateMasteryCatalystInsights, saveInsightSuggestions } from '@/lib/insights/generate-insights';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
@@ -25,7 +23,7 @@ const log = createLogger('Ingest');
 
 const VALID_TYPES = ['youtube', 'article', 'paper', 'book', 'podcast', 'other'];
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   const body = await request.json().catch(() => null);
 
   if (!body?.title || typeof body.title !== 'string') {
@@ -41,7 +39,10 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     throw badRequest('Either url or userNotes is required');
   }
 
-  const { language, currentPhase } = await getUserProfile(supabase, user.id);
+  // Language and phase of the user (Spanish and phase 1 when the profile is missing)
+  const profile = await data.account.profile().catch(() => null);
+  const language = profile?.language || 'es';
+  const currentPhase = profile?.current_phase || '1';
 
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
@@ -52,25 +53,14 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   }
 
   // 1. Create resource record with status 'processing'
-  const { data: resource, error: insertError } = await supabase
-    .from(TABLES.userResources)
-    .insert({
-      user_id: user.id,
-      title,
-      url,
-      type,
-      user_notes: userNotes,
-      status: 'processing',
-    })
-    .select('id')
-    .single();
-
-  if (insertError || !resource) {
-    log.error('Failed to create resource:', insertError?.message);
+  let resourceId: string;
+  try {
+    resourceId = await data.userResources.startIngest({ title, url, type, user_notes: userNotes });
+  } catch (error) {
+    log.error('Failed to create resource:', (error as Error).message);
     throw new Error('Failed to create resource');
   }
 
-  const resourceId = resource.id;
   log.info(`Created resource ${resourceId}: "${title}" (${type})`);
 
   try {
@@ -79,19 +69,13 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
 
     if (!resolved.rawContent) {
       // Update status to failed
-      await supabase
-        .from(TABLES.userResources)
-        .update({ status: 'failed' })
-        .eq('id', resourceId);
+      await data.userResources.failIngest(resourceId);
 
       throw badRequest('Could not resolve any content. Provide notes or a valid YouTube URL.');
     }
 
     // Save raw content
-    await supabase
-      .from(TABLES.userResources)
-      .update({ raw_content: resolved.rawContent })
-      .eq('id', resourceId);
+    await data.userResources.saveRawContent(resourceId, resolved.rawContent);
 
     // 3. Extract concepts
     const extraction = await extractConcepts({
@@ -108,62 +92,32 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       extractedConcepts: extraction.concepts,
       resourceTitle: title,
       resourceSummary: extraction.summary,
-      supabase,
+      data,
       userId: user.id,
       language,
       userPhase: currentPhase,
       apiKey: byokKeys.deepseek,
     });
 
-    // 5. Save results to resource
-    await supabase
-      .from(TABLES.userResources)
-      .update({
-        summary: extraction.summary,
-        extracted_concepts: extraction.concepts,
-        coverage_score: linking.coverageScore,
-        status: 'completed',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', resourceId);
-
-    // 6. Save concept links (edges)
-    if (linking.links.length > 0) {
-      const edges = linking.links.map((link) => ({
-        user_resource_id: resourceId,
+    // 5-7. Save results, concept links (edges) and the consumption log, in one write
+    await data.userResources.finishIngest(resourceId, {
+      summary: extraction.summary,
+      extracted_concepts: extraction.concepts,
+      coverage_score: linking.coverageScore,
+      links: linking.links.map((link) => ({
         concept_id: link.curriculumConceptId,
         relationship: link.relationship,
         relevance_score: link.relevanceScore,
         extracted_concept_name: link.extractedConceptName,
         explanation: link.explanation,
-        source: 'ingestion',
-      }));
-
-      const { error: edgeError } = await supabase
-        .from(TABLES.userResourceConcepts)
-        .insert(edges);
-
-      if (edgeError) {
-        log.error('Failed to save concept links:', edgeError.message);
-      }
-    }
-
-    // 7. Log to consumption_log
-    const conceptIds = linking.links.map((l) => l.curriculumConceptId);
-    await supabase
-      .from(TABLES.consumptionLog)
-      .insert({
-        user_id: user.id,
-        user_resource_id: resourceId,
-        event_type: 'added',
-        concepts_touched: conceptIds,
-        metadata: {
-          title,
-          type,
-          linksCount: linking.links.length,
-          coverageScore: linking.coverageScore,
-        },
-      });
+      })),
+      log_metadata: {
+        title,
+        type,
+        linksCount: linking.links.length,
+        coverageScore: linking.coverageScore,
+      },
+    });
 
     const result: IngestResult = {
       resourceId,
@@ -177,18 +131,15 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     log.info(`Ingestion complete for "${title}": ${linking.links.length} links, coverage ${linking.coverageScore}`);
 
     // 8. Generate mastery catalyst insights (fire-and-forget)
-    generateMasteryCatalystInsights(supabase, user.id, resourceId)
-      .then((insights) => saveInsightSuggestions(supabase, user.id, insights))
+    generateMasteryCatalystInsights(data, resourceId)
+      .then((insights) => saveInsightSuggestions(data, insights))
       .catch((err) => log.error('Insight generation failed:', err));
 
     return jsonOk(result);
   } catch (err) {
     // Update status to failed if pipeline errors out
     try {
-      await supabase
-        .from(TABLES.userResources)
-        .update({ status: 'failed' })
-        .eq('id', resourceId);
+      await data.userResources.failIngest(resourceId);
     } catch {
       // Ignore failure to update status
     }

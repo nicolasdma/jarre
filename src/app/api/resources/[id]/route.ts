@@ -6,72 +6,38 @@
 
 import { withAuth } from '@/lib/api/middleware';
 import { notFound, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
 import { createLogger } from '@/lib/logger';
 
 const log = createLogger('UserResource');
 
-export const GET = withAuth<{ id: string }>(async (_request, { supabase, user, params }) => {
+export const GET = withAuth<{ id: string }>(async (_request, { data, params }) => {
   const { id } = params;
 
-  // Fetch resource
-  const { data: resource, error } = await supabase
-    .from(TABLES.userResources)
-    .select('*')
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .single();
-
-  if (error || !resource) {
+  // The resource (with its text), its concept links and the user's level of each
+  const detail = await data.userResources.detail(id, { withBody: true });
+  if (!detail) {
     throw notFound('Resource not found');
   }
 
-  // Fetch concept links with curriculum concept details
-  const { data: links } = await supabase
-    .from(TABLES.userResourceConcepts)
-    .select('*, concept:concepts(id, name, definition)')
-    .eq('user_resource_id', id);
-
-  // Fetch mastery levels for linked concepts
-  const conceptIds = (links || []).map((l: any) => l.concept_id);
-  let progressMap: Record<string, number> = {};
-  if (conceptIds.length > 0) {
-    const { data: progress } = await supabase
-      .from(TABLES.conceptProgress)
-      .select('concept_id, level')
-      .eq('user_id', user.id)
-      .in('concept_id', conceptIds);
-
-    if (progress) {
-      progressMap = progress.reduce((acc: Record<string, number>, p: any) => {
-        acc[p.concept_id] = parseInt(p.level);
-        return acc;
-      }, {});
-    }
-  }
-
   return jsonOk({
-    resource,
-    links: (links || []).map((l: any) => ({
-      ...l,
-      conceptName: l.concept?.name || 'Unknown',
-      conceptDefinition: l.concept?.definition || '',
-      masteryLevel: progressMap[l.concept_id] || 0,
+    resource: { ...detail.resource, raw_content: detail.raw_content },
+    links: detail.links.map(({ link, concept, level }) => ({
+      ...link,
+      concept: concept ? { id: concept.id, name: concept.name, definition: concept.canonical_definition } : null,
+      conceptName: concept?.name || 'Unknown',
+      conceptDefinition: concept?.canonical_definition || '',
+      masteryLevel: parseInt(level ?? '0') || 0,
     })),
   });
 });
 
-export const DELETE = withAuth<{ id: string }>(async (_request, { supabase, user, params }) => {
+export const DELETE = withAuth<{ id: string }>(async (_request, { data, params }) => {
   const { id } = params;
 
-  const { error } = await supabase
-    .from(TABLES.userResources)
-    .delete()
-    .eq('id', id)
-    .eq('user_id', user.id);
-
-  if (error) {
-    log.error('Failed to delete resource:', error.message);
+  try {
+    await data.userResources.remove(id);
+  } catch (error) {
+    log.error('Failed to delete resource:', (error as Error).message);
     throw new Error('Failed to delete resource');
   }
 

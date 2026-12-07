@@ -6,7 +6,6 @@
 
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
 import {
   generateMasteryCatalystInsights,
   generateGapDetectionInsights,
@@ -17,25 +16,16 @@ import { createLogger } from '@/lib/logger';
 
 const log = createLogger('InsightsAPI');
 
-export const GET = withAuth(async (_request, { supabase, user }) => {
-  const { data: suggestions, error } = await supabase
-    .from(TABLES.insightSuggestions)
-    .select('*')
-    .eq('user_id', user.id)
-    .eq('status', 'pending')
-    .order('priority', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(10);
-
-  if (error) {
-    log.error('Failed to fetch suggestions:', error.message);
+export const GET = withAuth(async (_request, { data }) => {
+  try {
+    return jsonOk({ suggestions: await data.insights.pending() });
+  } catch (error) {
+    log.error('Failed to fetch suggestions:', (error as Error).message);
     return jsonOk({ suggestions: [] });
   }
-
-  return jsonOk({ suggestions: suggestions || [] });
 });
 
-export const POST = withAuth(async (request, { supabase, user }) => {
+export const POST = withAuth(async (request, { data, user }) => {
   const body = await request.json().catch(() => null);
   const triggerType = body?.type; // 'resource_added' | 'periodic' | 'manual'
   const userResourceId = body?.userResourceId;
@@ -44,21 +34,21 @@ export const POST = withAuth(async (request, { supabase, user }) => {
 
   // Resource-specific insights
   if (triggerType === 'resource_added' && userResourceId) {
-    const catalystInsights = await generateMasteryCatalystInsights(supabase, user.id, userResourceId);
+    const catalystInsights = await generateMasteryCatalystInsights(data, userResourceId);
     allSuggestions.push(...catalystInsights);
   }
 
   // Gap detection (always run)
-  const gapInsights = await generateGapDetectionInsights(supabase, user.id);
+  const gapInsights = await generateGapDetectionInsights(data);
   allSuggestions.push(...gapInsights);
 
   // Debate topics (on manual or periodic trigger)
   if (triggerType === 'manual' || triggerType === 'periodic') {
-    const debateInsights = await generateDebateTopicInsights(supabase, user.id);
+    const debateInsights = await generateDebateTopicInsights(data, user.id);
     allSuggestions.push(...debateInsights);
   }
 
-  const saved = await saveInsightSuggestions(supabase, user.id, allSuggestions);
+  const saved = await saveInsightSuggestions(data, allSuggestions);
 
   log.info(`Generated ${allSuggestions.length} insights, saved ${saved} for user ${user.id}`);
 
@@ -68,7 +58,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
   });
 });
 
-export const PATCH = withAuth(async (request, { supabase, user }) => {
+export const PATCH = withAuth(async (request, { data }) => {
   const body = await request.json().catch(() => null);
   const suggestionId = body?.id;
   const status = body?.status;
@@ -80,14 +70,10 @@ export const PATCH = withAuth(async (request, { supabase, user }) => {
     throw badRequest('status must be "accepted" or "dismissed"');
   }
 
-  const { error } = await supabase
-    .from(TABLES.insightSuggestions)
-    .update({ status })
-    .eq('id', suggestionId)
-    .eq('user_id', user.id);
-
-  if (error) {
-    log.error('Failed to update suggestion:', error.message);
+  try {
+    await data.insights.setStatus(suggestionId, status);
+  } catch (error) {
+    log.error('Failed to update suggestion:', (error as Error).message);
     throw new Error('Failed to update suggestion');
   }
 
