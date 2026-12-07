@@ -22,16 +22,24 @@
  *   JARRE_LLM_REQUESTS_PER_MINUTE  LLM requests per minute    (default 60)
  *   JARRE_VOICE_TOKENS_PER_MINUTE  voice tokens per minute    (default 20)
  *
- * The daily sums are read with the admin client, so a user cannot lower them
- * by editing their own rows.
+ * The sums are read by the server for the user the route names
+ * (`data.usage.tokenSpendOf`, `voiceSpendOf`), and no user can write usage, so
+ * nobody lowers their own count.
+ *
+ * Integration seam (front H, 2026-12-07): the first argument is a DataAccess.
+ * Routes not converted yet still pass the old `supabase`; its type is accepted
+ * so they compile, and it throws "Ruta sin migrar" on use, like any route that
+ * was not converted. Once every caller passes `data`, `UsageSource` becomes
+ * `Pick<DataAccess, 'usage'>` and the union goes.
  */
 
+import type { UnmigratedSupabase } from '@/auth/unmigrated';
+import { UnmigratedRouteError } from '@/auth/unmigrated';
+import type { DataAccess } from '@/data';
+import { utcMonth } from '@/data/ports/usage';
 import { IS_SELF_HOSTED } from '@/lib/config';
-import { TABLES } from '@/lib/db/tables';
 import { createLogger } from '@/lib/logger';
 import { FREE_VOICE_HARD_LIMIT_SECONDS } from '@/lib/constants';
-import { createAdminClient } from '@/lib/supabase/server';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 const log = createLogger('RateLimit');
 
@@ -124,12 +132,17 @@ export function resetRateLimits(): void {
 // Daily sums
 // ---------------------------------------------------------------------------
 
-function trustedClient(fallback: SupabaseClient): SupabaseClient {
-  try {
-    return createAdminClient() as unknown as SupabaseClient;
-  } catch {
-    return fallback;
-  }
+/** Where the sums are read: `data` (ctx.data, getSession().data, dataForService()). */
+export type UsageSource = Pick<DataAccess, 'usage'> | UnmigratedSupabase;
+
+function usageOf(source: UsageSource): DataAccess['usage'] {
+  return (source as Pick<DataAccess, 'usage'>).usage;
+}
+
+/** A failed read fails closed; an unconverted caller fails loudly, as everywhere else. */
+function rethrowUnmigrated(error: unknown): string {
+  if (error instanceof UnmigratedRouteError) throw error;
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Pure decision for the token budget, exported for tests. */
@@ -177,7 +190,7 @@ export function decideTokenBudget(input: {
  * without BYOK keys: the monthly plan limit too. Fails closed.
  */
 export async function checkTokenBudget(
-  supabase: SupabaseClient,
+  source: UsageSource,
   userId: string,
   hasByokKeys: boolean,
 ): Promise<BudgetCheck> {
@@ -196,42 +209,26 @@ export async function checkTokenBudget(
     };
   }
 
-  const db = trustedClient(supabase);
-  const since = new Date(Date.now() - DAY_MS).toISOString();
-  const { data: dayRows, error: dayError } = await db
-    .from(TABLES.tokenUsage)
-    .select('tokens')
-    .eq('user_id', userId)
-    .gte('created_at', since);
-
-  if (dayError) {
-    log.error('Failed to check daily token cap:', dayError.message);
-    return { allowed: false, used: 0, limit: 0, remaining: 0, reason: 'check_failed', message: 'Usage check failed' };
-  }
-  const usedToday = (dayRows || []).reduce((sum, row) => sum + Math.max(0, row.tokens || 0), 0);
-
+  const managed = !IS_SELF_HOSTED && !hasByokKeys;
+  const now = new Date();
+  let usedToday: number;
   let monthly: { used: number; limit: number } | null = null;
-  if (!IS_SELF_HOSTED && !hasByokKeys) {
-    const now = new Date();
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-    const { data, error } = await db
-      .from(TABLES.tokenUsage)
-      .select('tokens')
-      .eq('user_id', userId)
-      .gte('created_at', monthStart.toISOString())
-      .lt('created_at', monthEnd.toISOString());
-    if (error) {
-      log.error('Failed to check token budget:', error.message);
-      return { allowed: false, used: 0, limit: 0, remaining: 0, reason: 'check_failed', message: 'Usage check failed' };
+  try {
+    const spend = await usageOf(source).tokenSpendOf(
+      userId,
+      new Date(now.getTime() - DAY_MS).toISOString(),
+      managed ? utcMonth(now) : null,
+    );
+    usedToday = spend.tokens_since;
+    if (spend.month) {
+      monthly = {
+        used: spend.month.tokens,
+        limit: spend.month.subscription_status === 'active' ? PAID_LIMIT : FREE_TRIAL_LIMIT,
+      };
     }
-    const used = (data || []).reduce((sum, row) => sum + Math.max(0, row.tokens || 0), 0);
-    const { data: profile } = await db
-      .from(TABLES.userProfiles)
-      .select('subscription_status')
-      .eq('id', userId)
-      .single();
-    monthly = { used, limit: profile?.subscription_status === 'active' ? PAID_LIMIT : FREE_TRIAL_LIMIT };
+  } catch (error) {
+    log.error('Failed to check token budget:', rethrowUnmigrated(error));
+    return { allowed: false, used: 0, limit: 0, remaining: 0, reason: 'check_failed', message: 'Usage check failed' };
   }
 
   const result = decideTokenBudget({ usedToday, dailyCap: limits.dailyTokens, monthly });
@@ -298,49 +295,28 @@ export type VoiceUsageRead =
  * same point as before.
  */
 export async function readVoiceUsage(
-  supabase: SupabaseClient,
+  source: UsageSource,
   userId: string,
   hasByokKeys: boolean,
 ): Promise<VoiceUsageRead> {
-  const db = trustedClient(supabase);
-  const since = new Date(Date.now() - DAY_MS).toISOString();
-  const { data: dayRows, error: dayError } = await db
-    .from(TABLES.voiceSessions)
-    .select('duration_seconds')
-    .eq('user_id', userId)
-    .gte('started_at', since);
-
-  if (dayError) {
-    return { ok: false, log: 'Failed to check daily voice cap:', error: dayError.message };
+  const now = new Date();
+  let spend;
+  try {
+    spend = await usageOf(source).voiceSpendOf(
+      userId,
+      new Date(now.getTime() - DAY_MS).toISOString(),
+      !IS_SELF_HOSTED && !hasByokKeys ? utcMonth(now) : null,
+    );
+  } catch (error) {
+    return { ok: false, log: 'Failed to check voice usage:', error: rethrowUnmigrated(error) };
   }
-  const sessionsToday = (dayRows || []).length;
-  const secondsToday = (dayRows || []).reduce((sum, row) => sum + Math.max(0, row.duration_seconds || 0), 0);
-
-  let monthly: { usedSeconds: number; limitSeconds: number } | null = null;
-  if (!IS_SELF_HOSTED && !hasByokKeys) {
-    const { data: profile } = await db
-      .from(TABLES.userProfiles)
-      .select('subscription_status')
-      .eq('id', userId)
-      .single();
-
-    if (profile?.subscription_status !== 'active') {
-      const now = new Date();
-      const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-      const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-      const { data, error } = await db
-        .from(TABLES.voiceSessions)
-        .select('duration_seconds')
-        .eq('user_id', userId)
-        .gte('started_at', monthStart.toISOString())
-        .lt('started_at', monthEnd.toISOString());
-      if (error) {
-        return { ok: false, log: 'Failed to check voice time budget:', error: error.message };
-      }
-      const usedSeconds = (data || []).reduce((sum, row) => sum + Math.max(0, row.duration_seconds || 0), 0);
-      monthly = { usedSeconds, limitSeconds: FREE_VOICE_HARD_LIMIT_SECONDS };
-    }
-  }
+  const sessionsToday = spend.sessions_since;
+  const secondsToday = spend.seconds_since;
+  // The free trial's monthly minutes; a paid plan has no monthly voice cap.
+  const monthly =
+    spend.month && spend.month.subscription_status !== 'active'
+      ? { usedSeconds: spend.month.voice_seconds, limitSeconds: FREE_VOICE_HARD_LIMIT_SECONDS }
+      : null;
 
   return { ok: true, sessionsToday, secondsToday, monthly };
 }
@@ -353,7 +329,7 @@ export async function readVoiceUsage(
  * `usage`: the reads already started with readVoiceUsage (same arguments).
  */
 export async function checkVoiceTimeBudget(
-  supabase: SupabaseClient,
+  source: UsageSource,
   userId: string,
   hasByokKeys: boolean,
   usage?: Promise<VoiceUsageRead>,
@@ -373,7 +349,7 @@ export async function checkVoiceTimeBudget(
     };
   }
 
-  const read = await (usage ?? readVoiceUsage(supabase, userId, hasByokKeys));
+  const read = await (usage ?? readVoiceUsage(source, userId, hasByokKeys));
   if (!read.ok) {
     log.error(read.log, read.error);
     return { allowed: false, usedSeconds: 0, limitSeconds: 0, remainingSeconds: 0, reason: 'check_failed', message: 'Usage check failed' };

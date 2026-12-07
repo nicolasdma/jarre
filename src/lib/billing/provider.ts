@@ -6,20 +6,7 @@
  */
 
 import { BILLING_PROVIDER } from '@/lib/config';
-import type { SupabaseClient } from '@supabase/supabase-js';
-
-interface CheckoutParams {
-  userId: string;
-  userEmail: string;
-  origin: string;
-  supabase: SupabaseClient;
-}
-
-interface PortalParams {
-  userId: string;
-  origin: string;
-  supabase: SupabaseClient;
-}
+import type { CheckoutParams, PortalParams } from './params';
 
 export async function createCheckoutUrl(
   params: CheckoutParams,

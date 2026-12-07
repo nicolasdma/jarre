@@ -10,21 +10,7 @@ import {
   getSubscription,
 } from '@lemonsqueezy/lemonsqueezy.js';
 import { initLemonSqueezy, getLemonSqueezyConfig } from './lemonsqueezy';
-import { TABLES } from '@/lib/db/tables';
-import type { SupabaseClient } from '@supabase/supabase-js';
-
-interface CheckoutParams {
-  userId: string;
-  userEmail: string;
-  origin: string;
-  supabase: SupabaseClient;
-}
-
-interface PortalParams {
-  userId: string;
-  origin: string;
-  supabase: SupabaseClient;
-}
+import type { CheckoutParams, PortalParams } from './params';
 
 export async function createCheckoutUrl({
   userId,
@@ -52,25 +38,15 @@ export async function createCheckoutUrl({
   return url;
 }
 
-export async function createPortalUrl({
-  userId,
-  supabase,
-}: PortalParams): Promise<string> {
+export async function createPortalUrl({ data }: PortalParams): Promise<string> {
   initLemonSqueezy();
 
-  const { data: profile } = await supabase
-    .from(TABLES.userProfiles)
-    .select('lemonsqueezy_subscription_id')
-    .eq('id', userId)
-    .single();
-
-  if (!profile?.lemonsqueezy_subscription_id) {
+  const { lemonsqueezy_subscription_id } = await data.billing.customer();
+  if (!lemonsqueezy_subscription_id) {
     throw new Error('No billing account found');
   }
 
-  const response = await getSubscription(
-    profile.lemonsqueezy_subscription_id,
-  );
+  const response = await getSubscription(lemonsqueezy_subscription_id);
 
   const portalUrl =
     response.data?.data.attributes.urls.customer_portal;

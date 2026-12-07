@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
+import { utcMonth } from '@/data/ports/usage';
+import type { LibraryResource, LibraryUserResource } from '@/data/ports/screens';
 import { Header, preloadHeader } from '@/components/header';
 import { LanguageSelector } from '@/components/language-selector';
 import { t, getPhaseNames, type CurriculumTrack, type Language } from '@/lib/translations';
 import { IS_MANAGED } from '@/lib/config';
 import { FREE_VOICE_MINUTES } from '@/lib/constants';
-import { TABLES } from '@/lib/db/tables';
 import { LibraryContent } from './library-content';
 
 export const metadata: Metadata = {
@@ -55,149 +56,40 @@ export default async function LibraryPage({
     : resolvedSearchParams.track;
   const track = parseTrack(trackParam);
 
-  const { supabase, user } = await getSession();
+  const { data, user } = await getSession();
 
-  // The catalog is only readable signed in (RLS, migration 20261118010000).
+  // The catalog is only readable signed in.
   if (!user) redirect('/login?redirect=/library');
 
   preloadHeader();
 
-  const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-  const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
-  const emptyRows = Promise.resolve({ data: null });
-
-  // Only what the cards show: `interview` and `activate_data` are the lesson
-  // page's (over 1 MB for the Entrevistas track). Each resource says in the
-  // same row whether it has sections and drills (one row of each is enough)
-  // and where this user left it.
-  const resourcesSelect = `
-      id, title, type, phase, author, description, url, estimated_hours, sort_order,
-      resource_concepts!inner (concept_id, is_prerequisite),
-      resource_sections (resource_id),
-      lesson_drills (resource_id),
-      learn_progress (active_section, completed_sections)
-    `;
-
-  const buildCoreResourcesQuery = () =>
-    supabase
-      .from(TABLES.resources)
-      .select(resourcesSelect)
-      .eq('is_archived', false)
-      .is('created_by', null)
-      .eq('track', track)
-      .eq('learn_progress.user_id', user.id)
-      .limit(1, { referencedTable: 'resource_sections' })
-      .limit(1, { referencedTable: 'lesson_drills' })
-      .order('phase')
-      .order('sort_order');
-
-  // Everything the page reads, in one round of parallel queries. None of them
-  // needs another's answer.
-  const [
-    profile,
-    { data: tokenRows },
-    { data: voiceRows },
-    firstResourcesResult,
-    { data: progress },
-    { data: evaluations },
-    { data: allProjects },
-    { data: projectConcepts },
-    { data: projectProgress },
-    { data: userResourceRows },
-    { data: userResourceLinks },
-  ] = await Promise.all([
+  // Everything the page reads, in one call (data.screens.library), next to the
+  // profile the header reads too. The cards get only what they show: a
+  // lesson's `interview` and `activate_data` are the lesson page's.
+  const [profile, screen] = await Promise.all([
     getProfile(),
-    IS_MANAGED
-      ? supabase
-          .from(TABLES.tokenUsage)
-          .select('tokens')
-          .eq('user_id', user.id)
-          .gte('created_at', monthStart)
-          .lt('created_at', monthEnd)
-      : emptyRows,
-    IS_MANAGED
-      ? supabase
-          .from(TABLES.voiceSessions)
-          .select('duration_seconds')
-          .eq('user_id', user.id)
-          .gte('created_at', monthStart)
-          .lt('created_at', monthEnd)
-      : emptyRows,
-    buildCoreResourcesQuery().eq('curriculum_source', 'core'),
-    supabase
-      .from(TABLES.conceptProgress)
-      .select('concept_id, level, concepts!inner(track)')
-      .eq('user_id', user.id)
-      .eq('concepts.track', track),
-    supabase
-      .from('evaluations')
-      .select('resource_id, overall_score, completed_at')
-      .eq('user_id', user.id)
-      .eq('status', 'completed')
-      .order('completed_at', { ascending: false }),
-    supabase.from(TABLES.projects).select('id, title, phase, description, deliverables').eq('track', track),
-    supabase.from(TABLES.projectConcepts).select('project_id, concept_id, concepts (name)'),
-    supabase.from(TABLES.projectProgress).select('project_id, status').eq('user_id', user.id),
-    supabase
-      .from('user_resources')
-      .select('id, title, type, status, summary, coverage_score, created_at, url')
-      .eq('user_id', user.id)
-      .in('status', ['completed', 'processing'])
-      .order('created_at', { ascending: false }),
-    // Every concept link of this user's resources, with the concept's phase and
-    // track: it places each resource in a phase and cross-references the cards.
-    supabase
-      .from(TABLES.userResourceConcepts)
-      .select('concept_id, user_resource_id, concepts (phase, track), user_resources!inner (status)')
-      .eq('user_resources.user_id', user.id)
-      .in('user_resources.status', ['completed', 'processing']),
+    data.screens.library(track, IS_MANAGED ? utcMonth() : null),
   ]);
 
-  const lang = (profile?.language || 'es') as Language;
+  const lang = (profile?.language === 'en' ? 'en' : 'es') satisfies Language;
   const subscriptionStatus: string = profile?.subscription_status || 'free';
 
   let monthlyUsed = 0;
   let voiceMinutesUsed = 0;
   let voiceMinutesLimit = FREE_VOICE_MINUTES;
-  if (IS_MANAGED) {
+  if (IS_MANAGED && screen.usage) {
     voiceMinutesLimit = subscriptionStatus === 'active' ? Infinity : FREE_VOICE_MINUTES;
-    monthlyUsed = (tokenRows || []).reduce((sum, row) => sum + (row.tokens || 0), 0);
+    monthlyUsed = screen.usage.tokens;
     if (subscriptionStatus !== 'active') {
-      const totalSeconds = (voiceRows || []).reduce((sum, row) => sum + (row.duration_seconds || 0), 0);
-      voiceMinutesUsed = Math.round((totalSeconds / 60) * 10) / 10;
+      voiceMinutesUsed = Math.round((screen.usage.voice_seconds / 60) * 10) / 10;
     }
   }
   const monthlyLimit = subscriptionStatus === 'active' ? 2_000_000 : 50_000;
 
   const phaseNames = getPhaseNames(lang, track);
 
-  // Backward compatibility: environments without the new column should still work.
-  let resourcesResult = firstResourcesResult;
-  if (
-    resourcesResult.error &&
-    (resourcesResult.error.code === '42703' ||
-      resourcesResult.error.message.includes('curriculum_source'))
-  ) {
-    resourcesResult = await buildCoreResourcesQuery();
-  }
-
-  const { data: resources, error } = resourcesResult;
-
-  if (error) {
-    console.error('Error fetching resources:', error);
-    return (
-      <div className="min-h-screen bg-j-bg">
-        <Header currentPage="library" />
-        <main className="mx-auto max-w-6xl px-4 sm:px-8 py-12">
-          <p className="font-mono text-sm text-j-error">{t('common.error', lang)}: {error.message}</p>
-        </main>
-      </div>
-    );
-  }
-
   const userProgress: Record<string, number> = {};
-  for (const p of progress || []) userProgress[p.concept_id] = parseInt(p.level);
+  for (const [conceptId, level] of Object.entries(screen.conceptLevels)) userProgress[conceptId] = parseInt(level);
 
   type EvalStats = {
     resourceId: string;
@@ -207,17 +99,19 @@ export default async function LibraryPage({
   };
   const evaluationStats: Record<string, EvalStats> = {};
   // Newest first: the first one seen for a resource is its last evaluation.
-  for (const e of evaluations || []) {
+  for (const e of screen.evaluations) {
+    if (!e.resource_id) continue;
+    const score = e.overall_score ?? 0;
     const stats = evaluationStats[e.resource_id];
     if (!stats) {
       evaluationStats[e.resource_id] = {
         resourceId: e.resource_id,
-        bestScore: e.overall_score,
-        lastEvaluatedAt: e.completed_at,
+        bestScore: score,
+        lastEvaluatedAt: e.completed_at ?? '',
         evalCount: 1,
       };
     } else {
-      stats.bestScore = Math.max(stats.bestScore, e.overall_score);
+      stats.bestScore = Math.max(stats.bestScore, score);
       stats.evalCount += 1;
     }
   }
@@ -234,39 +128,20 @@ export default async function LibraryPage({
   };
   const projectsByPhase: Record<string, ProjectWithDetails> = {};
 
-  const progressMap: Record<string, string> = {};
-  for (const p of projectProgress || []) progressMap[p.project_id] = p.status;
-
-  const conceptsMap: Record<string, Array<{ id: string; name: string }>> = {};
-  for (const pc of projectConcepts || []) {
-    const concept = pc.concepts as unknown as { name: string } | null;
-    (conceptsMap[pc.project_id] ??= []).push({ id: pc.concept_id, name: concept?.name || pc.concept_id });
-  }
-
-  for (const proj of allProjects || []) {
+  for (const proj of screen.projects) {
     projectsByPhase[proj.phase] = {
       id: proj.id,
       title: proj.title,
       phase: proj.phase,
       description: proj.description,
-      deliverables: proj.deliverables || [],
-      status: progressMap[proj.id] || 'not_started',
-      concepts: conceptsMap[proj.id] || [],
+      deliverables: proj.deliverables,
+      status: proj.status ?? 'not_started',
+      concepts: proj.concepts,
     };
   }
 
   // The user's external resources
-  type UserResourceRow = {
-    id: string;
-    title: string;
-    type: string;
-    status: string;
-    summary: string | null;
-    coverage_score: number | null;
-    created_at: string;
-    url: string | null;
-  };
-  const userResources: UserResourceRow[] = userResourceRows || [];
+  const userResources: LibraryUserResource[] = screen.userResources;
   const userResourceById = new Map(userResources.map((resource) => [resource.id, resource]));
 
   // A user resource goes under the phase most of its concepts of this track
@@ -282,8 +157,8 @@ export default async function LibraryPage({
   };
   const userResourcesByConceptId = new Map<string, RelatedUserResource[]>();
 
-  for (const link of userResourceLinks || []) {
-    const concept = link.concepts as unknown as { phase: string | number; track: string } | null;
+  for (const link of screen.userResourceLinks) {
+    const concept = link.concept;
     if (concept?.track === track && concept.phase) {
       const existing = phasesByUserResourceId.get(link.user_resource_id) || [];
       existing.push(String(concept.phase));
@@ -300,7 +175,7 @@ export default async function LibraryPage({
     }
   }
 
-  const userResourcesByPhase: Record<string, UserResourceRow[]> = {};
+  const userResourcesByPhase: Record<string, LibraryUserResource[]> = {};
   for (const resource of userResources) {
     const linkedPhases = phasesByUserResourceId.get(resource.id) || [];
     // A user resource with zero concept links in this track does not belong
@@ -312,8 +187,15 @@ export default async function LibraryPage({
     userResourcesByPhase[dominantPhase].push(resource);
   }
 
-  type ResourceRow = NonNullable<typeof resources>[number];
-  type ResourceWithStatus = Omit<ResourceRow, 'resource_sections' | 'lesson_drills' | 'learn_progress'> & {
+  // The card's optional fields are absent, not null.
+  type ResourceWithStatus = Omit<
+    LibraryResource,
+    'hasSections' | 'hasDrills' | 'progress' | 'author' | 'description' | 'url' | 'estimated_hours'
+  > & {
+    author?: string;
+    description?: string;
+    url?: string;
+    estimated_hours?: number;
     isUnlocked: boolean;
     isGenerated: boolean;
     missingPrerequisites: string[];
@@ -324,9 +206,8 @@ export default async function LibraryPage({
     hasPractice: boolean;
   };
 
-  const resourcesWithStatus: ResourceWithStatus[] = (resources || []).map((row) => {
-    const { resource_sections: sectionRows, lesson_drills: drillRows, learn_progress: progressRows, ...resource } = row;
-    const learnProgress = progressRows[0];
+  const resourcesWithStatus: ResourceWithStatus[] = screen.resources.map((row) => {
+    const { hasSections, hasDrills, progress: learnProgress, author, description, url, estimated_hours, ...resource } = row;
     const prerequisites = resource.resource_concepts
       .filter((rc: { is_prerequisite: boolean }) => rc.is_prerequisite)
       .map((rc: { concept_id: string }) => rc.concept_id);
@@ -356,8 +237,12 @@ export default async function LibraryPage({
 
     return {
       ...resource,
+      author: author ?? undefined,
+      description: description ?? undefined,
+      url: url ?? undefined,
+      estimated_hours: estimated_hours ?? undefined,
       isUnlocked,
-      isGenerated: sectionRows.length > 0,
+      isGenerated: hasSections,
       missingPrerequisites,
       conceptsTaught,
       evalStats: evaluationStats[resource.id] || null,
@@ -368,7 +253,7 @@ export default async function LibraryPage({
             completedSections: learnProgress.completed_sections ?? [],
           }
         : null,
-      hasPractice: drillRows.length > 0,
+      hasPractice: hasDrills,
     };
   });
 

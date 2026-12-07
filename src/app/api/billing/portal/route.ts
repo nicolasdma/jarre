@@ -2,14 +2,14 @@ import { NextResponse } from 'next/server';
 import { createPortalUrl } from '@/lib/billing/provider';
 import { withAuth } from '@/lib/api/middleware';
 
-export const POST = withAuth(async (request, { supabase, user }) => {
+export const POST = withAuth(async (request, { data, user }) => {
   try {
     const origin = request.headers.get('origin') || '';
 
     const url = await createPortalUrl({
       userId: user.id,
       origin,
-      supabase,
+      data,
     });
 
     return NextResponse.json({ url });

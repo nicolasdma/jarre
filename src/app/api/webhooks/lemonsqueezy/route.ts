@@ -1,18 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { createClient } from '@supabase/supabase-js';
-import { TABLES } from '@/lib/db/tables';
-
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) {
-    throw new Error(
-      'Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY for LemonSqueezy webhook',
-    );
-  }
-  return createClient(url, key);
-}
+import { dataForService } from '@/data';
+import type { SubscriptionMatch, SubscriptionPatch } from '@/data/ports/billing';
 
 function verifySignature(body: string, signature: string): boolean {
   const secret = process.env.LEMONSQUEEZY_WEBHOOK_SECRET;
@@ -63,22 +52,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Missing event data' }, { status: 400 });
   }
 
-  const adminDb = getAdminClient();
-
-  // Idempotency check
-  const { data: existing } = await adminDb
-    .from(TABLES.processedLemonsqueezyEvents)
-    .select('event_id')
-    .eq('event_id', eventId)
-    .single();
-
-  if (existing) {
-    return NextResponse.json({ received: true, deduplicated: true });
-  }
-
   const data = payload.data as Record<string, unknown> | undefined;
   const attributes = data?.attributes as Record<string, unknown> | undefined;
 
+  // Checked before the idempotency mark (it came after it): an event without
+  // attributes was never processed, so the order changes no answer.
   if (!attributes) {
     return NextResponse.json({ error: 'Missing attributes' }, { status: 400 });
   }
@@ -98,42 +76,20 @@ export async function POST(request: Request) {
     'subscription_payment_failed',
   ];
 
+  let update: { match: SubscriptionMatch; patch: SubscriptionPatch } | null = null;
   if (handledEvents.includes(eventName)) {
-    const status =
-      eventName === 'subscription_payment_failed'
-        ? 'past_due'
-        : mapStatus(lsStatus);
-
-    const updateData: Record<string, string> = {
-      subscription_status: status,
+    const patch: SubscriptionPatch = {
+      subscription_status: eventName === 'subscription_payment_failed' ? 'past_due' : mapStatus(lsStatus),
     };
+    if (customerId) patch.lemonsqueezy_customer_id = customerId;
+    if (subscriptionId) patch.lemonsqueezy_subscription_id = subscriptionId;
 
-    if (customerId) {
-      updateData.lemonsqueezy_customer_id = customerId;
-    }
-    if (subscriptionId) {
-      updateData.lemonsqueezy_subscription_id = subscriptionId;
-    }
-
-    if (userId) {
-      // Primary: match by user_id from custom data
-      await adminDb
-        .from(TABLES.userProfiles)
-        .update(updateData)
-        .eq('id', userId);
-    } else if (customerId) {
-      // Fallback: match by lemonsqueezy_customer_id
-      await adminDb
-        .from(TABLES.userProfiles)
-        .update(updateData)
-        .eq('lemonsqueezy_customer_id', customerId);
-    }
+    // Primary: match by user_id from custom data; fallback: by lemonsqueezy_customer_id.
+    if (userId) update = { match: { user_id: userId }, patch };
+    else if (customerId) update = { match: { lemonsqueezy_customer_id: customerId }, patch };
   }
 
-  // Mark event as processed
-  await adminDb
-    .from(TABLES.processedLemonsqueezyEvents)
-    .upsert({ event_id: eventId }, { onConflict: 'event_id' });
-
-  return NextResponse.json({ received: true });
+  // The update and the idempotency mark in one transaction.
+  const { deduplicated } = await dataForService().billing.processEvent('lemonsqueezy', eventId, update);
+  return NextResponse.json(deduplicated ? { received: true, deduplicated: true } : { received: true });
 }

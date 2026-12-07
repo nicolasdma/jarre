@@ -5,28 +5,14 @@
  * Imported dynamically by provider.ts when BILLING_PROVIDER=stripe.
  */
 
+import type { CheckoutParams, PortalParams } from './params';
 import { getStripe } from './stripe';
-import { TABLES } from '@/lib/db/tables';
-import type { SupabaseClient } from '@supabase/supabase-js';
-
-interface CheckoutParams {
-  userId: string;
-  userEmail: string;
-  origin: string;
-  supabase: SupabaseClient;
-}
-
-interface PortalParams {
-  userId: string;
-  origin: string;
-  supabase: SupabaseClient;
-}
 
 export async function createCheckoutUrl({
   userId,
   userEmail,
   origin,
-  supabase,
+  data,
 }: CheckoutParams): Promise<string> {
   const stripe = getStripe();
   const priceId = process.env.STRIPE_PRICE_ID;
@@ -34,13 +20,7 @@ export async function createCheckoutUrl({
     throw new Error('Stripe is not configured');
   }
 
-  const { data: profile } = await supabase
-    .from(TABLES.userProfiles)
-    .select('stripe_customer_id')
-    .eq('id', userId)
-    .single();
-
-  let customerId = profile?.stripe_customer_id;
+  let customerId = (await data.billing.customer()).stripe_customer_id;
 
   if (!customerId) {
     const customer = await stripe.customers.create({
@@ -49,10 +29,7 @@ export async function createCheckoutUrl({
     });
     customerId = customer.id;
 
-    await supabase
-      .from(TABLES.userProfiles)
-      .update({ stripe_customer_id: customerId })
-      .eq('id', userId);
+    await data.billing.linkStripeCustomer(userId, customerId);
   }
 
   const session = await stripe.checkout.sessions.create({
@@ -68,24 +45,18 @@ export async function createCheckoutUrl({
 }
 
 export async function createPortalUrl({
-  userId,
   origin,
-  supabase,
+  data,
 }: PortalParams): Promise<string> {
   const stripe = getStripe();
 
-  const { data: profile } = await supabase
-    .from(TABLES.userProfiles)
-    .select('stripe_customer_id')
-    .eq('id', userId)
-    .single();
-
-  if (!profile?.stripe_customer_id) {
+  const { stripe_customer_id } = await data.billing.customer();
+  if (!stripe_customer_id) {
     throw new Error('No billing account found');
   }
 
   const session = await stripe.billingPortal.sessions.create({
-    customer: profile.stripe_customer_id,
+    customer: stripe_customer_id,
     return_url: `${origin}/profile`,
   });
 
