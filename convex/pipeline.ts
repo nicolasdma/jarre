@@ -240,13 +240,18 @@ export const courseState = userQuery({
   },
 });
 
-/** The curriculum concepts by name, optionally only those of some phases (link-to-curriculum.ts). */
+/**
+ * The curriculum concepts by name, optionally only those of some phases
+ * (link-to-curriculum.ts). Only the curriculum's (`created_by` null): a
+ * concept another user's course created is that user's, and a new course is
+ * never linked to it.
+ */
 export const curriculumConcepts = serviceQuery({
   args: { phases: v.optional(v.array(v.string())) },
   handler: async (ctx, { phases }) => {
     const wanted = phases && phases.length > 0 ? new Set(phases) : null;
     const out: { id: string; name: string; canonical_definition: string }[] = [];
-    for await (const concept of ctx.db.query('concepts').withIndex('by_name')) {
+    for await (const concept of ctx.db.query('concepts').withIndex('by_owner_name', (q) => q.eq('created_by', null))) {
       if (wanted && !wanted.has(concept.phase)) continue;
       out.push({ id: concept.id, name: concept.name, canonical_definition: concept.canonical_definition });
     }
@@ -286,14 +291,17 @@ export const targetPhase = serviceQuery({
 /**
  * The concepts a course adds that the curriculum did not have
  * (link-concepts.ts): one that exists by id or by slug (slugs are unique) is
- * reused; the rest are created in `phase`. Returns each with whether it is new.
+ * reused; the rest are created in `phase`, owned by `created_by` (the user
+ * the course is for: their definitions describe that user's content, so
+ * nobody else reads them, model/concepts.ts). Returns each with whether it is new.
  */
 export const ensureConcepts = serviceMutation({
   args: {
     phase: studyPhase,
+    created_by: v.string(),
     concepts: v.array(v.object({ id: v.string(), name: v.string(), slug: v.string(), canonical_definition: v.string() })),
   },
-  handler: async (ctx, { phase, concepts }) => {
+  handler: async (ctx, { phase, created_by, concepts }) => {
     const out: { id: string; name: string; slug: string; isNew: boolean }[] = [];
     for (const wanted of concepts) {
       const existing = (await getRow(ctx, 'concepts', wanted.id)) ?? (await conceptBySlug(ctx, wanted.slug));
@@ -301,7 +309,7 @@ export const ensureConcepts = serviceMutation({
         out.push({ id: existing.id, name: existing.name, slug: existing.slug, isNew: false });
         continue;
       }
-      await insertRow(ctx, 'concepts', { ...wanted, phase });
+      await insertRow(ctx, 'concepts', { ...wanted, phase, created_by });
       out.push({ id: wanted.id, name: wanted.name, slug: wanted.slug, isNew: true });
     }
     return out;
@@ -499,8 +507,9 @@ export const courseSections = serviceMutation({
       }),
     ),
   },
-  handler: async (ctx, { resource_id, phase, source_title, sections }) => {
-    await requireRow(ctx, 'resources', resource_id);
+  // `source_title` is no longer stored: a concept's definition is read by whoever reads the concept.
+  handler: async (ctx, { resource_id, phase, sections }) => {
+    const resource = await requireRow(ctx, 'resources', resource_id);
     const out: { title: string; id: string }[] = [];
     for (const section of sections) {
       let concept_id: string | null = null;
@@ -511,12 +520,14 @@ export const courseSections = serviceMutation({
       if (!concept_id) {
         concept_id = section.candidate_concept_id || `auto-${section.concept_slug}`;
         if (!(await getRow(ctx, 'concepts', concept_id))) {
+          // Owned like the course: a private course's concept is its user's (model/concepts.ts).
           await insertRow(ctx, 'concepts', {
             id: concept_id,
             name: section.concept_name,
             slug: section.concept_slug,
-            canonical_definition: `Key topic from "${source_title}": ${section.title}`,
+            canonical_definition: `Key topic: ${section.title}`,
             phase,
+            created_by: resource.created_by,
           });
         }
       }

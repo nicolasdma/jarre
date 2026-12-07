@@ -21,21 +21,19 @@ import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { canReadResource, type SessionUser } from './lib/access';
-import { fail } from './lib/errors';
 import { serviceQuery, userQuery } from './lib/functions';
 import { getRow } from './lib/rows';
 import { studyPhase, studyPhaseValues } from './tables/validators';
+import { canReadConcept } from './model/concepts';
+import { assertFew, MAX_IDS } from './lib/limits';
 
 type Ctx = Pick<QueryCtx, 'db' | 'storage'>;
-
-/** The most ids one call may name: a page names a handful, the library a few dozen. */
-const MAX_IDS = 500;
 
 /** How many base resources the curriculum copilot gets as context (as before the migration). */
 const COPILOT_CATALOG_LIMIT = 60;
 
 function assertFewIds(ids: string[]): void {
-  if (ids.length > MAX_IDS) fail('invalid', `at most ${MAX_IDS} ids`);
+  assertFew(ids, 'ids', MAX_IDS);
 }
 
 /** Postgres ordered `study_phase` by the enum's declaration order ('0' last), not as text. */
@@ -277,9 +275,10 @@ export const conceptDefinitions = userQuery({
   handler: async (ctx, { concept_ids }) => {
     assertFewIds(concept_ids);
     const concepts = await Promise.all([...new Set(concept_ids)].map((id) => getRow(ctx, 'concepts', id)));
-    return concepts
-      .filter((c) => c !== null)
-      .map((c) => ({ id: c.id, name: c.name, canonical_definition: c.canonical_definition }));
+    // Another user's course concept reads as missing (model/concepts.ts).
+    return concepts.flatMap((c) =>
+      c !== null && canReadConcept(c, ctx.user.id) ? [{ id: c.id, name: c.name, canonical_definition: c.canonical_definition }] : [],
+    );
   },
 });
 
@@ -296,9 +295,10 @@ async function coreCurriculumOf(ctx: Ctx, track: string) {
       .query('curriculum_phase_metadata')
       .withIndex('by_track_sort', (q) => q.eq('track', track))
       .collect(),
+    // The curriculum's concepts only: a course's own concepts are its user's (model/concepts.ts).
     ctx.db
       .query('concepts')
-      .withIndex('by_track_phase', (q) => q.eq('track', track))
+      .withIndex('by_owner_track_phase', (q) => q.eq('created_by', null).eq('track', track))
       .collect(),
     ctx.db
       .query('resources')

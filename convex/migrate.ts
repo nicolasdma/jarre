@@ -1,7 +1,12 @@
 /**
  * The one-shot import of the data that lives in Supabase (plan 4.2), driven by
- * scripts/migrate/import.ts and checked by scripts/migrate/verify.ts. Service
- * functions only. The module is deleted in the cleanup, a week after the cut
+ * scripts/migrate/import.ts and checked by scripts/migrate/verify.ts. Internal
+ * functions only: nothing outside the deployment can call them, not even with
+ * the service key. The scripts call them with the deployment's admin key
+ * (CONVEX_DEPLOY_KEY in the cloud, the local backend's admin key in a
+ * rehearsal), the way `npx convex run` does (scripts/migrate/lib/target.ts).
+ * A leaked JARRE_SERVICE_KEY therefore cannot read every table or overwrite
+ * any row. The module is deleted in the cleanup, a week after the cut
  * (plan 5.4.5).
  *
  * Rows are written exactly as the script hands them over: no column defaults,
@@ -19,9 +24,8 @@
 import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 import type { Doc, Id, TableNames } from './_generated/dataModel';
-import type { MutationCtx, QueryCtx } from './_generated/server';
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from './_generated/server';
 import { fail } from './lib/errors';
-import { serviceMutation, serviceQuery } from './lib/functions';
 import { toRow } from './lib/rows';
 
 /**
@@ -153,7 +157,7 @@ async function writeRow(ctx: Pick<MutationCtx, 'db'>, table: RowTable, row: Reco
  * Upsert a batch of rows of one table, each by its key. The script keeps a
  * batch under 200 rows and 4 MiB (plan 4.2), well inside a mutation's limits.
  */
-export const upsertBatch = serviceMutation({
+export const upsertBatch = internalMutation({
   args: { table: rowTableArg, rows: v.array(v.any()) },
   handler: async (ctx, { table, rows }) => {
     const counts = { inserted: 0, replaced: 0, unchanged: 0 };
@@ -170,7 +174,7 @@ export const upsertBatch = serviceMutation({
  * has (deleted in Supabase after a rehearsal). The script calls it only with
  * `--prune`. Deleting a lesson_audio entry also deletes its stored file.
  */
-export const deleteKeys = serviceMutation({
+export const deleteKeys = internalMutation({
   args: { table: tableArg, keys: v.array(v.any()) },
   handler: async (ctx, { table, keys }) => {
     let deleted = 0;
@@ -191,7 +195,7 @@ export const deleteKeys = serviceMutation({
  * what file storage says about the stored file (`stored_sha256` in hex and
  * `stored_bytes`), so verify checks the bytes that really landed.
  */
-export const dump = serviceQuery({
+export const dump = internalQuery({
   args: { table: tableArg, paginationOpts: paginationOptsValidator },
   handler: async (ctx, { table, paginationOpts }) => {
     const result = await ctx.db.query(table).paginate(paginationOpts);
@@ -210,7 +214,7 @@ export const dump = serviceQuery({
 });
 
 /** A URL the script POSTs one audio file to; the answer carries its storage id. */
-export const generateUploadUrl = serviceMutation({
+export const generateUploadUrl = internalMutation({
   args: {},
   handler: async (ctx) => await ctx.storage.generateUploadUrl(),
 });
@@ -221,7 +225,7 @@ export const generateUploadUrl = serviceMutation({
  * the new file and the old one is deleted. Bytes that do not match the sha256
  * the export measured are refused.
  */
-export const recordAudio = serviceMutation({
+export const recordAudio = internalMutation({
   args: {
     path: v.string(),
     storage_id: v.id('_storage'),

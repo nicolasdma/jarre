@@ -28,15 +28,18 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
-import { assertOwner, ownInsert } from './lib/access';
+import { assertOwner, canReadResource, ownInsert } from './lib/access';
 import { fail } from './lib/errors';
 import { userMutation, userQuery } from './lib/functions';
 import { getRow, patchRow, requireRow, toRow, type Row } from './lib/rows';
 import { conceptProgressOf, setConceptLevel } from './model/mastery';
+import { visibleConcepts } from './model/concepts';
 import { adjustReviewStats, enrollCards } from './model/review';
-import { awardXp } from './model/xp';
+import { awardedSince, awardXp, startOfTodayUtc, type XpResult } from './model/xp';
+import { MICRO_TEST_THRESHOLD, XP_REWARDS } from '../src/lib/constants';
 import { reviewScheduleFields } from './tables/review';
 import { nullable, studyPhaseValues } from './tables/validators';
+import { assertFew, bounded } from './lib/limits';
 
 type Ctx = Pick<QueryCtx, 'db'>;
 type Schedule = Doc<'review_schedule'>;
@@ -45,6 +48,8 @@ type NamedQuestion = Row<'question_bank'> & { concept_name: string };
 type NamedCard = Row<'concept_cards'> & { concept_name: string };
 
 const itemType = v.union(v.literal('question'), v.literal('card'));
+/** A concept has a few dozen questions; the micro-test count never reads more than this. */
+const MAX_CONCEPT_QUESTIONS = 500;
 const countsArgs = { now: v.string(), today_start: v.string(), cap: v.number() };
 
 // ---------------------------------------------------------------------------
@@ -157,7 +162,8 @@ async function activeCardIds(ctx: Ctx, concept_id: string): Promise<string[]> {
 /** The header: both counts read only up to the session cap (at most 2 × cap documents). */
 export const headerCounts = userQuery({
   args: countsArgs,
-  handler: async (ctx, { now, today_start, cap }) => {
+  handler: async (ctx, { now, today_start, cap: asked }) => {
+    const cap = bounded(asked);
     const [reviewed, due] = await Promise.all([
       reviewedSince(ctx, ctx.user.id, today_start).take(cap),
       dueRange(ctx, ctx.user.id, now).take(cap),
@@ -172,7 +178,7 @@ export const sessionCounts = userQuery({
   handler: async (ctx, { now, today_start, cap }) => {
     const [reviewed, due, total] = await Promise.all([
       reviewedSince(ctx, ctx.user.id, today_start).collect(),
-      dueRange(ctx, ctx.user.id, now).take(cap),
+      dueRange(ctx, ctx.user.id, now).take(bounded(cap)),
       storedTotal(ctx, ctx.user.id),
     ]);
     return { reviewed_today: reviewed.length, due: due.length, total };
@@ -209,7 +215,8 @@ export const stats = userQuery({
 /** GET /api/review/due. */
 export const due = userQuery({
   args: countsArgs,
-  handler: async (ctx, { now, today_start, cap }) => {
+  handler: async (ctx, { now, today_start, cap: asked }) => {
+    const cap = bounded(asked);
     const reviewed = (await reviewedSince(ctx, ctx.user.id, today_start).take(cap)).length;
     // The route keeps (cap - reviewed) * 3 of each kind: what it trimmed the lists to.
     const limit = Math.max(0, cap - reviewed) * 3;
@@ -226,19 +233,23 @@ export const quick = userQuery({
     // `.gte('level', '1')` on the mastery_level enum ('0' to '4').
     const unlocked = progress.filter((p) => p.level >= '1').map((p) => p.concept_id);
     const all = ctx.db.query('review_schedule').withIndex('by_user_due', (q) => q.eq('user_id', ctx.user.id));
-    const joined = await joinedInDueOrder(ctx, all, question_limit, card_limit);
+    const joined = await joinedInDueOrder(ctx, all, bounded(question_limit), bounded(card_limit));
     return { unlocked_concept_ids: unlocked, ...joined };
   },
 });
 
 const PHASE_ORDER = new Map<string, number>(studyPhaseValues.map((phase, i) => [phase, i]));
 
-/** GET /api/review/deck: every concept, the user's levels, and the concept and due date of every enrolled item. */
+/**
+ * GET /api/review/deck: every concept the user may read (the curriculum's and
+ * the user's own, model/concepts.ts), the user's levels, and the concept and
+ * due date of every enrolled item.
+ */
 export const deck = userQuery({
   args: {},
   handler: async (ctx) => {
     const [concepts, progress, schedule] = await Promise.all([
-      ctx.db.query('concepts').collect(),
+      visibleConcepts(ctx, ctx.user.id, 'creation'),
       progressOf(ctx, ctx.user.id),
       ctx.db
         .query('review_schedule')
@@ -294,6 +305,7 @@ export const random = userQuery({
     pick: v.number(),
   },
   handler: async (ctx, { concept_ids, section_id, exclude_id, pick }) => {
+    if (concept_ids) assertFew(concept_ids, 'concept ids');
     const ids = new Set(concept_ids ?? (await progressOf(ctx, ctx.user.id)).map((p) => p.concept_id));
     if (ids.size === 0) return { kind: 'no_concepts' as const };
 
@@ -329,6 +341,9 @@ export const random = userQuery({
 export const byResource = userQuery({
   args: { resource_id: v.string() },
   handler: async (ctx, { resource_id }) => {
+    // Someone else's private course reads as one with nothing in it, as RLS on resource_sections read it.
+    const resource = await getRow(ctx, 'resources', resource_id);
+    if (!resource || !canReadResource(resource, ctx.user)) return { sections: [], questions: [] };
     const sections = await ctx.db
       .query('resource_sections')
       .withIndex('by_resource_sort', (q) => q.eq('resource_id', resource_id))
@@ -430,28 +445,53 @@ const scheduleColumns = v.object({
  * (the upsert on (user_id, item) of the Supabase version; a new row moves
  * review_stats), the XP for a right answer, and the micro-test step of the
  * concept (src/lib/mastery.ts `canAdvanceFromMicroTests`: below level 1 and at
- * least `threshold` of the concept's questions answered right, this one
- * included), which sets level 1, enrolls the concept's active cards and awards
- * the mastery XP.
+ * least MICRO_TEST_THRESHOLD of the concept's questions answered right, this
+ * one included), which sets level 1, enrolls the concept's active cards and
+ * awards the mastery XP.
+ *
+ * What the caller decides and what it does not. The FSRS columns come from
+ * Next (see the file comment), but the counters may only move one review:
+ * `repetition_count` up by one and exactly one of `correct_count` and
+ * `incorrect_count` up by one; anything else is `invalid`. A right answer is
+ * the one that moved `correct_count`. The server decides the rest:
+ *
+ *   - the XP amount and source come from the item (XP_REWARDS: an open
+ *     question pays REVIEW_CORRECT_OPEN, any other item REVIEW_CORRECT), and
+ *     an item pays at most once per UTC day;
+ *   - the micro-test step runs on every right answer to a question, with the
+ *     threshold and the mastery XP as constants.
+ *
+ * What it cannot check: whether the answer was right. The grade of an open
+ * question comes from a model call in Next, a card's from the learner's own
+ * rating, and an MC/TF question's correct answer is readable by its learner
+ * (`questionForSubmit`). So a user calling this directly can claim right
+ * answers; the cap is one paid review per item per day and one counter step
+ * per call, so three distinct questions of a concept are still needed for
+ * the micro-test level.
  */
 export const applyResult = userMutation({
   args: {
     item_type: itemType,
     item_id: v.string(),
     columns: scheduleColumns,
-    xp: nullable(v.object({ amount: v.number(), source: v.string() })),
-    mastery: nullable(v.object({ threshold: v.number(), xp_amount: v.number() })),
   },
-  handler: async (ctx, { item_type, item_id, columns, xp, mastery }) => {
+  handler: async (ctx, { item_type, item_id, columns }) => {
     const user_id = ctx.user.id;
     // The item must exist (the foreign key did this); the concept comes from it, never from the caller.
-    const item =
-      item_type === 'question'
-        ? await requireRow(ctx, 'question_bank', item_id)
-        : await requireRow(ctx, 'concept_cards', item_id);
-    if (mastery && item_type !== 'question') fail('invalid', 'the micro-test step is for questions');
+    const question = item_type === 'question' ? await requireRow(ctx, 'question_bank', item_id) : null;
+    const item = question ?? (await requireRow(ctx, 'concept_cards', item_id));
 
     const existing = await ownSchedule(ctx, user_id, item_type, item_id);
+    const before = {
+      repetition_count: existing?.repetition_count ?? 0,
+      correct_count: existing?.correct_count ?? 0,
+      incorrect_count: existing?.incorrect_count ?? 0,
+    };
+    if (columns.repetition_count !== before.repetition_count + 1) fail('invalid', 'a review moves repetition_count by one');
+    const right = columns.correct_count === before.correct_count + 1 && columns.incorrect_count === before.incorrect_count;
+    const wrong = columns.correct_count === before.correct_count && columns.incorrect_count === before.incorrect_count + 1;
+    if (!right && !wrong) fail('invalid', 'a review moves exactly one of correct_count and incorrect_count by one');
+
     if (existing) {
       // Found through the user's own index; assertOwner states the rule (UPDATE: auth.uid() = user_id).
       await patchRow(ctx, 'review_schedule', assertOwner(existing, ctx.user), columns);
@@ -464,25 +504,35 @@ export const applyResult = userMutation({
       await adjustReviewStats(ctx, user_id, item_type === 'question' ? { questions: 1 } : { cards: 1 });
     }
 
-    const xpResult = xp ? await awardXp(ctx, user_id, xp.amount, xp.source, item_id) : null;
+    let xpResult: XpResult | null = null;
+    if (right) {
+      // The route's rule: MC and TF questions and cards pay REVIEW_CORRECT, open questions REVIEW_CORRECT_OPEN.
+      const format = question ? question.format || 'open' : null;
+      const open = format !== null && format !== 'mc' && format !== 'tf';
+      const source = open ? 'review_correct_open' : 'review_correct';
+      if (!(await awardedSince(ctx, user_id, source, item_id, startOfTodayUtc()))) {
+        xpResult = await awardXp(ctx, user_id, open ? XP_REWARDS.REVIEW_CORRECT_OPEN : XP_REWARDS.REVIEW_CORRECT, source, item_id);
+      }
+    }
 
     let masteryAdvanced = false;
-    if (mastery) {
+    if (right && question) {
       const concept_id = item.concept_id;
       const conceptQuestions = await ctx.db
         .query('question_bank')
         .withIndex('by_concept_active', (q) => q.eq('concept_id', concept_id))
-        .collect();
+        .take(MAX_CONCEPT_QUESTIONS);
       let answeredRight = 0;
-      for (const question of conceptQuestions) {
-        const row = await ownSchedule(ctx, user_id, 'question', question.id);
+      for (const conceptQuestion of conceptQuestions) {
+        const row = await ownSchedule(ctx, user_id, 'question', conceptQuestion.id);
         if (row && row.correct_count >= 1) answeredRight++;
+        if (answeredRight >= MICRO_TEST_THRESHOLD) break;
       }
       const level = Number((await conceptProgressOf(ctx, user_id, concept_id))?.level ?? '0');
-      if (level < 1 && answeredRight >= mastery.threshold) {
+      if (level < 1 && answeredRight >= MICRO_TEST_THRESHOLD) {
         await setConceptLevel(ctx, user_id, concept_id, '1', { type: 'micro_test', id: item_id });
         await enrollCards(ctx, user_id, await activeCardIds(ctx, concept_id));
-        await awardXp(ctx, user_id, mastery.xp_amount, 'mastery_advance', concept_id);
+        await awardXp(ctx, user_id, XP_REWARDS.MASTERY_ADVANCE, 'mastery_advance', concept_id);
         masteryAdvanced = true;
       }
     }

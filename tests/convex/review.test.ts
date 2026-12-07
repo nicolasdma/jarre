@@ -15,6 +15,7 @@ import { dataForUser } from '../../src/data';
 import type { Transport } from '../../src/data/convex/client';
 import { nextSchedule, type StoredSchedule } from '../../src/lib/review/apply-schedule';
 import { MICRO_TEST_THRESHOLD, canAdvanceFromMicroTests } from '../../src/lib/mastery';
+import { XP_REWARDS } from '../../src/lib/constants';
 import fixture from '../fixtures/review/schedule-cases.json';
 import { errorCode, GUEST, harness, OWNER, SERVICE_KEY, type TestConvex } from './harness';
 
@@ -71,6 +72,7 @@ async function seedContent() {
     await card('k-off', 'c-one', false);
     await card('k-two', 'c-two');
 
+    await insertRow(ctx, 'resources', { id: 'r1', title: 'Lesson', type: 'lecture', phase: '1', section_count: 2 });
     const section = (id: string, concept_id: string, sort_order: number) =>
       insertRow(ctx, 'resource_sections', {
         id, resource_id: 'r1', concept_id, section_title: id, sort_order, content_markdown: '',
@@ -125,7 +127,7 @@ describe('access', () => {
     ['cardForSubmit', (c) => c.query(api.review.cardForSubmit, { card_id: 'k1' })],
     ['scheduleOf', (c) => c.query(api.review.scheduleOf, { item_type: 'card', item_id: 'k1' })],
     ['applyResult', (c) =>
-      c.mutation(api.review.applyResult, { item_type: 'card', item_id: 'k1', columns: noColumns, xp: null, mastery: null })],
+      c.mutation(api.review.applyResult, { item_type: 'card', item_id: 'k1', columns: noColumns })],
   ];
 
   it.each(calls)('%s: no session is unauthenticated, off the list is forbidden, the owner gets through', async (_name, call) => {
@@ -382,8 +384,25 @@ describe('the item being answered', () => {
 });
 
 describe('applyResult', () => {
-  const apply = (caller: H['owner'], args: Partial<Parameters<typeof h.owner.mutation<typeof api.review.applyResult>>[1]>) =>
-    caller.mutation(api.review.applyResult, { item_type: 'card', item_id: 'k1', columns: noColumns, xp: null, mastery: null, ...args });
+  type Item = 'question' | 'card';
+  /** One review of an item: the columns nextSchedule computes from the caller's stored row, unless given. */
+  const apply = async (
+    caller: H['owner'],
+    args: { item_type?: Item; item_id?: string; columns?: typeof noColumns; correct?: boolean } = {},
+  ) => {
+    const item_type = args.item_type ?? 'card';
+    const item_id = args.item_id ?? 'k1';
+    const correct = args.correct ?? true;
+    const columns =
+      args.columns ??
+      nextSchedule(
+        await caller.query(api.review.scheduleOf, { item_type, item_id }),
+        { itemType: item_type, rating: correct ? 'good' : 'wrong', isCorrect: correct },
+        new Date(NOW),
+      ).columns;
+    return caller.mutation(api.review.applyResult, { item_type, item_id, columns });
+  };
+  const xpEvents = () => t.run((ctx) => ctx.db.query('xp_events').collect());
 
   it('stores a graded review as the Supabase upsert did: the fixture columns, end to end', async () => {
     const schedules = fixture.schedules as unknown as Record<string, StoredSchedule | null>;
@@ -432,24 +451,67 @@ describe('applyResult', () => {
     expect((await storedStats(OWNER.id))?.total).toBe(1);
   });
 
-  it('an item that does not exist is not_found; the micro-test step on a card is invalid', async () => {
-    expect(await errorCode(apply(h.owner, { item_id: 'nope' }))).toBe('not_found');
-    expect(await errorCode(apply(h.owner, { mastery: { threshold: 3, xp_amount: 20 } }))).toBe('invalid');
+  it('an item that does not exist is not_found', async () => {
+    expect(await errorCode(apply(h.owner, { item_id: 'nope', columns: noColumns }))).toBe('not_found');
     expect(await scheduleRows(OWNER.id)).toEqual([]);
   });
 
-  it('awards the XP of a right answer with the item as source', async () => {
-    const r = await apply(h.owner, { xp: { amount: 10, source: 'review_correct' } });
-    expect(r.xp).toMatchObject({ totalXp: 10, xpAwarded: 10 });
-    const events = await t.run((ctx) => ctx.db.query('xp_events').collect());
-    expect(events.map((e) => [e.user_id, e.xp_amount, e.source, e.source_id])).toEqual([[OWNER.id, 10, 'review_correct', 'k1']]);
+  it('the server decides the XP: right answer, amount from XP_REWARDS by the item, source the item', async () => {
+    const card = await apply(h.owner);
+    expect(card.xp).toMatchObject({ totalXp: XP_REWARDS.REVIEW_CORRECT, xpAwarded: XP_REWARDS.REVIEW_CORRECT });
+    // q1 is MC: REVIEW_CORRECT. q2 is open: REVIEW_CORRECT_OPEN.
+    expect((await apply(h.owner, { item_type: 'question', item_id: 'q1' })).xp?.xpAwarded).toBe(XP_REWARDS.REVIEW_CORRECT);
+    expect((await apply(h.owner, { item_type: 'question', item_id: 'q2' })).xp?.xpAwarded).toBe(XP_REWARDS.REVIEW_CORRECT_OPEN);
+    expect((await apply(h.owner, { item_id: 'k2', correct: false })).xp).toBeNull();
+    expect((await xpEvents()).map((e) => [e.user_id, e.xp_amount, e.source, e.source_id])).toEqual([
+      [OWNER.id, 10, 'review_correct', 'k1'],
+      [OWNER.id, 10, 'review_correct', 'q1'],
+      [OWNER.id, 15, 'review_correct_open', 'q2'],
+    ]);
+  });
+
+  it('an amount, a source or a mastery step from the caller is refused before anything is written', async () => {
+    for (const forged of [
+      { xp: { amount: 9999, source: 'review_correct' } },
+      { mastery: { threshold: 0, xp_amount: 9999 } },
+    ]) {
+      await expect(
+        h.owner.mutation(api.review.applyResult, { item_type: 'question', item_id: 'q1', columns: noColumns, ...forged } as never),
+      ).rejects.toThrow();
+    }
+    expect(await scheduleRows(OWNER.id)).toEqual([]);
+    expect(await xpEvents()).toEqual([]);
+  });
+
+  it('counters may move one review only: a forged jump is invalid and writes nothing', async () => {
+    const forged = [
+      { ...noColumns, correct_count: 5 },
+      { ...noColumns, repetition_count: 3 },
+      { ...noColumns, correct_count: 1, incorrect_count: 1 },
+      { ...noColumns, correct_count: 0, incorrect_count: 0 },
+    ];
+    for (const columns of forged) {
+      expect(await errorCode(apply(h.owner, { item_type: 'question', item_id: 'q1', columns }))).toBe('invalid');
+    }
+    expect(await scheduleRows(OWNER.id)).toEqual([]);
+    expect(await xpEvents()).toEqual([]);
+  });
+
+  it('an item pays once a day: the same right answer again stores the review and no XP; tomorrow it pays', async () => {
+    await apply(h.owner);
+    const again = await apply(h.owner);
+    expect(again.xp).toBeNull();
+    expect((await scheduleRows(OWNER.id))[0]).toMatchObject({ repetition_count: 2, correct_count: 2 });
+    expect((await h.owner.query(api.account.profile, {})).total_xp).toBe(XP_REWARDS.REVIEW_CORRECT);
+    vi.setSystemTime(new Date(at(1)));
+    expect((await apply(h.owner)).xp?.xpAwarded).toBe(XP_REWARDS.REVIEW_CORRECT);
+    // The guest's own day is its own: the owner's award does not block it, and its award does not touch the owner.
+    expect((await apply(h.guest)).xp?.xpAwarded).toBe(XP_REWARDS.REVIEW_CORRECT);
+    expect((await h.owner.query(api.account.profile, {})).total_xp).toBe(2 * XP_REWARDS.REVIEW_CORRECT);
   });
 
   describe('the micro-test step', () => {
-    const right = { ...noColumns, correct_count: 1 };
-    const step = { threshold: MICRO_TEST_THRESHOLD, xp_amount: 20 };
-    const answer = (id: string, columns = right) =>
-      apply(h.owner, { item_type: 'question', item_id: id, columns, mastery: step, xp: { amount: 10, source: 'review_correct' } });
+    const answer = (id: string, correct = true) => apply(h.owner, { item_type: 'question', item_id: id, correct });
 
     it('advances 0→1 on the answer that reaches the threshold, enrolls the active cards, pays the mastery XP', async () => {
       expect(MICRO_TEST_THRESHOLD).toBe(3);
@@ -464,23 +526,35 @@ describe('applyResult', () => {
       expect(history.map((m) => [m.old_level, m.new_level, m.trigger_type, m.trigger_id])).toEqual([['0', '1', 'micro_test', 'q-off']]);
       const cards = (await scheduleRows(OWNER.id)).filter((r) => r.card_id !== null).map((r) => r.card_id).sort();
       expect(cards).toEqual(['k1', 'k2']);
-      const xp = await t.run((ctx) => ctx.db.query('xp_events').collect());
-      expect(xp.filter((e) => e.source === 'mastery_advance').map((e) => [e.xp_amount, e.source_id])).toEqual([[20, 'c-one']]);
+      const xp = await xpEvents();
+      expect(xp.filter((e) => e.source === 'mastery_advance').map((e) => [e.xp_amount, e.source_id])).toEqual([[XP_REWARDS.MASTERY_ADVANCE, 'c-one']]);
       const rows = await scheduleRows(OWNER.id);
       expect((await storedStats(OWNER.id))?.total).toBe(rows.length);
       // A fourth right answer does not advance again.
       expect((await answer('q3')).mastery_advanced).toBe(false);
     });
 
+    it('one question answered right three times is one, not three', async () => {
+      for (let i = 0; i < 3; i++) expect((await answer('q1')).mastery_advanced).toBe(false);
+      expect(await t.run((ctx) => ctx.db.query('concept_progress').collect())).toEqual([]);
+    });
+
     it('answers marked wrong do not count, and a concept already at level 1 does not move', async () => {
       await answer('q1');
-      await answer('q2', { ...noColumns, correct_count: 0 });
-      expect((await answer('q3', { ...noColumns, correct_count: 0 })).mastery_advanced).toBe(false);
+      await answer('q2', false);
+      expect((await answer('q3', false)).mastery_advanced).toBe(false);
       await setLevel(GUEST.id, 'c-one', '1');
       for (const id of ['q1', 'q2', 'q3']) {
-        const r = await apply(h.guest, { item_type: 'question', item_id: id, columns: right, mastery: step });
+        const r = await apply(h.guest, { item_type: 'question', item_id: id });
         expect(r.mastery_advanced).toBe(false);
       }
+    });
+
+    it('another user\'s right answers do not count toward the caller\'s step', async () => {
+      for (const id of ['q1', 'q2', 'q3']) await apply(h.guest, { item_type: 'question', item_id: id });
+      expect((await answer('q-off')).mastery_advanced).toBe(false);
+      const progress = await t.run((ctx) => ctx.db.query('concept_progress').collect());
+      expect(progress.map((p) => [p.user_id, p.level])).toEqual([[GUEST.id, '1']]);
     });
 
     it('decides as canAdvanceFromMicroTests (src/lib/mastery.ts) does', async () => {
@@ -514,9 +588,7 @@ describe('data.review on Convex', () => {
     const { card, schedule } = await data.review.cardForSubmit('k1');
     expect(card?.id).toBe('k1');
     const next = nextSchedule(schedule, { itemType: 'card', rating: 'easy', isCorrect: true }, new Date(NOW));
-    const stored = await data.review.applyResult({
-      itemType: 'card', itemId: 'k1', columns: next.columns, xp: { amount: 10, source: 'review_correct' }, mastery: null,
-    });
+    const stored = await data.review.applyResult({ itemType: 'card', itemId: 'k1', columns: next.columns });
     expect(stored).toMatchObject({ masteryAdvanced: false, xp: { xpAwarded: 10 } });
     expect(await data.review.sessionCounts({ now: later, todayStart: TODAY, cap: CAP })).toEqual({ reviewedToday: 1, due: 1, total: 2 });
     const deck = await data.review.deck();

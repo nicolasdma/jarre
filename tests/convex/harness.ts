@@ -47,6 +47,8 @@ export function bareConvex(): TestConvex {
   vi.stubEnv('ALLOWED_USER_IDS', `${OWNER.id},${GUEST.id}`);
   vi.stubEnv('JARRE_ALLOW_SIGNUP', '');
   vi.stubEnv('CONVEX_CLOUD_URL', 'https://test.convex.cloud');
+  // A cloud URL: convex/auth.ts refuses to load there without SITE_URL.
+  vi.stubEnv('SITE_URL', 'http://localhost:3000');
   const t = convexTest(schema, modules);
   authTest.registerCore(t);
   registerGoogleOauth(t);

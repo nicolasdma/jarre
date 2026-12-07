@@ -196,11 +196,17 @@ describe('usage.awardXp (service)', () => {
   });
 
   it('refuses a signed-in user awarding itself, which the SQL function allowed', async () => {
-    const { owner } = await harness();
-    expect(
-      await errorCode(
-        owner.mutation(api.usage.awardXp, { ...wrongService, user_id: OWNER.id, amount: 9999, source: 'x', source_id: null }),
-      ),
-    ).toBe('forbidden');
+    const { t, owner } = await harness();
+    // The user's own session, with no service key (what a browser holding its token can send) and with a guessed one.
+    for (const key of [{}, wrongService]) {
+      await expect(
+        owner.mutation(api.usage.awardXp, { ...key, user_id: OWNER.id, amount: 9999, source: 'x', source_id: null } as never),
+      ).rejects.toThrow();
+    }
+    expect(await errorCode(
+      owner.mutation(api.usage.awardXp, { ...wrongService, user_id: OWNER.id, amount: 9999, source: 'x', source_id: null }),
+    )).toBe('forbidden');
+    expect(await t.run((ctx) => ctx.db.query('xp_events').collect())).toEqual([]);
+    expect((await owner.query(api.account.profile, {})).total_xp).toBe(0);
   });
 });

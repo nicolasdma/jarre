@@ -202,7 +202,9 @@ describe('pipeline.writeCourse', () => {
       ['Intro', 'c-1', 1],
       ['New topic', 'auto-brand-new', 2],
     ]);
-    expect(stored.created).toMatchObject({ phase: '3', canonical_definition: 'Key topic from "The video": New topic' });
+    // The concept is the course's user's, and its definition does not carry the source's title.
+    expect(stored.created).toMatchObject({ phase: '3', canonical_definition: 'Key topic: New topic', created_by: OWNER.id });
+    expect(stored.created!.canonical_definition).not.toContain('The video');
     expect(stored.quizzes[0]).toMatchObject({ resource_id: 'yt-abc-11111111', section_id: stored.sections[0].id });
     expect(stored.segments[0]).toMatchObject({ resource_id: 'yt-abc-11111111', section_id: stored.sections[1].id });
   });
@@ -359,12 +361,15 @@ describe('pipeline: concepts and the routes\' reads', () => {
     const ensured = await server.pipeline.ensureConcepts('5', [
       { id: 'auto-alpha', name: 'Alpha again', slug: 'alpha', canonical_definition: 'dup' },
       { id: 'auto-fresh', name: 'Fresh', slug: 'fresh', canonical_definition: 'new one' },
-    ]);
+    ], OWNER.id);
     expect(ensured).toEqual([
       { id: 'c-2', name: 'Alpha', slug: 'alpha', isNew: false },
       { id: 'auto-fresh', name: 'Fresh', slug: 'fresh', isNew: true },
     ]);
-    expect(await t.run(async (ctx) => (await getRow(ctx, 'concepts', 'auto-fresh'))?.phase)).toBe('5');
+    const fresh = await t.run(async (ctx) => await getRow(ctx, 'concepts', 'auto-fresh'));
+    expect(fresh).toMatchObject({ phase: '5', created_by: OWNER.id });
+    // The new concept is the owner's: it never becomes curriculum another course links to.
+    expect((await server.pipeline.curriculumConcepts()).map((c) => c.id)).not.toContain('auto-fresh');
   });
 
   it('the phase of a course: its concepts\', else the user\'s, else 0', async () => {

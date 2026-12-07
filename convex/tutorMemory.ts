@@ -32,6 +32,7 @@ import { serviceMutation, userMutation, userQuery } from './lib/functions';
 import { deleteRow, getRow, insertRow, nowIso, patchRow, toRow } from './lib/rows';
 import { nullable } from './tables/validators';
 import { masteryOf } from '../src/lib/tutor/mastery';
+import { assertFew, MAX_ITEMS, MAX_MEMORY_STRINGS } from './lib/limits';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
@@ -122,16 +123,28 @@ export async function mergeMemory(ctx: WriteCtx, user_id: string, entry: MemoryE
   else await insertRow(ctx, 'learner_concept_memory', { user_id, concept_id: entry.concept_id, ...merged });
 }
 
+/** Refuse an entry that adds more than MAX_MEMORY_STRINGS strings to any one list. */
+function assertFewMemoryStrings(entry: Record<string, unknown>): void {
+  for (const [field, value] of Object.entries(entry)) {
+    if (Array.isArray(value)) assertFew(value, field, MAX_MEMORY_STRINGS);
+  }
+}
+
 /** The signed-in user's memory of these concepts. */
 export const get = userQuery({
   args: { concept_ids: v.array(v.string()) },
-  handler: async (ctx, { concept_ids }) => (await memoryRowsOf(ctx, ctx.user.id, concept_ids)).map(toRow),
+  handler: async (ctx, { concept_ids }) => {
+    assertFew(concept_ids, 'concept ids');
+    return (await memoryRowsOf(ctx, ctx.user.id, concept_ids)).map(toRow);
+  },
 });
 
 /** Add what a scoring found to the signed-in user's memory, all entries or none. */
 export const merge = userMutation({
   args: { entries: v.array(memoryEntry) },
   handler: async (ctx, { entries }) => {
+    assertFew(entries, 'memory entries', MAX_ITEMS);
+    for (const entry of entries) assertFewMemoryStrings(entry);
     for (const entry of entries) await mergeMemory(ctx, ctx.user.id, entry);
     return null;
   },

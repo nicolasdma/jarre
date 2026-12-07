@@ -28,21 +28,50 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import { canReadResource, ownInsert, ownsParent, type SessionUser } from './lib/access';
+import { assertCanReadResource, canReadResource, ownInsert, ownRow, ownsParent, type SessionUser } from './lib/access';
+import { fail } from './lib/errors';
 import { userMutation, userQuery } from './lib/functions';
 import { getRow, insertRow, nowIso, patchRow, toRow } from './lib/rows';
 import { log as logConsumption } from './model/consumption';
 import { conceptProgressOf, setConceptLevel, type MasteryLevel } from './model/mastery';
 import { enrollQuestions } from './model/review';
-import { awardXp, type XpResult } from './model/xp';
+import { awardXp, startOfTodayUtc, type XpResult } from './model/xp';
 import { evaluationType, masteryLevel, masteryTriggerType } from './tables/validators';
-import { XP_REWARDS } from '../src/lib/constants';
+import { LEVEL_1_SCORE, LEVEL_3_SCORE, XP_REWARDS } from '../src/lib/constants';
+import { assertFew, bounded, MAX_ITEMS } from './lib/limits';
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
 
 /** The score from which an evaluation earns the high-score XP. */
 const HIGH_SCORE = 80;
+/** The question types whose answers can move a concept to level 3 (src/lib/mastery.ts LEVEL_3_QUESTION_TYPES). */
+const LEVEL_3_TYPES: ReadonlySet<string> = new Set(['tradeoff', 'error_detection']);
+
+/** A score as the app reads it: a number from 0 to 100. */
+function clampScore(score: number): number {
+  return Number.isFinite(score) ? Math.min(100, Math.max(0, score)) : 0;
+}
+
+/**
+ * Whether one of the saved answers backs this change, by the rules of
+ * src/lib/mastery.ts `computeNewLevelFromEvaluation`: level 1 needs an answer
+ * about the concept scoring LEVEL_1_SCORE or more, level 3 a tradeoff or
+ * error-detection answer scoring LEVEL_3_SCORE or more, and the change's score
+ * is that answer's. An evaluation never moves a concept to 2 (a project does)
+ * or 4 (a teach session does).
+ */
+function backedByAnswer(
+  change: { concept_id: string; to: MasteryLevel; score: number },
+  questions: readonly QuestionInput[],
+): boolean {
+  return questions.some((q) => {
+    if (q.concept_id !== change.concept_id || !q.response || q.response.score !== change.score) return false;
+    if (change.to === '1') return q.response.score >= LEVEL_1_SCORE;
+    if (change.to === '3') return LEVEL_3_TYPES.has(q.type) && q.response.score >= LEVEL_3_SCORE;
+    return false;
+  });
+}
 
 // ============================================================================
 // Reads
@@ -149,7 +178,7 @@ export const history = userQuery({
 
     const start = Math.max(0, offset);
     const evaluations = [];
-    for (const evaluation of completed.slice(start, start + Math.max(0, limit))) {
+    for (const evaluation of completed.slice(start, start + bounded(limit))) {
       const resource = await embeddedResource(ctx, evaluation.resource_id, ctx.user);
       evaluations.push({
         evaluation: toRow(evaluation),
@@ -169,6 +198,9 @@ export const history = userQuery({
 export const saveContext = userQuery({
   args: { resource_id: v.string(), concept_ids: v.array(v.string()) },
   handler: async (ctx, { resource_id, concept_ids }) => {
+    assertFew(concept_ids, 'concept ids');
+    // A resource the user may not read is not found (its concepts are its owner's).
+    assertCanReadResource(await getRow(ctx, 'resources', resource_id), ctx.user);
     const links = await ctx.db
       .query('resource_concepts')
       .withIndex('by_resource', (q) => q.eq('resource_id', resource_id))
@@ -270,6 +302,18 @@ function isNextStep(stored: MasteryLevel, from: MasteryLevel, to: MasteryLevel):
  * whose starting level is no longer the stored one is skipped and left out of
  * `applied`. `touch` holds concepts evaluated without leaving level 0: their
  * progress row is created at level 0, or gets its evaluation time.
+ *
+ * What the server checks and what it cannot. The answers' scores come from a
+ * model call in Next, so a user calling this directly can claim any score;
+ * the server bounds what a claim can buy:
+ *   - every score is clamped to 0..100, and the overall score cannot exceed
+ *     the best answer's;
+ *   - a mastery change must be backed by a saved answer that meets the rule
+ *     (`backedByAnswer`), or the call is `invalid`; `touch` names only
+ *     concepts of the saved questions;
+ *   - the XP amounts are XP_REWARDS constants, and an evaluation pays them
+ *     only if it is the user's first completed evaluation of that resource
+ *     that UTC day. Later ones are stored and move mastery, but pay nothing.
  */
 export const save = userMutation({
   args: {
@@ -286,7 +330,36 @@ export const save = userMutation({
   },
   handler: async (ctx, args): Promise<{ evaluation_id: string; applied: string[]; xp: XpResult | null }> => {
     const user = ctx.user;
-    const overall = Math.round(args.overall_score);
+    assertFew(args.questions, 'questions', MAX_ITEMS);
+    assertFew(args.mastery, 'mastery changes', MAX_ITEMS);
+    assertFew(args.touch, 'touched concepts', MAX_ITEMS);
+    // An evaluation is of a resource the user may read (the foreign key, plus the read rule).
+    assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), user);
+    // The voice session the evaluation came from must be the user's (family A): someone else's does not exist.
+    if (args.voice_session_id !== null) await ownRow(ctx, 'voice_sessions', args.voice_session_id, user);
+
+    const questions = args.questions.map((q) =>
+      q.response ? { ...q, response: { ...q.response, score: clampScore(q.response.score) } } : q,
+    );
+    const mastery = args.mastery.map((change) => ({ ...change, score: clampScore(change.score) }));
+    for (const change of mastery) {
+      if (!backedByAnswer(change, questions)) fail('invalid', `no saved answer backs ${change.concept_id} ${change.from}→${change.to}`);
+    }
+    const evaluated = new Set(questions.map((q) => q.concept_id));
+    if (args.touch.some((concept_id) => !evaluated.has(concept_id))) fail('invalid', 'touch names a concept no question evaluates');
+    const best = Math.max(-1, ...questions.map((q) => q.response?.score ?? -1));
+    const overall = Math.round(best < 0 ? clampScore(args.overall_score) : Math.min(clampScore(args.overall_score), best));
+
+    // Pays only the first completed evaluation of this resource today (checked before this one is stored).
+    const today = startOfTodayUtc();
+    const earlierToday = await ctx.db
+      .query('evaluations')
+      .withIndex('by_user_resource', (q) =>
+        q.eq('user_id', user.id).eq('resource_id', args.resource_id).gte('created_at', today),
+      )
+      .filter((q) => q.eq(q.field('status'), 'completed'))
+      .first();
+
     const evaluation = await insertEvaluation(
       ctx,
       user,
@@ -298,12 +371,12 @@ export const save = userMutation({
         eval_method: args.eval_method,
         voice_session_id: args.voice_session_id,
       },
-      args.questions,
+      questions,
     );
 
     const now = nowIso();
     const applied: string[] = [];
-    for (const change of args.mastery) {
+    for (const change of mastery) {
       const stored = (await conceptProgressOf(ctx, user.id, change.concept_id))?.level ?? '0';
       if (!isNextStep(stored, change.from, change.to)) continue;
       await setConceptLevel(
@@ -340,10 +413,13 @@ export const save = userMutation({
     }
 
     // XP before the profile count: awardXp reads last_active_at for the streak, then sets it.
-    const reward = args.eval_method === 'voice' ? XP_REWARDS.VOICE_EVAL_COMPLETE : XP_REWARDS.EVALUATION_COMPLETE;
-    const xp = await awardXp(ctx, user.id, reward, 'evaluation_complete', evaluation.id);
-    if (overall >= HIGH_SCORE) {
-      await awardXp(ctx, user.id, XP_REWARDS.EVALUATION_HIGH_SCORE, 'evaluation_high_score', evaluation.id);
+    let xp: XpResult | null = null;
+    if (!earlierToday) {
+      const reward = args.eval_method === 'voice' ? XP_REWARDS.VOICE_EVAL_COMPLETE : XP_REWARDS.EVALUATION_COMPLETE;
+      xp = await awardXp(ctx, user.id, reward, 'evaluation_complete', evaluation.id);
+      if (overall >= HIGH_SCORE) {
+        await awardXp(ctx, user.id, XP_REWARDS.EVALUATION_HIGH_SCORE, 'evaluation_high_score', evaluation.id);
+      }
     }
 
     // The count is every evaluation of the user, recounted: retry-save does not move it.
@@ -380,6 +456,8 @@ export const record = userMutation({
     questions: v.array(questionInput),
   },
   handler: async (ctx, args) => {
+    assertFew(args.questions, 'questions', MAX_ITEMS);
+    assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), ctx.user);
     const evaluation = await insertEvaluation(ctx, ctx.user, args, args.questions);
     return { evaluation_id: evaluation.id };
   },

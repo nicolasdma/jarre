@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../convex/_generated/api';
+import { siteUrlFor } from '../../convex/auth';
 import { bareConvex, errorCode, GUEST, harness, openSession, OUTSIDER, OWNER, seedProfile } from './harness';
 
 const google = (email: string, emailVerified = true, name = 'Someone') => ({
@@ -60,5 +61,17 @@ describe('auth.sessionUser', () => {
     await owner.mutation(api.auth.signOut, { refreshToken: tokens.refreshToken });
     expect(await owner.query(api.auth.sessionUser, {})).toBeNull();
     expect(await errorCode(owner.query(api.account.profile, {}))).toBe('unauthenticated');
+  });
+});
+
+describe('SITE_URL', () => {
+  it('a cloud deployment without it fails loudly instead of returning sign-ins to localhost', () => {
+    expect(() => siteUrlFor(undefined, 'https://happy-otter-123.convex.cloud')).toThrow(/SITE_URL is not set/);
+    expect(() => siteUrlFor('', 'https://happy-otter-123.convex.cloud')).toThrow(/SITE_URL is not set/);
+  });
+
+  it('a local backend falls back to the dev server; a set value always wins', () => {
+    expect(siteUrlFor(undefined, 'http://127.0.0.1:3220')).toBe('http://localhost:3000');
+    expect(siteUrlFor('https://jarre.example', 'https://happy-otter-123.convex.cloud')).toBe('https://jarre.example');
   });
 });

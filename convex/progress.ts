@@ -18,14 +18,18 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
-import { ownInsert } from './lib/access';
+import { assertCanReadResource, ownInsert } from './lib/access';
 import { userMutation, userQuery } from './lib/functions';
 import { storedLevel } from './evaluations';
 import { getRow, nowIso, patchRow, toRow } from './lib/rows';
 import { conceptProgressOf, setConceptLevel, type MasteryLevel } from './model/mastery';
-import { awardXp } from './model/xp';
+import { awardedSince, awardXp } from './model/xp';
 import { masteryLevel, projectStatus, studyPhaseValues } from './tables/validators';
 import { XP_REWARDS } from '../src/lib/constants';
+import { assertFew, assertSmallState, MAX_IDS } from './lib/limits';
+
+/** The projects one read lists: 11 in production on 2026-12-07. */
+const MAX_PROJECTS = 500;
 
 type ReadCtx = Pick<QueryCtx, 'db'>;
 
@@ -51,8 +55,14 @@ export const learn = userQuery({
 
 /**
  * Save the user's place in a lesson (the upsert on user and resource), and
- * award the section XP for every section this save completes for the first
- * time, in the same transaction.
+ * award the section XP for every section this save completes, in the same
+ * transaction.
+ *
+ * The section XP is the server's: XP_REWARDS.SECTION_COMPLETE, paid once per
+ * section ever (an `xp_events` row with the section as source, whatever the
+ * stored list says later), and only for an index that is a section of the
+ * lesson (0 to `section_count` - 1). Clearing the list and sending it again
+ * pays nothing. The lesson must be one the user may read.
  */
 export const saveLearn = userMutation({
   args: {
@@ -64,6 +74,10 @@ export const saveLearn = userMutation({
     review_state: v.any(),
   },
   handler: async (ctx, args) => {
+    assertFew(args.completed_sections, 'completed sections');
+    assertSmallState(args.section_state, 'section_state');
+    assertSmallState(args.review_state, 'review_state');
+    const resource = assertCanReadResource(await getRow(ctx, 'resources', args.resource_id), ctx.user);
     const values = {
       current_step: args.current_step,
       active_section: args.active_section,
@@ -72,7 +86,6 @@ export const saveLearn = userMutation({
       review_state: args.review_state,
     };
     const existing = await learnRow(ctx, ctx.user.id, args.resource_id);
-    const before = new Set(existing?.completed_sections ?? []);
     if (existing) {
       await patchRow(ctx, 'learn_progress', existing, { ...values, updated_at: nowIso() });
     } else {
@@ -80,8 +93,10 @@ export const saveLearn = userMutation({
     }
 
     for (const index of new Set(args.completed_sections)) {
-      if (before.has(index)) continue;
-      await awardXp(ctx, ctx.user.id, XP_REWARDS.SECTION_COMPLETE, 'section_complete', `${args.resource_id}:${index}`);
+      if (!Number.isInteger(index) || index < 0 || index >= resource.section_count) continue;
+      const source_id = `${args.resource_id}:${index}`;
+      if (await awardedSince(ctx, ctx.user.id, 'section_complete', source_id)) continue;
+      await awardXp(ctx, ctx.user.id, XP_REWARDS.SECTION_COMPLETE, 'section_complete', source_id);
     }
     return null;
   },
@@ -130,8 +145,8 @@ function phaseRank(phase: Doc<'projects'>['phase']): number {
 export const projects = userQuery({
   args: {},
   handler: async (ctx) => {
-    // 11 projects and 40 links in production on 2026-12-07: content, read whole.
-    const all = await ctx.db.query('projects').collect();
+    // 11 projects and 40 links in production on 2026-12-07: content, read up to a bound.
+    const all = await ctx.db.query('projects').take(MAX_PROJECTS);
     all.sort((a, b) => phaseRank(a.phase) - phaseRank(b.phase));
 
     const names = new Map<string, string>();
@@ -189,9 +204,13 @@ export const projectLevels = userQuery({
 /**
  * Set the user's status on a project (the upsert on user and project:
  * starting sets `started_at`, finishing sets `completed_at`, the other dates
- * are kept), and apply the mastery changes the server decided. A change is
- * applied only if the stored level is still its starting level and it moves
- * one step up; `advanced` lists the concepts that moved.
+ * are kept), and apply the mastery changes the route computed. A change is
+ * applied only by the rule of src/lib/mastery.ts `computeNewLevelFromProject`,
+ * checked here and not taken from the caller: the project is being completed,
+ * the concept is one the project teaches (`project_concepts`), and it moves
+ * from a stored level 1 to 2. Any other change is skipped; `advanced` lists
+ * the concepts that moved. What it cannot check is that the project was
+ * actually done: completing it is the learner's own word, as it was before.
  */
 export const setProjectStatus = userMutation({
   args: {
@@ -200,6 +219,7 @@ export const setProjectStatus = userMutation({
     advance: v.array(v.object({ concept_id: v.string(), from: masteryLevel, to: masteryLevel })),
   },
   handler: async (ctx, { project_id, status, advance }) => {
+    assertFew(advance, 'mastery changes');
     const project = await getRow(ctx, 'projects', project_id);
     if (!project) return null;
 
@@ -219,9 +239,19 @@ export const setProjectStatus = userMutation({
     }
 
     const advanced: string[] = [];
-    for (const change of advance) {
+    if (status !== 'completed') return { advanced };
+    const taught = new Set(
+      (
+        await ctx.db
+          .query('project_concepts')
+          .withIndex('by_project', (q) => q.eq('project_id', project_id))
+          .take(MAX_IDS)
+      ).map((link) => link.concept_id),
+    );
+    for (const change of advance.slice(0, MAX_IDS)) {
+      if (!taught.has(change.concept_id) || change.from !== '1' || change.to !== '2') continue;
       const stored = (await conceptProgressOf(ctx, ctx.user.id, change.concept_id))?.level ?? '0';
-      if (stored !== change.from || Number(change.to) !== Number(change.from) + 1) continue;
+      if (stored !== change.from) continue;
       await setConceptLevel(ctx, ctx.user.id, change.concept_id, change.to, { type: 'project', id: project_id }, {
         level_2_project_id: project_id,
       });

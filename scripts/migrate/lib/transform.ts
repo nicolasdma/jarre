@@ -100,6 +100,7 @@ const MOVED_OUT: Partial<Record<SourceTable, readonly string[]>> = {
 };
 const ADDED: Partial<Record<SourceTable, readonly string[]>> = {
   resources: ['content_version', 'section_count', 'drill_count'],
+  concepts: ['created_by'],
   inline_quizzes: ['resource_id'],
   video_segments: ['resource_id'],
   user_profiles: ['email'],
@@ -237,6 +238,7 @@ export function transformAll(snapshot: ExportSnapshot): Transformed {
     delete row.raw_content;
     rows.user_resources.push(row);
   }
+  conceptOwners(converted, note);
   const sectionResource = new Map(converted.resource_sections.map((s) => [s.id as string, s.resource_id as string]));
   for (const table of ['inline_quizzes', 'video_segments'] as const) {
     for (const row of converted[table]) {
@@ -431,4 +433,67 @@ export function referenceProblems(rows: Record<TargetTable, Doc[]>): Problem[] {
 export function missingAudio(drills: Doc[], paths: Iterable<string>): string[] {
   const have = new Set(paths);
   return drills.map((d) => d.audio_path).filter((p): p is string => typeof p === 'string' && !have.has(p));
+}
+
+/** The definition a course wrote for a new concept, with the source's title in it (pipeline.ts before 2026-12-07). */
+const TITLED_DEFINITION = /^Key topic from "[\s\S]*": ([\s\S]*)$/;
+
+/**
+ * `concepts.created_by` (convex/tables/content.ts), which Supabase did not
+ * have: null for the curriculum, the user's id for a concept a course of
+ * that user created, whose name and definition come from that user's content.
+ *
+ * A concept is the curriculum's unless its id is `auto-…` (the ids
+ * pipeline.ts and link-concepts.ts give a course's new concepts). An `auto-`
+ * concept goes to the one user whose private courses, sections or own
+ * resources link it; to the curriculum if a base resource links it or more
+ * than one user does; and, linked by nothing (its course was deleted), to the
+ * only user with private courses or own resources if there is exactly one,
+ * else to the curriculum.
+ *
+ * Also drops the source's title from the definitions courses wrote
+ * (`Key topic from "<title>": <section>` → `Key topic: <section>`), as
+ * pipeline.ts writes them now: a definition is read by whoever reads the concept.
+ */
+function conceptOwners(converted: Record<SourceTable, Doc[]>, note: (what: string) => void): void {
+  const resourceOwner = new Map(converted.resources.map((r) => [r.id as string, (r.created_by as string | null) ?? null]));
+  const userResourceOwner = new Map(converted.user_resources.map((r) => [r.id as string, r.user_id as string]));
+  const owners = new Map<string, Set<string | null>>();
+  const add = (concept_id: unknown, owner: string | null | undefined) => {
+    if (owner === undefined) return;
+    const set = owners.get(concept_id as string) ?? new Set<string | null>();
+    set.add(owner);
+    owners.set(concept_id as string, set);
+  };
+  for (const link of converted.resource_concepts) add(link.concept_id, resourceOwner.get(link.resource_id as string));
+  for (const section of converted.resource_sections) add(section.concept_id, resourceOwner.get(section.resource_id as string));
+  for (const link of converted.user_resource_concepts ?? []) add(link.concept_id, userResourceOwner.get(link.user_resource_id as string));
+  const privateUsers = new Set<string>([
+    ...[...resourceOwner.values()].filter((o): o is string => o !== null),
+    ...userResourceOwner.values(),
+  ]);
+  const onlyUser = privateUsers.size === 1 ? [...privateUsers][0] : null;
+
+  for (const concept of converted.concepts) {
+    const definition = concept.canonical_definition;
+    if (typeof definition === 'string') {
+      const titled = TITLED_DEFINITION.exec(definition);
+      if (titled) {
+        concept.canonical_definition = `Key topic: ${titled[1]}`;
+        note('concepts: source title dropped from a course definition');
+      }
+    }
+    concept.created_by = null;
+    if (!String(concept.id).startsWith('auto-')) continue;
+    const linked = owners.get(concept.id as string);
+    if (!linked || linked.size === 0) {
+      concept.created_by = onlyUser;
+      note(onlyUser ? 'concepts: unlinked course concept given to the only user with private content' : 'concepts: unlinked course concept left to the curriculum');
+    } else if (linked.size === 1 && !linked.has(null)) {
+      concept.created_by = [...linked][0];
+      note('concepts: course concept owned by its user');
+    } else {
+      note('concepts: course concept shared with the curriculum or several users, left to the curriculum');
+    }
+  }
 }

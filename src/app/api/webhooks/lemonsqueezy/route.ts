@@ -46,9 +46,19 @@ export async function POST(request: Request) {
 
   const meta = payload.meta as Record<string, unknown> | undefined;
   const eventName = meta?.event_name as string | undefined;
-  const eventId = meta?.webhook_id as string | undefined;
+  // The idempotency key. LemonSqueezy documents no per-event id: `meta`
+  // holds `event_name`, `custom_data` and `test_mode`, and the headers
+  // `X-Event-Name` and `X-Signature`
+  // (https://docs.lemonsqueezy.com/help/webhooks/webhook-requests). A
+  // `webhook_id` names the configured webhook
+  // (https://docs.lemonsqueezy.com/api/webhooks/the-webhook-object), the same
+  // for every event it sends, so keying on it dropped every event after the
+  // first. A failed delivery is retried with the same event (two more tries,
+  // https://docs.lemonsqueezy.com/guides/developer-guide/webhooks), so the hash of the signed
+  // body is one key per event: a retry repeats it, two events never share it.
+  const eventId = `body-sha256:${crypto.createHash('sha256').update(body).digest('hex')}`;
 
-  if (!eventName || !eventId) {
+  if (!eventName) {
     return NextResponse.json({ error: 'Missing event data' }, { status: 400 });
   }
 

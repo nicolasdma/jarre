@@ -110,13 +110,65 @@ export function asUser(token: string | null, transport?: Transport): UserCaller 
   };
 }
 
-/** Run service functions. Only the server and the scripts hold the key. */
+const REDACTED = '[redacted]';
+
+/** Whether the secret appears anywhere in the error: message, stack, `data`, or down the `cause` chain. */
+function mentions(error: unknown, secret: string, depth = 0): boolean {
+  if (depth > 5 || error === null || error === undefined) return false;
+  if (typeof error === 'string') return error.includes(secret);
+  if (typeof error !== 'object') return false;
+  const e = error as { message?: unknown; stack?: unknown; data?: unknown; cause?: unknown };
+  for (const part of [e.message, e.stack]) if (typeof part === 'string' && part.includes(secret)) return true;
+  if (e.data !== undefined) {
+    let text: string | undefined;
+    try {
+      text = typeof e.data === 'string' ? e.data : JSON.stringify(e.data);
+    } catch {
+      text = undefined;
+    }
+    if (text?.includes(secret)) return true;
+  }
+  return mentions(e.cause, secret, depth + 1);
+}
+
+/**
+ * The error of a service call with the service key taken out. The key travels
+ * as an argument (convex/lib/functions.ts), and an argument validation error
+ * prints the arguments it got: that message must never reach a log or a
+ * response. An error that names the key anywhere is replaced by one with the
+ * same name, code and message, the key cut out, and no `cause` (the cause is
+ * the original error, which still has it).
+ */
+export function redactServiceKey(error: unknown, secret: string): unknown {
+  if (!secret || !mentions(error, secret)) return error;
+  const scrub = (text: string) => text.split(secret).join(REDACTED);
+  if (!(error instanceof Error)) return new Error(typeof error === 'string' ? scrub(error) : 'service call failed');
+  const clean = error instanceof DataError ? new DataError(error.code, scrub(error.message)) : new Error(scrub(error.message));
+  clean.name = error.name;
+  clean.stack = typeof error.stack === 'string' ? scrub(error.stack) : clean.stack;
+  return clean;
+}
+
+/** Run service functions. Only the server and the scripts hold the key, and no error carries it out. */
 export function asService(transport?: Transport, key: () => string = serviceKey): ServiceCaller {
   const t = transportOrDefault(transport);
   const withKey = (args: object) => ({ ...args, service_key: key() });
+  const call = async <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await run(fn);
+    } catch (error) {
+      let secret = '';
+      try {
+        secret = key();
+      } catch {
+        // No key: the call failed before sending one, so there is nothing to cut.
+      }
+      throw redactServiceKey(error, secret);
+    }
+  };
   return {
-    query: (ref, args) => run(() => t.query(ref, withKey(args), null)) as never,
-    mutation: (ref, args) => run(() => t.mutation(ref, withKey(args), null)) as never,
-    action: (ref, args) => run(() => t.action(ref, withKey(args), null)) as never,
+    query: (ref, args) => call(() => t.query(ref, withKey(args), null)) as never,
+    mutation: (ref, args) => call(() => t.mutation(ref, withKey(args), null)) as never,
+    action: (ref, args) => call(() => t.action(ref, withKey(args), null)) as never,
   };
 }

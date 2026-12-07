@@ -14,7 +14,30 @@ import { env, query } from './_generated/server';
 import { isAllowedUserId } from './lib/access';
 import { sessionProfile } from './lib/functions';
 
-const SITE_URL = env.SITE_URL ?? 'http://localhost:3000';
+/** Whether this deployment runs on this machine (the local backend), where the dev origin is the default. */
+export function isLocalDeployment(cloudUrl: string | undefined): boolean {
+  if (!cloudUrl) return true;
+  try {
+    const host = new URL(cloudUrl).hostname;
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The origin sign-in may return to. A cloud deployment without SITE_URL
+ * refuses to load this module, so the push and every sign-in fail with this
+ * message instead of sending people back to localhost. Only a local backend
+ * falls back to the dev server.
+ */
+export function siteUrlFor(siteUrl: string | undefined, cloudUrl: string | undefined): string {
+  if (siteUrl) return siteUrl;
+  if (isLocalDeployment(cloudUrl)) return 'http://localhost:3000';
+  throw new Error('SITE_URL is not set on this deployment: npx convex env set SITE_URL <origin of the app>');
+}
+
+const SITE_URL = siteUrlFor(env.SITE_URL, env.CONVEX_CLOUD_URL);
 
 const auth = setupConvexAuth({
   component: components.auth,
