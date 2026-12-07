@@ -82,6 +82,7 @@ export async function loadLessonContent(
   resourceId: string,
   _defer?: unknown,
 ): Promise<LessonContent> {
+  void _defer;
   const data = dataFrom(source);
   const hit = remembered.get(resourceId);
   if (hit) {
