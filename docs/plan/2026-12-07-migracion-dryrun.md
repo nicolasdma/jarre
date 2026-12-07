@@ -102,7 +102,7 @@ Tiempos: exportar 162 s (tablas 38 s, usuarios 0,6 s, audios 123 s); transformar
 
 ## La secuencia del corte
 
-Variables: `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SECRET_KEY` (leer Supabase) y `JARRE_SERVICE_KEY` del deployment de destino (escribir y verificar), siempre por `--env-file`, nunca en la línea de comando. La carpeta del export va fuera de todo repo (el script lo exige), por ejemplo `$HOME/jarre-migracion/<fecha>`. `tsx` es `node_modules/.bin/tsx` en la carpeta de la rama de integración.
+Variables: `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SECRET_KEY` (leer Supabase) y la clave de administración del deployment de destino (escribir y verificar: `convex/migrate.ts` es interno y la clave de servicio no lo alcanza): `CONVEX_ADMIN_KEY` del backend local (`adminKey` de su `config.json`) o `CONVEX_DEPLOY_KEY` de producción, siempre por `--env-file`, nunca en la línea de comando. La carpeta del export va fuera de todo repo (el script lo exige), por ejemplo `$HOME/jarre-migracion/<fecha>`. `tsx` es `node_modules/.bin/tsx` en la carpeta de la rama de integración.
 
 Antes del día (4.5):
 
@@ -111,15 +111,15 @@ Antes del día (4.5):
 E=$HOME/jarre-migracion/ensayo-local
 node --env-file=.env.local node_modules/.bin/tsx scripts/migrate/export.ts --out $E
 node_modules/.bin/tsx scripts/migrate/import.ts --from $E --report $E/dryrun.md
-node --env-file=<env con JARRE_SERVICE_KEY del local> node_modules/.bin/tsx scripts/migrate/import.ts --from $E --write --url http://127.0.0.1:3220
-node --env-file=<env con JARRE_SERVICE_KEY del local> node_modules/.bin/tsx scripts/migrate/verify.ts --from $E --url http://127.0.0.1:3220
+node --env-file=<env con CONVEX_ADMIN_KEY del local> node_modules/.bin/tsx scripts/migrate/import.ts --from $E --write --url http://127.0.0.1:3220
+node --env-file=<env con CONVEX_ADMIN_KEY del local> node_modules/.bin/tsx scripts/migrate/verify.ts --from $E --url http://127.0.0.1:3220
 # repetir el import: tiene que decir 0 nuevos, 0 cambiados, 0 subidos
 
 # 2. Ensayo en el Convex de producción, todavía sin tráfico
 E=$HOME/jarre-migracion/ensayo-prod
 node --env-file=.env.local node_modules/.bin/tsx scripts/migrate/export.ts --out $E
-node --env-file=<env con JARRE_SERVICE_KEY de prod> node_modules/.bin/tsx scripts/migrate/import.ts --from $E --write --url https://<deployment>.convex.cloud --cloud
-node --env-file=<env con JARRE_SERVICE_KEY de prod> node_modules/.bin/tsx scripts/migrate/verify.ts --from $E --url https://<deployment>.convex.cloud --cloud
+node --env-file=<env con CONVEX_DEPLOY_KEY de prod> node_modules/.bin/tsx scripts/migrate/import.ts --from $E --write --url https://<deployment>.convex.cloud --cloud
+node --env-file=<env con CONVEX_DEPLOY_KEY de prod> node_modules/.bin/tsx scripts/migrate/verify.ts --from $E --url https://<deployment>.convex.cloud --cloud
 ```
 
 El día (ventana de 1 hora, Jarre sin uso):

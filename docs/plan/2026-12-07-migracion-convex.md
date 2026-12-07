@@ -622,10 +622,10 @@ npx tsx scripts/migrate/verify.ts --from <carpeta>      compara Convex contra el
   - Los 6 cambios de 3.6: partir `resources` y `user_resources`, sacar `stage_outputs`, llenar `resource_id` en quizzes y segmentos, `content_version = 1`, calcular `review_stats`, `usage_daily` y `voice_daily`.
   - `pipeline_jobs`: los 5 trabajos en `processing` pasan a `failed` con el error "interrumpido antes de la migración". Las `stage_outputs` históricas no se importan (decisión 3).
   - Usuarios: 2 perfiles con `id`, `email` y `auth_subject` vacío. El invitado no tiene fila en `user_profiles`: se crea con los valores por defecto de `handle_new_user`.
-- **Importar**: por `serviceMutation` `migrate.upsertBatch(table, rows)`, en lotes de 200 filas (menos para filas grandes, tope de 4 MiB por lote). Cada fila se escribe con `upsertRow` por `id`: correrlo dos veces da el mismo resultado. Orden por dependencias: usuarios, contenido, progreso, repaso, evaluaciones, voz, notas, recursos propios, cuenta. Archivos: `files.uploadAudio` salta los que ya están por `sha256`.
+- **Importar**: por la mutación interna `migrate.upsertBatch(table, rows)` (llamada con la clave de administración del deployment, como `npx convex run`: `CONVEX_DEPLOY_KEY` en la nube, `CONVEX_ADMIN_KEY` en el backend local; la clave de servicio no la alcanza), en lotes de 200 filas (menos para filas grandes, tope de 4 MiB por lote). Cada fila se escribe con `upsertRow` por `id`: correrlo dos veces da el mismo resultado. Orden por dependencias: usuarios, contenido, progreso, repaso, evaluaciones, voz, notas, recursos propios, cuenta. Archivos: `files.uploadAudio` salta los que ya están por `sha256`.
 - **`--dry-run`**: transforma y valida cada fila contra el validador del esquema sin escribir. Informa filas por tabla, filas que no validan (con su `id` y el campo) y bytes por lote.
 - Se usa `upsertBatch` y no `npx convex import` porque el import oficial reemplaza la tabla o falla si tiene datos: no sirve para repetir ni para una segunda pasada con lo nuevo. Queda como alternativa para la primera carga si `upsertBatch` resultara lento (32.559 transcripciones son unos 165 lotes).
-- `migrate.upsertBatch` existe solo mientras dura la migración y se borra en la limpieza.
+- `convex/migrate.ts` (`upsertBatch`, `deleteKeys`, `dump`, `generateUploadUrl`, `recordAudio`) son funciones internas: ningún cliente las llama desde afuera, tampoco con `JARRE_SERVICE_KEY`; solo la clave de administración, que ya puede todo. Así una clave de servicio filtrada no lee ni sobrescribe tablas enteras. El módulo se borra en la limpieza.
 
 ### 4.3 Costo de la importación
 
@@ -655,7 +655,7 @@ El día (ventana estimada: 1 hora, sin uso de Jarre):
 1. Congelar: el dueño no usa Jarre. Se despliega en Vercel una variable `JARRE_MAINTENANCE=1` que hace que `proxy.ts` de la versión de Supabase muestre "en mantenimiento".
 2. Exportar de Supabase.
 3. Importar a Convex producción (repetible: solo cambia lo nuevo desde el ensayo).
-4. `verify` en verde.
+4. `verify` en verde. Después de esto nadie vuelve a llamar a `convex/migrate.ts`: ya es interno, y la clave de administración usada para importar no queda en ninguna máquina más que en Vercel (`CONVEX_DEPLOY_KEY`). Si hay que repetir la importación, se vuelve a pasar la clave a mano.
 5. Fusionar la rama de integración a `main` y desplegar (el dueño hace el push).
 6. El dueño entra con Google: `createUser` adopta su perfil.
 7. Recorrido de aceptación de 6.4.
@@ -854,7 +854,7 @@ Cada frente es dueño, además de lo que lista su ficha, de: `convex/<dominio>.t
 2. **Revisión de acceso**: el mapa de RLS sin filas vacías; los 3 tests de vigilancia en verde; una lectura del diff de `convex/` por un agente que no escribió ningún frente, con una sola pregunta: qué puede leer o escribir un usuario que no es el dueño de la fila.
 3. **Medición de costo**: con el backend local, contar documentos y bytes leídos por carga de las 5 pantallas más usadas (biblioteca, lección, repaso, cabecera, contexto de voz) y compararlos con la estimación de 5.5.
 4. **Corte**: 4.5.
-5. **Limpieza** (una semana después del corte, un frente solo): todo lo de 3.8, borrar `convex/migrate.ts` y el `supabase` que lanza, pasar la regla de lint de Supabase a error, actualizar `CLAUDE.md`, `README.md` y `docs/ARCHITECTURE.md`. `scripts/migrate/export.ts` se conserva hasta que el dueño borre Supabase.
+5. **Limpieza** (una semana después del corte, un frente solo): todo lo de 3.8, borrar `convex/migrate.ts` (y con él `scripts/migrate/import.ts` y `verify.ts`, que solo lo llaman a él) y el `supabase` que lanza, pasar la regla de lint de Supabase a error, actualizar `CLAUDE.md`, `README.md` y `docs/ARCHITECTURE.md`. `scripts/migrate/export.ts` se conserva hasta que el dueño borre Supabase.
 
 ### 5.4.1 Integración entregada (2026-12-07): qué quedó, qué midió y qué falta
 

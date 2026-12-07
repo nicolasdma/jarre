@@ -5,7 +5,8 @@
  */
 
 import { ConvexHttpClient } from 'convex/browser';
-import { api } from '../../../convex/_generated/api';
+import type { FunctionReference } from 'convex/server';
+import { internal } from '../../../convex/_generated/api';
 import type { MigratedTable, RowTable } from '../../../convex/migrate';
 import { jsonBytes } from './convexValues';
 import type { Doc } from './transform';
@@ -77,35 +78,61 @@ export function isLocalUrl(url: string): boolean {
 /** The landing's deployment: the migration never talks to it (plan 5.1). */
 export const FORBIDDEN_DEPLOYMENTS = ['accurate-dove-622'];
 
+/**
+ * The deployment's admin key: CONVEX_DEPLOY_KEY in the cloud (a deploy key is
+ * an admin key), or CONVEX_ADMIN_KEY (the local backend's, `adminKey` in its
+ * `config.json`). It is what lets the scripts call the internal functions of
+ * convex/migrate.ts; JARRE_SERVICE_KEY no longer can.
+ */
+export function adminKeyFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.CONVEX_ADMIN_KEY || env.CONVEX_DEPLOY_KEY || undefined;
+}
+
+/**
+ * The two calls of ConvexHttpClient that `npx convex run` uses to run an
+ * internal function (node_modules/convex/src/cli/lib/run.ts: `setAdminAuth`,
+ * then `function`, which POSTs to /api/function with `Authorization: Convex
+ * <admin key>`). Both exist at runtime but are marked internal in the types.
+ */
+interface AdminHttpClient {
+  setAdminAuth(token: string): void;
+  function(ref: FunctionReference<'query' | 'mutation' | 'action', 'internal'>, componentPath: string | undefined, args: Record<string, unknown>): Promise<unknown>;
+}
+
 export class HttpTarget implements MigrationTarget {
-  private readonly client: ConvexHttpClient;
+  private readonly client: AdminHttpClient;
 
   constructor(
     readonly url: string,
-    private readonly serviceKey: string,
+    adminKey: string,
   ) {
     if (FORBIDDEN_DEPLOYMENTS.some((name) => url.includes(name))) throw new Error(`refusing ${url}: that deployment is not Jarre's`);
-    this.client = new ConvexHttpClient(url);
+    const client = new ConvexHttpClient(url) as unknown as AdminHttpClient;
+    if (typeof client.setAdminAuth !== 'function' || typeof client.function !== 'function') {
+      throw new Error('this convex package cannot call internal functions (ConvexHttpClient.setAdminAuth/function are gone)');
+    }
+    client.setAdminAuth(adminKey);
+    this.client = client;
   }
 
-  private get key() {
-    return { service_key: this.serviceKey };
+  private call<T>(ref: FunctionReference<'query' | 'mutation' | 'action', 'internal'>, args: Record<string, unknown>): Promise<T> {
+    return this.client.function(ref, undefined, args) as Promise<T>;
   }
 
   async upsertBatch(table: RowTable, rows: Doc[]): Promise<WriteCounts> {
-    return await this.client.mutation(api.migrate.upsertBatch, { ...this.key, table, rows });
+    return await this.call(internal.migrate.upsertBatch, { table, rows });
   }
 
   async deleteKeys(table: MigratedTable, keys: Doc[]): Promise<number> {
-    return await this.client.mutation(api.migrate.deleteKeys, { ...this.key, table, keys });
+    return await this.call(internal.migrate.deleteKeys, { table, keys });
   }
 
   async dumpPage(table: MigratedTable, cursor: string | null, numItems: number): Promise<Page> {
-    return (await this.client.query(api.migrate.dump, { ...this.key, table, paginationOpts: { cursor, numItems } })) as Page;
+    return await this.call(internal.migrate.dump, { table, paginationOpts: { cursor, numItems } });
   }
 
   async storeFile(bytes: Uint8Array, contentType: string): Promise<string> {
-    const uploadUrl = await this.client.mutation(api.migrate.generateUploadUrl, this.key);
+    const uploadUrl = await this.call<string>(internal.migrate.generateUploadUrl, {});
     const response = await fetch(uploadUrl, {
       method: 'POST',
       headers: { 'Content-Type': contentType },
@@ -117,11 +144,7 @@ export class HttpTarget implements MigrationTarget {
   }
 
   async recordAudio(entry: AudioEntry): Promise<'inserted' | 'replaced' | 'unchanged'> {
-    return await this.client.mutation(api.migrate.recordAudio, {
-      ...this.key,
-      ...entry,
-      // The id is a string on the wire; the function's validator checks it is a storage id.
-      storage_id: entry.storage_id as never,
-    });
+    // The id is a string on the wire; the function's validator checks it is a storage id.
+    return await this.call(internal.migrate.recordAudio, { ...entry });
   }
 }
