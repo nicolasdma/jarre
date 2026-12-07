@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import Link from 'next/link';
@@ -92,7 +92,7 @@ const AVAILABLE_RESOURCES = new Set(Object.keys(EXPLANATION_COMPONENTS));
 
 export default async function LearnPage({ params }: PageProps) {
   const { resourceId } = await params;
-  const { supabase, user } = await getSession();
+  const { data, supabase, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/learn/${resourceId}`);
@@ -100,15 +100,10 @@ export default async function LearnPage({ params }: PageProps) {
 
   // The lesson's content (the same for every learner, kept in memory:
   // lesson-content.ts) and this learner's language and progress, all at once.
-  const [content, profile, progressResult] = await Promise.all([
+  const [content, profile, progress] = await Promise.all([
     loadLessonContent(supabase, resourceId, after),
     getProfile(),
-    supabase
-      .from('learn_progress')
-      .select('current_step, active_section, completed_sections, section_state, review_state')
-      .eq('user_id', user.id)
-      .eq('resource_id', resourceId)
-      .single(),
+    data.progress.learn(resourceId),
   ]);
   // Signed audio URLs are reused while fresh (drills.ts); a failed signing
   // means a lesson without practice.
@@ -125,13 +120,13 @@ export default async function LearnPage({ params }: PageProps) {
     .map((rc) => (Array.isArray(rc.concepts) ? rc.concepts[0] : rc.concepts))
     .filter((concept) => concept != null);
 
-  const initialProgress: LearnProgress | undefined = progressResult.data
+  const initialProgress: LearnProgress | undefined = progress
     ? {
-        currentStep: progressResult.data.current_step as LearnProgress['currentStep'],
-        activeSection: progressResult.data.active_section,
-        completedSections: progressResult.data.completed_sections ?? [],
-        sectionState: (progressResult.data.section_state as LearnProgress['sectionState']) ?? {},
-        reviewState: (progressResult.data.review_state as LearnProgress['reviewState']) ?? undefined,
+        currentStep: progress.current_step as LearnProgress['currentStep'],
+        activeSection: progress.active_section,
+        completedSections: progress.completed_sections ?? [],
+        sectionState: (progress.section_state as LearnProgress['sectionState']) ?? {},
+        reviewState: (progress.review_state as LearnProgress['reviewState']) ?? undefined,
       }
     : undefined;
 

@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { ApiError, badRequest, errorResponse, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
-import { getUserLanguage } from '@/lib/db/queries/user';
 import { createLogger } from '@/lib/logger';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { EvaluateAnswersResponseSchema } from '@/lib/llm/schemas';
@@ -14,7 +12,7 @@ import { TOKEN_BUDGETS } from '@/lib/constants';
 
 const log = createLogger('Evaluate/Submit');
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   try {
     // Check token budget
     const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
@@ -26,7 +24,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     }
 
     // Get user's language preference
-    const language = await getUserLanguage(supabase, user.id);
+    const language = await data.account.language();
 
     const body = await request.json();
     const { resourceId, resourceTitle, questions, userId, predictedScore } = body;
@@ -74,58 +72,19 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     // Parse and validate response
     const parsed = parseJsonResponse(content, EvaluateAnswersResponseSchema);
 
-    // Resolve conceptIds server-side: build name→id map from resource_concepts
-    const { data: resourceConcepts } = await supabase
-      .from(TABLES.resourceConcepts)
-      .select('concept_id, concepts!inner(id, name)')
-      .eq('resource_id', resourceId);
-
-    const conceptNameToId = new Map<string, string>();
-    if (resourceConcepts) {
-      for (const rc of resourceConcepts) {
-        const concept = rc.concepts as unknown as { id: string; name: string };
-        conceptNameToId.set(concept.name.trim().toLowerCase(), concept.id);
-      }
-    }
-
-    const resolvedQuestions = questions.map((q: { conceptId?: string; conceptName?: string; type: string; question: string; userAnswer: string }) => {
-      let resolvedConceptId = q.conceptId || undefined;
-
-      if (!resolvedConceptId && q.conceptName) {
-        const lowerName = q.conceptName.trim().toLowerCase();
-        // Exact match
-        resolvedConceptId = conceptNameToId.get(lowerName);
-
-        // Partial match fallback
-        if (!resolvedConceptId) {
-          for (const [name, id] of conceptNameToId) {
-            if (name.includes(lowerName) || lowerName.includes(name)) {
-              resolvedConceptId = id;
-              break;
-            }
-          }
-        }
-
-        if (!resolvedConceptId) {
-          log.warn(`Server-side: could not resolve conceptId for "${q.conceptName}" in resource ${resourceId}`);
-        } else {
-          log.info(`Server-side: resolved "${q.conceptName}" → ${resolvedConceptId}`);
-        }
-      }
-
-      return {
-        conceptId: resolvedConceptId,
-        conceptName: q.conceptName,
-        type: q.type,
-        question: q.question,
-        userAnswer: q.userAnswer,
-      };
-    });
+    // Concepts the model only named are resolved against the resource's
+    // concepts inside saveEvaluationResults.
+    const resolvedQuestions = questions.map((q: { conceptId?: string; conceptName?: string; type: string; question: string; userAnswer: string }) => ({
+      conceptId: q.conceptId || undefined,
+      conceptName: q.conceptName,
+      type: q.type,
+      question: q.question,
+      userAnswer: q.userAnswer,
+    }));
 
     // Save evaluation + update mastery + award XP (shared logic)
     const { evaluationId, saved, xp } = await saveEvaluationResults({
-      supabase,
-      userId: user.id,
+      data,
       resourceId,
       parsed,
       questions: resolvedQuestions,
