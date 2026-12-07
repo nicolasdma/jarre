@@ -5,7 +5,8 @@ import {
   webStorageOutboxStore,
   type TranscriptEvent,
 } from '../transcript-outbox';
-import { newRowsOnly, isMissingSchema, type TranscriptRow } from '../transcript-store';
+import { newRowsOnly, storeTranscriptRows, type TranscriptRow } from '../transcript-store';
+import { fakeData } from '@/data/testing/fake';
 import { sanitizeClientDiag } from '../session-diag';
 
 class MemoryStorage implements Storage {
@@ -30,11 +31,25 @@ describe('transcript rows are stored once', () => {
     expect(out.map((r) => r.client_turn_id)).toEqual(['s-2', 's-3']);
   });
 
-  it('recognizes a column or table that is not migrated yet', () => {
-    expect(isMissingSchema({ code: '42703', message: 'column "digest_status" does not exist' })).toBe(true);
-    expect(isMissingSchema({ code: 'PGRST204', message: "Could not find the 'client_diag' column" })).toBe(true);
-    expect(isMissingSchema({ code: '23505', message: 'duplicate key' })).toBe(false);
-    expect(isMissingSchema(null)).toBe(false);
+  it('sends one session batch to the store once per turn id, as the user of the token', async () => {
+    const appendTranscript = vi.fn(async (_sid: string, _uid: string, rows: unknown[]) => ({ stored: rows.length }));
+    const data = fakeData({ voice: { appendTranscript } });
+    const other = { ...row('x-1'), session_id: 'other' };
+    const stored = await storeTranscriptRows(data, 's', 'user-1', [row('s-1'), row('s-2'), row('s-2'), other]);
+    expect(stored).toBe(2);
+    expect(appendTranscript).toHaveBeenCalledTimes(1);
+    const [sessionId, userId, rows] = appendTranscript.mock.calls[0];
+    expect([sessionId, userId]).toEqual(['s', 'user-1']);
+    expect(rows).toEqual([
+      { role: 'user', text: 's-1', timestamp: '', client_turn_id: 's-1', client_seq: null },
+      { role: 'user', text: 's-2', timestamp: '', client_turn_id: 's-2', client_seq: null },
+    ]);
+  });
+
+  it('does not call the store with nothing to store', async () => {
+    const appendTranscript = vi.fn();
+    expect(await storeTranscriptRows(fakeData({ voice: { appendTranscript } }), 's', 'user-1', [])).toBe(0);
+    expect(appendTranscript).not.toHaveBeenCalled();
   });
 });
 

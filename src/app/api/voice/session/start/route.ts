@@ -12,20 +12,21 @@
 
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
+import type { VoiceSessionType } from '@/data/ports/voice';
 import { createLogger } from '@/lib/logger';
 import { issueVoiceSessionWriteToken } from '@/lib/voice/session-write-token';
 
 const log = createLogger('VoiceSession');
 
-export const POST = withAuth(async (request, { supabase, user }) => {
+const VALID_SESSION_TYPES: VoiceSessionType[] = ['teaching', 'evaluation', 'practice', 'exploration', 'freeform', 'debate'];
+
+export const POST = withAuth(async (request, { data, user }) => {
   const body = await request.json().catch(() => null);
 
-  const sessionType = body?.sessionType || 'teaching';
+  const sessionType = (body?.sessionType || 'teaching') as VoiceSessionType;
   const sectionId = body?.sectionId;
   const resourceId = body?.resourceId;
 
-  const VALID_SESSION_TYPES = ['teaching', 'evaluation', 'practice', 'exploration', 'freeform', 'debate'];
   if (!VALID_SESSION_TYPES.includes(sessionType)) {
     throw badRequest(`sessionType must be one of: ${VALID_SESSION_TYPES.join(', ')}`);
   }
@@ -48,39 +49,24 @@ export const POST = withAuth(async (request, { supabase, user }) => {
   // Freeform and debate don't require specific resource/section
   // (they use concept-level context instead)
 
-  const insertData: Record<string, unknown> = {
-    user_id: user.id,
-    session_type: sessionType,
-  };
-
-  // Only include section_id for teaching sessions (it's a UUID FK)
-  if (sectionId && sessionType === 'teaching') {
-    insertData.section_id = sectionId;
-  }
-  if (resourceId) {
-    insertData.resource_id = resourceId;
-  }
-  if (body?.userResourceId) {
-    insertData.user_resource_id = body.userResourceId;
-  }
-
-  const { data, error } = await supabase
-    .from(TABLES.voiceSessions)
-    .insert(insertData)
-    .select('id')
-    .single();
-
-  if (error) {
-    log.error('Failed to create voice session:', error.message);
+  let sessionId: string;
+  try {
+    const created = await data.voice.start({
+      session_type: sessionType,
+      // Only a teaching session carries its section.
+      section_id: sectionId && sessionType === 'teaching' ? sectionId : null,
+      resource_id: typeof resourceId === 'string' && resourceId ? resourceId : null,
+      user_resource_id: typeof body?.userResourceId === 'string' && body.userResourceId ? body.userResourceId : null,
+    });
+    sessionId = created.id;
+  } catch (err) {
+    log.error('Failed to create voice session:', err instanceof Error ? err.message : err);
     throw new Error('Failed to create voice session');
   }
 
-  const writeToken = issueVoiceSessionWriteToken({
-    sessionId: data.id,
-    userId: user.id,
-  });
+  const writeToken = issueVoiceSessionWriteToken({ sessionId, userId: user.id });
 
-  log.info(`Voice session started: ${data.id} (type: ${sessionType})`);
+  log.info(`Voice session started: ${sessionId} (type: ${sessionType})`);
 
-  return jsonOk({ sessionId: data.id, writeToken });
+  return jsonOk({ sessionId, writeToken });
 });

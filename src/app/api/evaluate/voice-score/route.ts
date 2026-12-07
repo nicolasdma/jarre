@@ -6,27 +6,24 @@
  * Response: Same shape as /api/evaluate/submit + consolidation + misconceptions
  *
  * Flow:
- * 1. Fetch transcripts from voice_transcripts
- * 2. Fetch concepts from the linked resource
- * 3. Validate minimum conversation (≥4 user turns, ≥3 min)
- * 4. Call DeepSeek with scoring prompt
- * 5. Save results via shared saveEvaluationResults
- * 6. Generate consolidation content (post-scoring)
- * 7. Update learner concept memory with misconceptions/strengths
+ * 1. Read the session, its transcripts and the concepts of its resource
+ * 2. Validate minimum conversation (≥4 user turns, ≥3 min)
+ * 3. Call DeepSeek with scoring prompt
+ * 4. Save results via shared saveEvaluationResults
+ * 5. Generate consolidation content (post-scoring)
+ * 6. Update learner concept memory with misconceptions/strengths
  */
 
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, errorResponse, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
-import { getUserLanguage } from '@/lib/db/queries/user';
 import { createLogger } from '@/lib/logger';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { VoiceEvalScoringResponseSchema, ConsolidationResponseSchema } from '@/lib/llm/schemas';
 import { buildVoiceScoringPrompt } from '@/lib/llm/voice-eval-prompts';
 import { buildConsolidationPrompt } from '@/lib/llm/consolidation-prompts';
 import { saveEvaluationResults } from '@/lib/evaluate/save-results';
-import { updateLearnerConceptMemory } from '@/lib/learner-memory';
+import { updateLearnerConceptMemories } from '@/lib/learner-memory';
 import { logTokenUsage } from '@/lib/db/token-usage';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
@@ -37,7 +34,7 @@ const MIN_USER_TURNS = 4;
 const MIN_DURATION_SECONDS = 180; // 3 minutes
 const VOICE_EVAL_PROMPT_VERSION = 'voice-v2.0.0';
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   try {
     const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
@@ -54,34 +51,16 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       throw badRequest('voiceSessionId is required');
     }
 
-    // 1. Fetch the voice session, with its transcripts and the user language
-    // at the same time (one round trip, not three). The transcripts are only
-    // used once the session is checked below.
-    const [
-      { data: session, error: sessionError },
-      { data: transcripts, error: transcriptError },
-      language,
-    ] = await Promise.all([
-      supabase
-        .from(TABLES.voiceSessions)
-        .select('id, resource_id, session_type, duration_seconds, user_id')
-        .eq('id', voiceSessionId)
-        .single(),
-      // 2. Fetch transcripts ordered by timestamp
-      supabase
-        .from(TABLES.voiceTranscripts)
-        .select('role, text, timestamp')
-        .eq('session_id', voiceSessionId)
-        .order('timestamp', { ascending: true }),
-      getUserLanguage(supabase, user.id),
+    // 1. The voice session (null if it is not this user's), its transcripts in
+    // order and the concepts of its resource in one read, with the user
+    // language at the same time.
+    const [{ session, transcripts, concepts }, language] = await Promise.all([
+      data.voice.scoringInput(voiceSessionId),
+      data.account.language(),
     ]);
 
-    if (sessionError || !session) {
+    if (!session) {
       throw badRequest('Voice session not found');
-    }
-
-    if (session.user_id !== user.id) {
-      throw badRequest('Voice session does not belong to this user');
     }
 
     if (session.session_type !== 'evaluation') {
@@ -92,12 +71,8 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       throw badRequest('Voice session has no linked resource');
     }
 
-    if (transcriptError || !transcripts) {
-      throw badRequest('Failed to fetch transcripts');
-    }
-
-    // 3. Validate minimum conversation quality
-    const userTurns = transcripts.filter((t: { role: string }) => t.role === 'user').length;
+    // 2. Validate minimum conversation quality
+    const userTurns = transcripts.filter((t) => t.role === 'user').length;
     if (userTurns < MIN_USER_TURNS) {
       throw badRequest(
         `Insufficient conversation: ${userTurns} user turns (minimum ${MIN_USER_TURNS}). The conversation needs to be longer for accurate scoring.`
@@ -110,39 +85,14 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       );
     }
 
-    // 4. Fetch concepts for the resource
-    const { data: resourceConcepts, error: conceptsError } = await supabase
-      .from(TABLES.resourceConcepts)
-      .select(`
-        concept_id,
-        concepts:concept_id (id, name, canonical_definition)
-      `)
-      .eq('resource_id', session.resource_id)
-      .eq('is_prerequisite', false);
-
-    if (conceptsError || !resourceConcepts?.length) {
+    if (concepts.length === 0) {
       throw badRequest('No concepts found for this resource');
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Supabase join returns dynamic shape
-    const concepts = resourceConcepts.map((rc: any) => ({
-      id: rc.concepts.id,
-      name: rc.concepts.name,
-      definition: rc.concepts.canonical_definition,
-    }));
-
-    // 5. The user language was read with the session (above)
-
-    // 6. Call DeepSeek for scoring
+    // 3. Call DeepSeek for scoring
     const scoringPrompt = buildVoiceScoringPrompt({
-      transcripts: transcripts.map((t: { role: 'user' | 'model'; text: string }) => ({
-        role: t.role,
-        text: t.text,
-      })),
-      concepts: concepts.map((c: { name: string; definition: string }) => ({
-        name: c.name,
-        definition: c.definition,
-      })),
+      transcripts: transcripts.map((t) => ({ role: t.role as 'user' | 'model', text: t.text })),
+      concepts: concepts.map((c) => ({ name: c.name, definition: c.definition })),
       language,
     });
 
@@ -158,14 +108,11 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
 
     const parsed = parseJsonResponse(content, VoiceEvalScoringResponseSchema);
 
-    // 7. Build question inputs for save-results (one per concept)
-    const questions = concepts.map((concept: { id: string; name: string }, i: number) => {
-      const modelTurns = transcripts.filter((t: { role: string }) => t.role === 'model');
+    // 4. Build question inputs for save-results (one per concept)
+    const modelTurns = transcripts.filter((t) => t.role === 'model');
+    const userResponses = transcripts.filter((t) => t.role === 'user').map((t) => t.text);
+    const questions = concepts.map((concept, i) => {
       const relevantQuestion = modelTurns[Math.min(i, modelTurns.length - 1)]?.text || 'Oral evaluation question';
-
-      const userResponses = transcripts
-        .filter((t: { role: string }) => t.role === 'user')
-        .map((t: { text: string }) => t.text);
       const relevantAnswer = userResponses.slice(
         Math.floor(i * userResponses.length / concepts.length),
         Math.floor((i + 1) * userResponses.length / concepts.length)
@@ -180,10 +127,9 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
       };
     });
 
-    // 8. Save results using shared logic
+    // 5. Save results using shared logic
     const { evaluationId, saved, xp } = await saveEvaluationResults({
-      supabase,
-      userId: user.id,
+      data,
       resourceId: session.resource_id,
       parsed,
       questions,
@@ -195,21 +141,20 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
 
     logTokenUsage({ userId: user.id, category: 'voice_score', tokens: tokensUsed });
 
-    // 9. Update learner concept memory (fire-and-forget, don't block response)
-    const memoryPromises = parsed.responses.map((r, i) => {
-      const concept = concepts[i];
-      if (!concept) return Promise.resolve();
-      return updateLearnerConceptMemory(supabase, user.id, concept.id, {
-        misconceptions: r.misconceptions || [],
-        strengths: r.strengths || [],
-      });
-    });
+    // 6. Update learner concept memory: every concept in one write, never
+    // blocking the response on a failure.
+    const memoryPromise = updateLearnerConceptMemories(
+      data,
+      parsed.responses.flatMap((r, i) =>
+        concepts[i]
+          ? [{ conceptId: concepts[i].id, misconceptions: r.misconceptions || [], strengths: r.strengths || [] }]
+          : [],
+      ),
+    );
 
-    // 10. Generate consolidation content (parallel with memory updates)
+    // 7. Generate consolidation content (parallel with memory updates)
     const transcriptText = transcripts
-      .map((t: { role: string; text: string }) =>
-        `[${t.role === 'user' ? 'STUDENT' : 'EVALUATOR'}]: ${t.text}`
-      )
+      .map((t) => `[${t.role === 'user' ? 'STUDENT' : 'EVALUATOR'}]: ${t.text}`)
       .join('\n');
 
     const consolidationPrompt = buildConsolidationPrompt({
@@ -239,10 +184,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     });
 
     // Wait for both memory updates and consolidation
-    const [, consolidationResult] = await Promise.all([
-      Promise.all(memoryPromises),
-      consolidationPromise,
-    ]);
+    const [, consolidationResult] = await Promise.all([memoryPromise, consolidationPromise]);
 
     log.info(
       `Voice evaluation scored for session ${voiceSessionId}, ` +
