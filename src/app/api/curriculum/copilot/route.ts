@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
-import { getUserProfile } from '@/lib/db/queries/user';
+import { isDataError } from '@/data/errors';
+import type { SupportedLanguage } from '@/lib/llm/prompts';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import { logTokenUsage } from '@/lib/db/token-usage';
@@ -35,7 +35,7 @@ const CopilotResponseSchema = z.object({
 
 type CopilotResponse = z.infer<typeof CopilotResponseSchema>;
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   const rawBody = await request.json().catch(() => null);
   const parsedBody = RequestSchema.safeParse(rawBody);
   if (!parsedBody.success) {
@@ -43,7 +43,12 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
   }
 
   const { message, history = [] } = parsedBody.data;
-  const { language, currentPhase } = await getUserProfile(supabase, user.id);
+  const profile = await data.account.profile().catch((error: unknown) => {
+    if (isDataError(error, 'not_found')) return null;
+    throw error;
+  });
+  const language = (profile?.language || 'es') as SupportedLanguage;
+  const currentPhase = profile?.current_phase || '1';
 
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
@@ -53,22 +58,10 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     );
   }
 
-  const contextPhases = ['0', '1', '1.5', '2', '3'];
-  const { data: coreResources, error: resourceError } = await supabase
-    .from(TABLES.resources)
-    .select('id, title, phase, type, url, description, sort_order')
-    .eq('is_archived', false)
-    .is('created_by', null)
-    .in('phase', contextPhases)
-    .order('phase')
-    .order('sort_order')
-    .limit(60);
+  const contextPhases = ['0', '1', '1.5', '2', '3'] as const;
+  const coreResources = await data.content.copilotCatalog([...contextPhases]);
 
-  if (resourceError) {
-    throw new Error(`Failed to load curriculum context: ${resourceError.message}`);
-  }
-
-  const resourceContext = (coreResources || [])
+  const resourceContext = coreResources
     .map((resource) => {
       const url = resource.url ? ` | ${resource.url}` : '';
       const summary = resource.description ? ` | ${resource.description.slice(0, 160)}` : '';

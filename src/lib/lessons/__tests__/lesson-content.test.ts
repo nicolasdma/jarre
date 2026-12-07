@@ -1,86 +1,79 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { Lesson } from '@/data/ports/content';
+import { fakeData } from '@/data/testing/fake';
+import { unmigratedSupabase } from '@/auth/unmigrated';
 import { forgetLessons, loadLessonContent } from '../lesson-content';
 
-/** A stand-in database: one lesson whose title and fingerprint the test changes. */
-function fakeDb() {
-  const state = { title: 'v1', version: 'a', reads: 0, versionReads: 0, onContentRead: () => {} };
-  const query = (table: string) => {
-    const result = () => {
-      if (table === 'resources') {
-        state.reads++;
-        state.onContentRead();
-        return { data: { title: state.title, type: 'lesson', url: null, interview: null }, error: null };
-      }
-      return { data: [], error: null };
-    };
-    const q: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'order']) q[m] = () => q;
-    q.maybeSingle = async () => result();
-    q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result()).then(resolve);
-    return q;
+function lessonAt(version: number, title: string): Lesson {
+  return {
+    version,
+    resource: { title, type: 'lecture', url: null, interview: null },
+    sections: [],
+    concepts: [],
+    quizzes: [],
+    videoSegments: [],
+    drillRows: [],
   };
-  const supabase = {
-    from: query,
-    rpc: async () => {
-      state.versionReads++;
-      return { data: state.version, error: null };
-    },
-  };
-  return { state, supabase: supabase as never };
 }
 
-function deferred() {
-  const tasks: (() => Promise<void>)[] = [];
-  return { defer: (task: () => Promise<void>) => void tasks.push(task), run: async () => { for (const t of tasks.splice(0)) await t(); } };
+/** A stand-in content port: one lesson whose title and version the test changes. */
+function fakeContent() {
+  const state = { lesson: lessonAt(1, 'v1') as Lesson | null, reads: 0, versionReads: 0 };
+  const data = fakeData({
+    content: {
+      lesson: async () => {
+        state.reads++;
+        return state.lesson;
+      },
+      lessonVersion: async () => {
+        state.versionReads++;
+        return state.lesson?.version ?? null;
+      },
+    },
+  });
+  return { state, data };
 }
 
 describe('loadLessonContent', () => {
   beforeEach(() => forgetLessons());
 
-  it('reads the content once, then only the fingerprint', async () => {
-    const { state, supabase } = fakeDb();
-    const { defer, run } = deferred();
-    expect((await loadLessonContent(supabase, 'l1', defer)).resource?.title).toBe('v1');
-    await run();
-    const readsAfterFill = state.reads;
+  it('reads the content once, then only the version', async () => {
+    const { state, data } = fakeContent();
+    expect((await loadLessonContent(data, 'l1')).resource?.title).toBe('v1');
+    expect(state.reads).toBe(1);
 
-    expect((await loadLessonContent(supabase, 'l1', defer)).resource?.title).toBe('v1');
-    expect(state.reads).toBe(readsAfterFill);
+    expect((await loadLessonContent(data, 'l1')).resource?.title).toBe('v1');
+    expect(state.reads).toBe(1);
+    expect(state.versionReads).toBe(1);
   });
 
   it('shows a changed lesson at the next load', async () => {
-    const { state, supabase } = fakeDb();
-    const { defer, run } = deferred();
-    await loadLessonContent(supabase, 'l1', defer);
-    await run();
-
-    state.title = 'v2';
-    state.version = 'b';
-    expect((await loadLessonContent(supabase, 'l1', defer)).resource?.title).toBe('v2');
+    const { state, data } = fakeContent();
+    await loadLessonContent(data, 'l1');
+    state.lesson = lessonAt(2, 'v2');
+    expect((await loadLessonContent(data, 'l1')).resource?.title).toBe('v2');
+    expect(state.reads).toBe(2);
   });
 
-  it('does not keep content read while the lesson was being written', async () => {
-    const { state, supabase } = fakeDb();
-    const { defer, run } = deferred();
-    await loadLessonContent(supabase, 'l1', defer);
-    // The fill reads a half-written lesson: the fingerprint moves under it.
-    state.onContentRead = () => { state.version = 'mid-write'; };
-    await run();
-    state.onContentRead = () => {};
-
-    const before = state.reads;
-    await loadLessonContent(supabase, 'l1', defer);
-    expect(state.reads).toBe(before + 1);
+  it('never hands the remembered lesson to a caller who may not read it', async () => {
+    const { state, data } = fakeContent();
+    await loadLessonContent(data, 'l1');
+    state.lesson = null; // this caller gets no version and no lesson
+    const content = await loadLessonContent(data, 'l1');
+    expect(content.resource).toBeNull();
+    expect(content.sections).toEqual([]);
   });
 
-  it('keeps nothing without a fingerprint', async () => {
-    const { state, supabase } = fakeDb();
-    (supabase as unknown as { rpc: unknown }).rpc = async () => ({ data: null, error: { message: 'function not found' } });
-    const { defer, run } = deferred();
-    await loadLessonContent(supabase, 'l1', defer);
-    await run();
-    const before = state.reads;
-    await loadLessonContent(supabase, 'l1', defer);
-    expect(state.reads).toBe(before + 1);
+  it('keeps nothing for a lesson that does not exist', async () => {
+    const { state, data } = fakeContent();
+    state.lesson = null;
+    await loadLessonContent(data, 'missing');
+    await loadLessonContent(data, 'missing');
+    expect(state.reads).toBe(2);
+    expect(state.versionReads).toBe(0);
+  });
+
+  it('refuses an unconverted caller that still passes its Supabase client', async () => {
+    await expect(loadLessonContent(unmigratedSupabase(), 'l1')).rejects.toThrow(/Ruta sin migrar/);
   });
 });

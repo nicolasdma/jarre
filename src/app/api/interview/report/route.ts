@@ -16,7 +16,6 @@ import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import { TOKEN_BUDGETS } from '@/lib/constants';
-import { TABLES } from '@/lib/db/tables';
 import { logTokenUsage } from '@/lib/db/token-usage';
 import { resolveInterviewSetup } from '@/lib/interview/personas';
 import { buildInterviewReportMessages, hasAnswers, parseInterviewReport } from '@/lib/interview/report';
@@ -36,7 +35,7 @@ const BodySchema = z.object({
     .max(200),
 });
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw badRequest('resourceId and a transcript are required');
   const { resourceId, personaId, depth, style, transcript } = parsed.data;
@@ -44,16 +43,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
 
   // The lesson is read while the budget is checked: one round trip instead
   // of two before the model call.
-  // `*`: `interview` exists only once its migration is applied.
-  const lessonReads = Promise.all([
-    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
-    supabase.from(TABLES.lessonDrills).select('slug, title, text_en').eq('resource_id', resourceId).order('priority'),
-    supabase
-      .from(TABLES.resourceSections)
-      .select('section_title, content_markdown')
-      .eq('resource_id', resourceId)
-      .order('sort_order', { ascending: true }),
-  ]);
+  const lessonReads = data.content.interviewLesson(resourceId, { drills: true, sections: true });
   lessonReads.catch(() => {}); // awaited below unless the budget refuses
 
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
@@ -61,15 +51,15 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }
 
-  const [{ data: resource }, { data: drills }, { data: sections }] = await lessonReads;
-  if (!resource) throw badRequest('Unknown resource');
+  const lesson = await lessonReads;
+  if (!lesson) throw badRequest('Unknown resource');
 
-  const setup = resolveInterviewSetup((resource as Record<string, unknown>).interview ?? null, { personaId, depth, style });
-  const lessonDrills = (drills ?? []) as { slug: string; title: string; text_en: string }[];
+  const setup = resolveInterviewSetup(lesson.interview, { personaId, depth, style });
+  const lessonDrills = lesson.drills;
   const { system, user: prompt } = buildInterviewReportMessages({
     setup,
     drills: lessonDrills,
-    sections: (sections ?? []).map((s: { section_title: string; content_markdown: string }) => ({
+    sections: lesson.sections.map((s) => ({
       title: s.section_title,
       content: s.content_markdown,
     })),

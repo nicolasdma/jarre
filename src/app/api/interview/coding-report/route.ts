@@ -17,7 +17,6 @@ import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import { TOKEN_BUDGETS } from '@/lib/constants';
-import { TABLES } from '@/lib/db/tables';
 import { logTokenUsage } from '@/lib/db/token-usage';
 import { findProblem, parseCodingConfig } from '@/lib/coding/format';
 import { buildCodingReportMessages, hasCandidateSpeech, parseCodingReport } from '@/lib/coding/report';
@@ -53,7 +52,7 @@ const BodySchema = z.object({
   }),
 });
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, supabase, user, byokKeys }) => {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw badRequest('resourceId, problemId, a transcript, the final code and the facts are required');
   const { resourceId, problemId, transcript, finalCode, facts } = parsed.data;
@@ -61,10 +60,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
 
   // The lesson is read while the budget is checked: one round trip instead
   // of two before the model call.
-  const lessonReads = Promise.all([
-    supabase.from(TABLES.resources).select('*').eq('id', resourceId).single(),
-    supabase.from(TABLES.lessonDrills).select('slug, title').eq('resource_id', resourceId).order('priority'),
-  ]);
+  const lessonReads = data.content.interviewLesson(resourceId, { drills: true });
   lessonReads.catch(() => {}); // awaited below unless the budget refuses
 
   const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
@@ -72,13 +68,13 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }
 
-  const [{ data: resource }, { data: drills }] = await lessonReads;
-  if (!resource) throw badRequest('Unknown resource');
-  const config = parseCodingConfig((resource as Record<string, unknown>).interview ?? null);
+  const lesson = await lessonReads;
+  if (!lesson) throw badRequest('Unknown resource');
+  const config = parseCodingConfig(lesson.interview);
   const problem = config ? findProblem(config, problemId) : null;
   if (!config || !problem) throw badRequest('Unknown coding problem');
 
-  const lessonDrills = (drills ?? []) as { slug: string; title: string }[];
+  const lessonDrills = lesson.drills;
   const { system, user: prompt } = buildCodingReportMessages({
     problem,
     interviewerName: config.interviewer.name,
