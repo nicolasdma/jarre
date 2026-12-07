@@ -1,8 +1,7 @@
 #!/usr/bin/env tsx
 import { config as loadEnv } from 'dotenv';
 import { randomUUID } from 'node:crypto';
-import { createAdminClient } from '../src/lib/supabase/server';
-import { TABLES } from '../src/lib/db/tables';
+import { dataForService } from '../src/data';
 import { startPipeline } from '../src/lib/pipeline/orchestrator';
 
 // Match Next.js local development behavior: .env.local overrides .env.
@@ -45,15 +44,9 @@ function sleep(ms: number): Promise<void> {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const supabase = createAdminClient();
+  const data = dataForService();
 
-  const { data: source, error: sourceErr } = await supabase
-    .from(TABLES.resources)
-    .select('id, title, url, phase, sort_order, estimated_hours, type, author, description, created_by, language')
-    .eq('id', args.sourceId)
-    .maybeSingle();
-
-  if (sourceErr) throw new Error(`Failed to load source resource: ${sourceErr.message}`);
+  const { resource: source, latest_user_id: latestUserId } = await data.pipeline.scriptSource(args.sourceId);
   if (!source) throw new Error(`Source resource not found: ${args.sourceId}`);
 
   const effectiveUrl = args.url || source.url;
@@ -61,30 +54,15 @@ async function main() {
     throw new Error(`No URL available. Source "${args.sourceId}" has no URL and --url was not provided.`);
   }
 
-  let effectiveUserId = args.userId || source.created_by || null;
-  if (!effectiveUserId) {
-    const { data: fallbackProfile, error: profileErr } = await supabase
-      .from(TABLES.userProfiles)
-      .select('id')
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (profileErr) throw new Error(`Failed to infer user id: ${profileErr.message}`);
-    effectiveUserId = fallbackProfile?.id || null;
-  }
+  // Without --user-id: the source's author, else the most recently active profile.
+  const effectiveUserId = args.userId || source.created_by || latestUserId;
   if (!effectiveUserId) {
     throw new Error('Could not infer user id. Pass --user-id explicitly.');
   }
 
   let effectiveLanguage = args.language || source.language || null;
   if (!effectiveLanguage) {
-    const { data: profile, error: profileErr } = await supabase
-      .from(TABLES.userProfiles)
-      .select('language')
-      .eq('id', effectiveUserId)
-      .maybeSingle();
-    if (profileErr) throw new Error(`Failed to infer language: ${profileErr.message}`);
+    const profile = await data.account.profileOf(effectiveUserId);
     effectiveLanguage = profile?.language || 'es';
   }
 
@@ -92,48 +70,19 @@ async function main() {
   const phase = source.phase || '2';
   const sortOrder = typeof source.sort_order === 'number' ? source.sort_order + 1 : 999;
 
-  const { data: existingTarget, error: targetErr } = await supabase
-    .from(TABLES.resources)
-    .select('id')
-    .eq('id', args.targetId)
-    .maybeSingle();
-  if (targetErr) throw new Error(`Failed to check target resource: ${targetErr.message}`);
-
-  if (existingTarget) {
-    const { error: updateErr } = await supabase
-      .from(TABLES.resources)
-      .update({
-        title: effectiveTitle,
-        url: effectiveUrl,
-        type: source.type || 'lecture',
-        phase,
-        sort_order: sortOrder,
-        estimated_hours: source.estimated_hours ?? null,
-        author: source.author ?? null,
-        description: source.description ?? null,
-        created_by: effectiveUserId,
-        is_archived: false,
-        language: source.language || effectiveLanguage,
-      })
-      .eq('id', args.targetId);
-    if (updateErr) throw new Error(`Failed to update target resource: ${updateErr.message}`);
-  } else {
-    const { error: insertErr } = await supabase.from(TABLES.resources).insert({
-      id: args.targetId,
-      title: effectiveTitle,
-      url: effectiveUrl,
-      type: source.type || 'lecture',
-      phase,
-      sort_order: sortOrder,
-      estimated_hours: source.estimated_hours ?? null,
-      author: source.author ?? null,
-      description: source.description ?? null,
-      created_by: effectiveUserId,
-      is_archived: false,
-      language: source.language || effectiveLanguage,
-    });
-    if (insertErr) throw new Error(`Failed to insert target resource: ${insertErr.message}`);
-  }
+  await data.pipeline.upsertTargetResource({
+    id: args.targetId,
+    title: effectiveTitle,
+    url: effectiveUrl,
+    type: source.type || 'lecture',
+    phase,
+    sort_order: sortOrder,
+    estimated_hours: source.estimated_hours ?? null,
+    author: source.author ?? null,
+    description: source.description ?? null,
+    created_by: effectiveUserId,
+    language: source.language || effectiveLanguage,
+  });
 
   const jobId = randomUUID();
   console.log(`Starting pipeline job ${jobId}`);
@@ -142,7 +91,7 @@ async function main() {
   console.log(`URL: ${effectiveUrl}`);
   console.log(`Language: ${effectiveLanguage}`);
 
-  await startPipeline({
+  await startPipeline(data, {
     jobId,
     userId: effectiveUserId,
     url: effectiveUrl,
@@ -161,12 +110,7 @@ async function main() {
       throw new Error(`Timed out waiting for pipeline job ${jobId}`);
     }
 
-    const { data: job, error: jobErr } = await supabase
-      .from(TABLES.pipelineJobs)
-      .select('status, current_stage, stages_completed, total_stages, error, resource_id')
-      .eq('id', jobId)
-      .maybeSingle();
-    if (jobErr) throw new Error(`Failed to poll job: ${jobErr.message}`);
+    const job = await data.pipeline.jobOf(jobId);
     if (!job) throw new Error(`Pipeline job not found: ${jobId}`);
 
     const stage = job.current_stage || 'queued';

@@ -8,13 +8,12 @@
  * 4. Debate Topics: for concepts at mastery >= 2
  */
 
-import { TABLES } from '@/lib/db/tables';
+import type { DataAccess } from '@/data';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { logTokenUsage } from '@/lib/db/token-usage';
 import { createLogger } from '@/lib/logger';
 import { z } from 'zod';
 import { TOKEN_BUDGETS } from '@/lib/constants';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 const log = createLogger('InsightEngine');
 
@@ -41,59 +40,22 @@ interface InsightSuggestion {
  * suggest using it as a catalyst for advancement.
  */
 export async function generateMasteryCatalystInsights(
-  supabase: SupabaseClient,
-  userId: string,
+  data: DataAccess,
   userResourceId: string,
 ): Promise<InsightSuggestion[]> {
   const suggestions: InsightSuggestion[] = [];
 
-  // Fetch resource info + links
-  const { data: resource } = await supabase
-    .from(TABLES.userResources)
-    .select('title, type')
-    .eq('id', userResourceId)
-    .single();
-
-  if (!resource) return [];
-
-  const { data: links } = await supabase
-    .from(TABLES.userResourceConcepts)
-    .select('concept_id, relationship, extracted_concept_name')
-    .eq('user_resource_id', userResourceId);
-
-  if (!links || links.length === 0) return [];
-
-  // Fetch concept progress for linked concepts
-  const conceptIds = links.map((l: any) => l.concept_id);
-  const { data: progress } = await supabase
-    .from(TABLES.conceptProgress)
-    .select('concept_id, level')
-    .eq('user_id', userId)
-    .in('concept_id', conceptIds);
-
-  const progressMap = (progress || []).reduce((acc: Record<string, number>, p: any) => {
-    acc[p.concept_id] = parseInt(p.level) || 0;
-    return acc;
-  }, {});
-
-  // Fetch concept names
-  const { data: concepts } = await supabase
-    .from(TABLES.concepts)
-    .select('id, name')
-    .in('id', conceptIds);
-
-  const nameMap = (concepts || []).reduce((acc: Record<string, string>, c: any) => {
-    acc[c.id] = c.name;
-    return acc;
-  }, {});
+  // The resource, its links, the user's level and each concept's name, in one read
+  const resource = await data.insights.resourceLinks(userResourceId);
+  if (!resource || resource.links.length === 0) return [];
 
   // Find concepts at mastery 1-2 with extends/contrasts relationships
-  for (const link of links) {
-    const level = progressMap[link.concept_id] || 0;
-    const relationship = link.relationship as string;
+  for (const link of resource.links) {
+    const level = parseInt(link.level ?? '0') || 0;
+    const relationship = link.relationship;
 
     if (level >= 1 && level <= 2 && ['extends', 'contrasts', 'applies'].includes(relationship)) {
-      const conceptName = nameMap[link.concept_id] || 'Unknown';
+      const conceptName = link.concept_name || 'Unknown';
 
       suggestions.push({
         type: 'mastery_catalyst',
@@ -120,35 +82,18 @@ export async function generateMasteryCatalystInsights(
  * - Unresolved misconceptions (3+ sessions)
  * - Accumulated open questions
  */
-export async function generateGapDetectionInsights(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<InsightSuggestion[]> {
+export async function generateGapDetectionInsights(data: DataAccess): Promise<InsightSuggestion[]> {
   const suggestions: InsightSuggestion[] = [];
   const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
 
-  // Find stale concepts (level > 0, not evaluated recently)
-  const { data: staleProgress } = await supabase
-    .from(TABLES.conceptProgress)
-    .select('concept_id, level, last_evaluated_at')
-    .eq('user_id', userId)
-    .gt('level', 0)
-    .lt('last_evaluated_at', twoWeeksAgo);
-
-  const { data: concepts } = await supabase
-    .from(TABLES.concepts)
-    .select('id, name');
-
-  const nameMap = (concepts || []).reduce((acc: Record<string, string>, c: any) => {
-    acc[c.id] = c.name;
-    return acc;
-  }, {});
+  // Stale concepts (level > 0, not evaluated recently), the tutor's memory, and their names
+  const { stale: staleProgress, memory, names: nameMap } = await data.insights.gaps(twoWeeksAgo);
 
   // Stale concepts
-  if (staleProgress && staleProgress.length > 0) {
+  if (staleProgress.length > 0) {
     const staleNames = staleProgress
       .slice(0, 5)
-      .map((p: any) => nameMap[p.concept_id] || 'Unknown');
+      .map((p) => nameMap[p.concept_id] || 'Unknown');
 
     suggestions.push({
       type: 'gap_detection',
@@ -157,26 +102,21 @@ export async function generateGapDetectionInsights(
         : `${staleNames.length} concepts need attention`,
       description: `${staleNames.join(', ')} — no evaluados en más de 2 semanas.`,
       actionType: 'review',
-      actionData: { conceptIds: staleProgress.map((p: any) => p.concept_id) },
-      conceptIds: staleProgress.map((p: any) => p.concept_id),
+      actionData: { conceptIds: staleProgress.map((p) => p.concept_id) },
+      conceptIds: staleProgress.map((p) => p.concept_id),
       priority: 0.6,
     });
   }
 
   // Concepts with accumulated open questions
-  const { data: memoryWithQuestions } = await supabase
-    .from(TABLES.learnerConceptMemory)
-    .select('concept_id, open_questions, misconceptions')
-    .eq('user_id', userId);
-
-  const withQuestions = (memoryWithQuestions || []).filter((m: any) =>
+  const withQuestions = memory.filter((m) =>
     Array.isArray(m.open_questions) && m.open_questions.length >= 2
   );
 
   if (withQuestions.length > 0) {
-    const totalQuestions = withQuestions.reduce((sum: number, m: any) => sum + m.open_questions.length, 0);
-    const cIds = withQuestions.map((m: any) => m.concept_id);
-    const cNames = cIds.map((id: string) => nameMap[id] || 'Unknown').slice(0, 3);
+    const totalQuestions = withQuestions.reduce((sum, m) => sum + (m.open_questions as unknown[]).length, 0);
+    const cIds = withQuestions.map((m) => m.concept_id);
+    const cNames = cIds.map((id) => nameMap[id] || 'Unknown').slice(0, 3);
 
     suggestions.push({
       type: 'gap_detection',
@@ -190,14 +130,14 @@ export async function generateGapDetectionInsights(
   }
 
   // Concepts with unresolved misconceptions
-  const withMisconceptions = (memoryWithQuestions || []).filter((m: any) =>
+  const withMisconceptions = memory.filter((m) =>
     Array.isArray(m.misconceptions) && m.misconceptions.length >= 2
   );
 
   if (withMisconceptions.length > 0) {
-    const cIds = withMisconceptions.map((m: any) => m.concept_id);
-    const cNames = cIds.map((id: string) => nameMap[id] || 'Unknown').slice(0, 3);
-    const totalMisconceptions = withMisconceptions.reduce((sum: number, m: any) => sum + m.misconceptions.length, 0);
+    const cIds = withMisconceptions.map((m) => m.concept_id);
+    const cNames = cIds.map((id) => nameMap[id] || 'Unknown').slice(0, 3);
+    const totalMisconceptions = withMisconceptions.reduce((sum, m) => sum + (m.misconceptions as unknown[]).length, 0);
 
     suggestions.push({
       type: 'gap_detection',
@@ -229,28 +169,17 @@ const DebateTopicSchema = z.object({
  * Generate debate topics for concepts at mastery >= 2.
  */
 export async function generateDebateTopicInsights(
-  supabase: SupabaseClient,
+  data: DataAccess,
   userId: string,
 ): Promise<InsightSuggestion[]> {
   // Find concepts at mastery >= 2
-  const { data: advancedProgress } = await supabase
-    .from(TABLES.conceptProgress)
-    .select('concept_id, level')
-    .eq('user_id', userId)
-    .gte('level', 2);
+  const { levels, concepts } = await data.insights.advancedConcepts();
 
-  if (!advancedProgress || advancedProgress.length < 2) return [];
-
-  const conceptIds = advancedProgress.map((p: any) => p.concept_id);
-  const { data: concepts } = await supabase
-    .from(TABLES.concepts)
-    .select('id, name, definition')
-    .in('id', conceptIds);
-
-  if (!concepts || concepts.length < 2) return [];
+  if (levels < 2) return [];
+  if (concepts.length < 2) return [];
 
   const conceptList = concepts
-    .map((c: any) => `- ${c.id}: ${c.name} (${c.definition || 'no def'})`)
+    .map((c) => `- ${c.id}: ${c.name} (${c.canonical_definition || 'no def'})`)
     .join('\n');
 
   try {
@@ -305,45 +234,25 @@ Return JSON with array of topics. Each topic has: topic (short title), position 
  * Deduplicates by checking for existing pending suggestions of the same type/title.
  */
 export async function saveInsightSuggestions(
-  supabase: SupabaseClient,
-  userId: string,
+  data: DataAccess,
   suggestions: InsightSuggestion[],
 ): Promise<number> {
   if (suggestions.length === 0) return 0;
 
-  let saved = 0;
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // 7 days
+  const saved = await data.insights.save(
+    suggestions.map((s) => ({
+      type: s.type,
+      title: s.title,
+      description: s.description,
+      action_type: s.actionType,
+      action_data: s.actionData,
+      concept_ids: s.conceptIds,
+      priority: s.priority,
+      expires_at: expiresAt,
+    })),
+  );
 
-  for (const s of suggestions) {
-    // Check for duplicates
-    const { data: existing } = await supabase
-      .from(TABLES.insightSuggestions)
-      .select('id')
-      .eq('user_id', userId)
-      .eq('type', s.type)
-      .eq('title', s.title)
-      .eq('status', 'pending')
-      .limit(1);
-
-    if (existing && existing.length > 0) continue;
-
-    const { error } = await supabase
-      .from(TABLES.insightSuggestions)
-      .insert({
-        user_id: userId,
-        type: s.type,
-        title: s.title,
-        description: s.description,
-        action_type: s.actionType,
-        action_data: s.actionData,
-        concept_ids: s.conceptIds,
-        priority: s.priority,
-        status: 'pending',
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days
-      });
-
-    if (!error) saved++;
-  }
-
-  log.info(`Saved ${saved}/${suggestions.length} insight suggestions for user ${userId}`);
+  log.info(`Saved ${saved}/${suggestions.length} insight suggestions`);
   return saved;
 }

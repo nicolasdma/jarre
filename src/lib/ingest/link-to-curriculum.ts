@@ -10,8 +10,7 @@ import { z } from 'zod';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { logTokenUsage } from '@/lib/db/token-usage';
 import { createLogger } from '@/lib/logger';
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { TABLES } from '@/lib/db/tables';
+import type { DataAccess } from '@/data';
 import { TOKEN_BUDGETS, DEFINITION_TRUNCATION_CHARS } from '@/lib/constants';
 import type { ConceptLink, ExtractedConceptRaw } from './types';
 
@@ -59,30 +58,19 @@ function getRelevantPhases(currentPhase: string): string[] {
  * Falls back to all concepts if no phases provided.
  */
 async function fetchCurriculumConcepts(
-  supabase: SupabaseClient,
+  data: DataAccess,
   phases?: string[],
 ): Promise<Array<{
   id: string;
   name: string;
   canonical_definition: string;
 }>> {
-  let query = supabase
-    .from(TABLES.concepts)
-    .select('id, name, canonical_definition')
-    .order('name');
-
-  if (phases && phases.length > 0) {
-    query = query.in('phase', phases);
-  }
-
-  const { data, error } = await query;
-
-  if (error) {
-    log.error('Failed to fetch curriculum concepts:', error.message);
+  try {
+    return await data.pipeline.curriculumConcepts(phases);
+  } catch (error) {
+    log.error('Failed to fetch curriculum concepts:', (error as Error).message);
     throw new Error('Failed to fetch curriculum concepts');
   }
-
-  return data || [];
 }
 
 /**
@@ -92,7 +80,7 @@ export async function linkToCurriculum(params: {
   extractedConcepts: ExtractedConceptRaw[];
   resourceTitle: string;
   resourceSummary: string;
-  supabase: SupabaseClient;
+  data: DataAccess;
   userId: string;
   language?: string;
   userPhase?: string;
@@ -102,7 +90,7 @@ export async function linkToCurriculum(params: {
     extractedConcepts,
     resourceTitle,
     resourceSummary,
-    supabase,
+    data,
     userId,
     language = 'en',
     userPhase,
@@ -114,7 +102,7 @@ export async function linkToCurriculum(params: {
   }
 
   const phases = userPhase ? getRelevantPhases(userPhase) : undefined;
-  const curriculumConcepts = await fetchCurriculumConcepts(supabase, phases);
+  const curriculumConcepts = await fetchCurriculumConcepts(data, phases);
 
   if (phases) {
     log.info(`Filtered to ${curriculumConcepts.length} concepts for phases [${phases.join(',')}]`);

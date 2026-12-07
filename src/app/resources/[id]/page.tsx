@@ -1,8 +1,7 @@
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';
-import { TABLES } from '@/lib/db/tables';
 import Link from 'next/link';
 import { ArrowLeft, ExternalLink, Link2 } from 'lucide-react';
 import { DiscussWithTutorButton } from '@/components/resources/DiscussWithTutorButton';
@@ -12,36 +11,23 @@ import type { Language } from '@/lib/translations';
 
 export default async function UserResourcePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, user } = await getSession();
+  const { data, user } = await getSession();
   if (!user) redirect('/login');
 
   preloadHeader();
 
-  // One round of parallel queries: the profile (shared with the header), the
-  // resource, and its concept links with each concept's name, definition and
-  // this user's progress embedded (they were three more rounds in a row).
-  const [profile, { data: resource }, { data: links }] = await Promise.all([
-    getProfile(),
-    supabase
-      .from(TABLES.userResources)
-      .select('title, type, status, summary, url, user_notes, created_at')
-      .eq('id', id)
-      .eq('user_id', user.id)
-      .single(),
-    supabase
-      .from(TABLES.userResourceConcepts)
-      .select(
-        'id, concept_id, relationship, relevance_score, extracted_concept_name, explanation, source, concepts (id, name, canonical_definition, concept_progress (level))',
-      )
-      .eq('user_resource_id', id)
-      .eq('concepts.concept_progress.user_id', user.id),
-  ]);
+  // In parallel: the profile (shared with the header) and the resource with
+  // its concept links, each with the concept's name, definition and this
+  // user's level.
+  const [profile, detail] = await Promise.all([getProfile(), data.userResources.detail(id)]);
   const lang = (profile?.language || 'es') as Language;
   const isEs = lang === 'es';
 
-  if (!resource) {
+  if (!detail) {
     redirect('/library');
   }
+  const resource = detail.resource;
+  const links = detail.links.map(({ link }) => link);
 
   // Handle processing status
   if (resource.status === 'processing') {
@@ -74,15 +60,13 @@ export default async function UserResourcePage({ params }: { params: Promise<{ i
     );
   }
 
-  const conceptIds = (links || []).map((l: any) => l.concept_id);
+  const conceptIds = links.map((l) => l.concept_id);
   const conceptMap: Record<string, { name: string; definition: string }> = {};
   const progressMap: Record<string, number> = {};
-  for (const link of (links || []) as any[]) {
-    const c = Array.isArray(link.concepts) ? link.concepts[0] : link.concepts;
-    if (!c) continue;
-    conceptMap[c.id] = { name: c.name, definition: c.canonical_definition };
-    const p = Array.isArray(c.concept_progress) ? c.concept_progress[0] : c.concept_progress;
-    if (p) progressMap[c.id] = parseInt(p.level);
+  for (const { concept, level } of detail.links) {
+    if (!concept) continue;
+    conceptMap[concept.id] = { name: concept.name, definition: concept.canonical_definition };
+    if (level !== null) progressMap[concept.id] = parseInt(level);
   }
 
   // Find debate-eligible concepts (mastery >= 2)
@@ -190,14 +174,14 @@ export default async function UserResourcePage({ params }: { params: Promise<{ i
         )}
 
         {/* Curriculum Connections */}
-        {(links || []).length > 0 && (
+        {links.length > 0 && (
           <div className="mb-8">
             <p className="font-mono text-[10px] tracking-[0.2em] text-j-text-tertiary uppercase mb-4">
               {isEs ? 'Conexiones al Currículo' : 'Curriculum Connections'}
-              <span className="ml-2 text-j-accent">{(links || []).length}</span>
+              <span className="ml-2 text-j-accent">{links.length}</span>
             </p>
             <div className="space-y-3">
-              {(links || []).map((link: any) => {
+              {links.map((link) => {
                 const concept = conceptMap[link.concept_id];
                 const mastery = progressMap[link.concept_id] || 0;
 
