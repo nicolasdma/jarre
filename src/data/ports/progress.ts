@@ -6,7 +6,7 @@
 
 import type { Row } from '../types';
 
-export type LearnProgressRow = Row<'learn_progress'>;
+export type SavedLearnProgress = Row<'learn_progress'>;
 export type ProjectStatus = Row<'project_progress'>['status'];
 type MasteryLevel = Row<'concept_progress'>['level'];
 
@@ -44,7 +44,7 @@ export interface ProjectLevels {
 
 export interface ProgressPort {
   /** The user's saved place in a lesson, or null. */
-  learn(resource_id: string): Promise<LearnProgressRow | null>;
+  learn(resource_id: string): Promise<SavedLearnProgress | null>;
   /** Save it, awarding the XP of every section completed for the first time. */
   saveLearn(progress: LearnProgressToSave): Promise<void>;
   /** Record an exercise answer; returns its attempt number. */

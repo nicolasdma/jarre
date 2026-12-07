@@ -6,7 +6,7 @@
 
 import type { Row } from '../types';
 
-export type EvaluationRow = Row<'evaluations'>;
+export type EvaluationRecord = Row<'evaluations'>;
 export type EvaluationType = Row<'evaluation_questions'>['type'];
 export type MasteryLevel = Row<'concept_progress'>['level'];
 export type MasteryTriggerType = Row<'mastery_history'>['trigger_type'];
@@ -31,14 +31,14 @@ export interface EvaluationQuestionDetail {
 }
 
 export interface EvaluationDetail {
-  evaluation: EvaluationRow;
+  evaluation: EvaluationRecord;
   resource: EvaluationResource | null;
   questions: EvaluationQuestionDetail[];
 }
 
 export interface EvaluationHistoryPage {
   evaluations: {
-    evaluation: EvaluationRow;
+    evaluation: EvaluationRecord;
     resource: Omit<EvaluationResource, 'author'> | null;
     question_count: number;
   }[];
