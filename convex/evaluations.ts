@@ -28,7 +28,7 @@
 import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import { canReadResource, ownInsert, ownsParent, type SessionUser } from './lib/access';
+import { canReadResource, ownInsert, ownRow, ownsParent, type SessionUser } from './lib/access';
 import { userMutation, userQuery } from './lib/functions';
 import { getRow, insertRow, nowIso, patchRow, toRow } from './lib/rows';
 import { log as logConsumption } from './model/consumption';
@@ -286,6 +286,8 @@ export const save = userMutation({
   },
   handler: async (ctx, args): Promise<{ evaluation_id: string; applied: string[]; xp: XpResult | null }> => {
     const user = ctx.user;
+    // The voice session the evaluation came from must be the user's (family A): someone else's does not exist.
+    if (args.voice_session_id !== null) await ownRow(ctx, 'voice_sessions', args.voice_session_id, user);
     const overall = Math.round(args.overall_score);
     const evaluation = await insertEvaluation(
       ctx,

@@ -160,6 +160,24 @@ describe('evaluations.save', () => {
     expect(new Set(owners)).toEqual(new Set([GUEST.id]));
   });
 
+  it('refuses a voice session of another user, and one that does not exist, writing nothing', async () => {
+    const { t, owner, guest } = await setup();
+    const { id: guestSession } = await guest.mutation(api.voice.start, {
+      session_type: 'evaluation', section_id: null, resource_id: RESOURCE, user_resource_id: null,
+    });
+    const before = await owner.query(api.account.profile, {});
+    expect(await errorCode(owner.mutation(api.evaluations.save, evaluation({ eval_method: 'voice', voice_session_id: guestSession })))).toBe('not_found');
+    expect(await errorCode(owner.mutation(api.evaluations.save, evaluation({ eval_method: 'voice', voice_session_id: 'no-such-session' })))).toBe('not_found');
+    expect(await t.run((ctx) => ctx.db.query('evaluations').collect())).toHaveLength(0);
+    expect((await owner.query(api.account.profile, {})).total_xp).toBe(before.total_xp);
+
+    const { id: ownSession } = await owner.mutation(api.voice.start, {
+      session_type: 'evaluation', section_id: null, resource_id: RESOURCE, user_resource_id: null,
+    });
+    const saved = await owner.mutation(api.evaluations.save, evaluation({ eval_method: 'voice', voice_session_id: ownSession }));
+    expect(saved.evaluation_id).toBeTruthy();
+  });
+
   it('refuses no session and an account off the list', async () => {
     const { anonymous, outsider } = await setup();
     expect(await errorCode(anonymous.mutation(api.evaluations.save, evaluation()))).toBe('unauthenticated');
