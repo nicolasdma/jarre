@@ -7,7 +7,7 @@ import { loadE2eEnv, isLoopbackUrl } from '../lib/env.mjs';
 import { RAW_DIR, REPORT_DIR, ROUND, SHOTS_DIR } from './paths';
 
 export default async function globalSetup() {
-  const env = loadE2eEnv(); // throws unless .env.e2e.local points at a loopback Supabase
+  const env = loadE2eEnv(); // throws unless .env.e2e.local points at a loopback Convex
   const base = `http://127.0.0.1:${env.E2E_APP_PORT ?? 3117}`;
   if (!isLoopbackUrl(base)) throw new Error('e2e guard: app URL must be loopback');
   const res = await fetch(`${base}/login`, { redirect: 'manual' }).catch(() => null);
@@ -26,7 +26,7 @@ export default async function globalSetup() {
         round: ROUND,
         startedAt: new Date().toISOString(),
         baseUrl: base,
-        supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+        convexUrl: env.NEXT_PUBLIC_CONVEX_URL,
         gitHead: git(['rev-parse', '--short', 'HEAD']),
         dirtyFiles: git(['status', '--porcelain']).split('\n').filter(Boolean),
         loadAverage: os.loadavg().map((n) => Number(n.toFixed(2))),
@@ -37,6 +37,4 @@ export default async function globalSetup() {
       2,
     ),
   );
-  process.env.E2E_USER_EMAIL = env.E2E_USER_EMAIL;
-  process.env.E2E_USER_PASSWORD = env.E2E_USER_PASSWORD;
 }

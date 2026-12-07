@@ -2,18 +2,19 @@
 /**
  * npm run e2e:local -- [--reuse-server] [--keep-server] [--keep-state] [--viewports desktop,mobile] [--round N] [-- <playwright args>]
  *
- * 1. Checks the local Supabase stack (`npm run e2e:up` first).
+ * 1. Brings the local Convex backend up with this working tree's convex/ (`npm run e2e:up` first, once).
  * 2. Copies the working tree, rebuilds if anything changed, serves it on :3117.
- * 3. Resets the test user's learner state (local DB), then runs the walk once per viewport (desktop-1440, then mobile-390), each in
- *    its own Playwright invocation: logout revokes every session of the user.
+ * 3. Resets the test user's learner state (local backend), then runs the walk once per viewport (desktop-1440, then mobile-390),
+ *    each in its own Playwright invocation (each signs in fresh).
  * 4. Writes e2e/report/latest.json (+ screenshots in
- *    ~/Desktop/_revisar/jarre-loop/round-<N>/) and stops the app server.
+ *    ~/Desktop/_revisar/jarre-loop/round-<N>/) and stops the app server (the backend stays: `npm run e2e:down`).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
-import { E2E_DIR, REPO, loadE2eEnv } from '../lib/env.mjs';
+import { APP_PORT, E2E_DIR, REPO, loadE2eEnv } from '../lib/env.mjs';
+import { backendEnv, clearTables, ensureBackend, inlineQuery } from '../lib/convex.mjs';
 import { APP_DIR, BASE_URL, buildApp, isUp, startServer, stopServer, syncApp } from '../lib/server.mjs';
 
 const argv = process.argv.slice(2);
@@ -27,11 +28,8 @@ const opt = (f, d) => {
 };
 
 const env = loadE2eEnv();
-const health = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/health`, { headers: { apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY } }).catch(() => null);
-if (!health?.ok) {
-  console.error(`Local Supabase is not answering at ${env.NEXT_PUBLIC_SUPABASE_URL}: run \`npm run e2e:up\`.`);
-  process.exit(1);
-}
+// Same code and env as the last run: reused as it is; otherwise pushed again (a few seconds).
+await ensureBackend(backendEnv({ serviceKey: env.JARRE_SERVICE_KEY, userId: env.E2E_USER_ID, appOrigin: `http://127.0.0.1:${APP_PORT}` }));
 
 console.log(`load average: ${os.loadavg().map((n) => n.toFixed(1)).join(' ')} (${os.cpus().length} cpus)`);
 if (!(has('--reuse-server') && (await isUp()))) {
@@ -49,19 +47,25 @@ console.log(`app: ${BASE_URL}`);
 
 // Every run starts from the same learner state: what a previous run answered
 // (quizzes, before-reading questions, step progress, evaluations, voice
-// sessions, XP) is wiped for the test user, in the LOCAL database only.
-// Enrolled cards and concept progress come from the seed (`npm run e2e:up`).
+// sessions, XP) is wiped, in the LOCAL backend only. The deployment holds the
+// test user alone (checked below), so emptying these tables is wiping that
+// user's state. Enrolled cards and concept progress come from the seed
+// (`npm run e2e:up`). The child tables Postgres removed by cascade are listed
+// with their parent (evaluation questions and responses, transcripts), and so
+// are the daily counters Convex keeps beside them (usage_daily, voice_daily).
 const RUN_STATE_TABLES = [
-  'learn_progress', 'evaluations', 'exercise_results', 'voice_sessions', 'xp_events', 'token_usage', 'consumption_log',
-  'mastery_history', 'section_annotations', 'section_notes', 'user_notes', 'resource_notes', 'flagged_questions',
-  'insight_suggestions', 'learner_concept_memory',
+  'learn_progress', 'evaluations', 'evaluation_questions', 'evaluation_responses', 'exercise_results',
+  'voice_sessions', 'voice_transcripts', 'learner_evidence', 'voice_daily', 'xp_events', 'token_usage', 'usage_daily',
+  'consumption_log', 'mastery_history', 'section_annotations', 'resource_notes', 'insight_suggestions', 'learner_concept_memory',
 ];
 function resetLearnerState() {
   if (has('--keep-state')) return;
-  if (!/^[0-9a-f-]{36}$/.test(env.E2E_USER_ID)) throw new Error('E2E_USER_ID is not a uuid');
-  const sql = RUN_STATE_TABLES.map((t) => `DELETE FROM public.${t} WHERE user_id = '${env.E2E_USER_ID}';`).join('\n');
-  const r = spawnSync('docker', ['exec', '-i', 'supabase_db_jarre-e2e', 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-q', '-v', 'ON_ERROR_STOP=0'], { input: sql, encoding: 'utf8' });
-  console.log(`learner state reset for the test user${r.stderr.trim() ? ` (${r.stderr.trim().split('\n').length} warnings)` : ''}`);
+  const ids = inlineQuery('(await ctx.db.query("user_profiles").take(5)).map((p) => p.id)');
+  if (!Array.isArray(ids) || ids.some((id) => id !== env.E2E_USER_ID)) {
+    throw new Error(`the local backend holds profiles other than the test user (${JSON.stringify(ids)}): refusing to clear tables`);
+  }
+  clearTables(RUN_STATE_TABLES);
+  console.log(`learner state reset for the test user (${RUN_STATE_TABLES.length} tables)`);
 }
 
 const reportDir = join(E2E_DIR, 'report');
@@ -89,7 +93,7 @@ for (const [i, v] of viewports.entries()) {
 
 if (!has('--keep-server')) {
   await stopServer();
-  console.log('app server stopped (local Supabase stays up: `npm run e2e:down` stops it)');
+  console.log('app server stopped (the local backend stays up: `npm run e2e:down` stops it)');
 }
 const latest = join(reportDir, 'latest.json');
 if (existsSync(latest)) {

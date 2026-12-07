@@ -68,6 +68,8 @@ test('app shell: home, library, system, profile', async ({ page, walk }) => {
     await expect(page).toHaveURL(/\/library/);
   });
   await walk.step('library', async () => {
+    // Interview lessons live in the Entrevistas tab since 2026-12-03 (506ecff); the library opens on IA.
+    await walk.tap(page.getByRole('tab', { name: /^entrevistas$/i }).first(), 'tab: entrevistas');
     await expect(page.getByText(/3Y Health · Ronda 1 v2/).first()).toBeVisible();
   });
   await walk.step('library: tabs and filters', async () => {
@@ -85,8 +87,7 @@ test('app shell: home, library, system, profile', async ({ page, walk }) => {
     }
   });
   await walk.step('library: open the lesson card', async () => {
-    await open(page, '/library');
-    await page.getByRole('tab', { name: /^ia$/i }).click({ timeout: 3000 }).catch(() => {});
+    await open(page, '/library?track=entrevistas');
     await page.getByRole('button', { name: /^todas/i }).click({ timeout: 3000 }).catch(() => {});
     await walk.tap(page.getByText(/3Y Health · Ronda 1 v2/).first(), 'lesson card');
     await page.waitForURL(new RegExp(`/(learn|resource)/${V2}`), { timeout: 30_000 }).catch(async () => {
@@ -403,6 +404,12 @@ test('feed: posts, flip card, YouTube facade', async ({ page, walk }) => {
     await open(page, `/learn/${V2}/feed`);
     expect(await page.locator('iframe[src*="youtube"]').count(), 'YouTube iframes at load').toBe(0);
     const facade = page.getByRole('button', { name: /^reproducir:/i }).first();
+    // Where the first video falls is the generator's seeded draw (it includes the day): the first
+    // batch may have none, so scroll until one is loaded.
+    for (let i = 0; i < 40 && !(await facade.count()); i++) {
+      await page.mouse.wheel(0, 900);
+      await page.waitForTimeout(250);
+    }
     await expect(facade).toBeAttached({ timeout: 15_000 });
     await facade.scrollIntoViewIfNeeded();
     await page.waitForTimeout(1500);

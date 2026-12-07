@@ -1,9 +1,18 @@
 #!/usr/bin/env node
-/** npm run e2e:down — stops the harness app server (if any) and the local Supabase stack (data kept in its Docker volume). */
-import { spawnSync } from 'node:child_process';
-import { E2E_DIR, REPO } from '../lib/env.mjs';
+/**
+ * npm run e2e:down -- [--wipe]
+ * Stops the harness app server and the local Convex backend. The backend's
+ * data stays in $JARRE_E2E_HOME/backend; `--wipe` deletes that dir too (the
+ * next `e2e:up` starts from an empty deployment).
+ */
 import { stopServer } from '../lib/server.mjs';
+import { stopBackend, wipeBackend } from '../lib/convex.mjs';
 
 await stopServer();
-const r = spawnSync('supabase', ['stop', '--workdir', E2E_DIR, ...process.argv.slice(2)], { cwd: REPO, stdio: 'inherit' });
-process.exit(r.status ?? 0);
+if (process.argv.includes('--wipe')) {
+  await wipeBackend();
+  console.log('app server and local backend stopped; backend dir deleted');
+} else {
+  await stopBackend();
+  console.log('app server and local backend stopped (data kept: `npm run e2e:down -- --wipe` deletes it)');
+}

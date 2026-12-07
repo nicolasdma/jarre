@@ -52,7 +52,7 @@ export default defineConfig({
       name: 'desktop-1440',
       testMatch: /\.spec\.ts/,
       dependencies: ['setup'],
-      use: { viewport: { width: 1440, height: 900 }, storageState: join(REPORT_DIR, '.auth.json') },
+      use: { viewport: { width: 1440, height: 900 } },
     },
     {
       name: 'mobile-390',
@@ -63,7 +63,6 @@ export default defineConfig({
         deviceScaleFactor: 3,
         isMobile: true,
         hasTouch: true,
-        storageState: join(REPORT_DIR, '.auth.json'),
       },
     },
   ],

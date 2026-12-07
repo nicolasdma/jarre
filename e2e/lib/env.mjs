@@ -1,11 +1,11 @@
 /**
  * The e2e harness environment: one git-ignored file, `.env.e2e.local`, written
- * by `npm run e2e:up` from the LOCAL Supabase stack (e2e/supabase/config.toml).
+ * by `npm run e2e:up` for the LOCAL Convex backend (e2e/lib/convex.mjs).
  *
- * Every script that talks to a database goes through `loadE2eEnv()`, which
- * refuses to return anything whose Supabase URL is not a loopback address.
- * The hosted Jarre project is shared by local dev and production: nothing in
- * this harness may ever reach it.
+ * Every script that talks to a backend goes through `loadE2eEnv()`, which
+ * refuses to return anything whose Convex URL is not a loopback address. The
+ * hosted deployments (production and the owner's) are never reachable from
+ * this harness.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -15,10 +15,9 @@ import os from 'node:os';
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const E2E_DIR = join(REPO, 'e2e');
 export const ENV_FILE = join(REPO, '.env.e2e.local');
-/** Where the app copy, the seed cwd and the server log live (outside the repo: no tsconfig/turbopack overlap). */
+/** Where the app copy, the backend, the seed cwd and the logs live (outside the repo: no tsconfig/turbopack overlap). */
 export const E2E_HOME = process.env.JARRE_E2E_HOME ?? join(os.homedir(), '.cache', 'jarre-e2e');
 export const APP_PORT = Number(process.env.E2E_APP_PORT ?? 3117);
-export const SUPABASE_API_PORT = 55421;
 /** Ports the harness never binds. */
 export const RESERVED_PORTS = new Set([3005, 3107]); // owner's dev server; scripts/perf/measure-learn.mjs
 
@@ -32,11 +31,11 @@ export function isLoopbackUrl(value) {
   }
 }
 
-export function assertLocalSupabase(url) {
+export function assertLocalConvex(url) {
   if (!url || !isLoopbackUrl(url)) {
-    throw new Error(`e2e guard: refusing Supabase URL ${JSON.stringify(url)}: the harness only talks to a local stack (127.0.0.1/localhost).`);
+    throw new Error(`e2e guard: refusing Convex URL ${JSON.stringify(url)}: the harness only talks to a local backend (127.0.0.1/localhost).`);
   }
-  if (/supabase\.co|supabase\.in/i.test(url)) throw new Error(`e2e guard: hosted Supabase URL refused: ${url}`);
+  if (/convex\.(cloud|site)/i.test(url)) throw new Error(`e2e guard: hosted Convex URL refused: ${url}`);
 }
 
 /** @returns {Record<string, string>} */
@@ -64,8 +63,8 @@ export function writeEnvFile(path, values, header) {
 export function loadE2eEnv() {
   if (!existsSync(ENV_FILE)) throw new Error(`${ENV_FILE} is missing: run \`npm run e2e:up\` first.`);
   const env = parseEnvFile(ENV_FILE);
-  assertLocalSupabase(env.NEXT_PUBLIC_SUPABASE_URL);
-  for (const key of ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SECRET_KEY', 'E2E_USER_EMAIL', 'E2E_USER_PASSWORD', 'E2E_USER_ID']) {
+  assertLocalConvex(env.NEXT_PUBLIC_CONVEX_URL);
+  for (const key of ['JARRE_SERVICE_KEY', 'E2E_USER_EMAIL', 'E2E_USER_ID', 'E2E_PROFILE_DOC_ID']) {
     if (!env[key]) throw new Error(`${ENV_FILE}: ${key} is missing: run \`npm run e2e:up\`.`);
   }
   return env;
@@ -91,12 +90,22 @@ export const SECRET_VARS = [
   'LEMONSQUEEZY_API_KEY',
   'LEMONSQUEEZY_WEBHOOK_SECRET',
   'VOICE_SESSION_TOKEN_SECRET',
+  'NEXT_PUBLIC_CONVEX_URL',
+  'CONVEX_URL',
+  'CONVEX_SITE_URL',
+  'CONVEX_DEPLOY_KEY',
+  'CONVEX_DEPLOYMENT',
+  'CONVEX_SELF_HOSTED_URL',
+  'CONVEX_SELF_HOSTED_ADMIN_KEY',
+  'JARRE_SERVICE_KEY',
+  'AUTH_GOOGLE_CLIENT_ID',
+  'AUTH_GOOGLE_CLIENT_SECRET',
 ];
 
 export const NET_GUARD = join(E2E_DIR, 'server', 'net-guard.mjs');
 
 /**
- * Process env for any harness child (seed, app server): local Supabase, fake model keys, net guard preloaded.
+ * Process env for any harness child (seed, app server): local Convex, fake model keys, net guard preloaded.
  */
 export function childEnv(env, extra = {}) {
   // `extra.NODE_OPTIONS = ''` opts out of the preload through NODE_OPTIONS (the
@@ -106,9 +115,8 @@ export function childEnv(env, extra = {}) {
   const out = { ...process.env };
   for (const key of SECRET_VARS) out[key] = '';
   Object.assign(out, {
-    NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    SUPABASE_SECRET_KEY: env.SUPABASE_SECRET_KEY,
+    NEXT_PUBLIC_CONVEX_URL: env.NEXT_PUBLIC_CONVEX_URL,
+    JARRE_SERVICE_KEY: env.JARRE_SERVICE_KEY,
     // Fake keys: every call is answered by e2e/server/net-guard.mjs, never by a provider.
     DEEPSEEK_API_KEY: 'e2e-fake-deepseek',
     GEMINI_API_KEY: 'e2e-fake-gemini',
@@ -121,6 +129,6 @@ export function childEnv(env, extra = {}) {
     NODE_OPTIONS: [process.env.NODE_OPTIONS ?? '', `--import=${NET_GUARD}`].join(' ').trim(),
     ...extra,
   });
-  assertLocalSupabase(out.NEXT_PUBLIC_SUPABASE_URL);
+  assertLocalConvex(out.NEXT_PUBLIC_CONVEX_URL);
   return out;
 }
