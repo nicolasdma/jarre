@@ -89,7 +89,6 @@ export function VoicePanel({
     elapsed,
     connect,
     disconnect,
-    stream,
     getPlaybackAnalyser,
     sessionId: liveSessionId,
     sendText,
@@ -131,7 +130,7 @@ export function VoicePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveSessionId]);
 
-  const levels = useVoiceOrbLevels(stream, getPlaybackAnalyser);
+  const levels = useVoiceOrbLevels(getPlaybackAnalyser);
 
   const handleDisconnect = useCallback(() => {
     disconnect();

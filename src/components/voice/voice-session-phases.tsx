@@ -78,7 +78,7 @@ interface ActivePhaseProps {
   elapsed: number;
   maxDurationSeconds: number;
   transcript: TranscriptEntry[];
-  /** The orb's audio: useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser). */
+  /** The orb's audio: useVoiceOrbLevels(session.getPlaybackAnalyser). */
   levels: OrbLevelsSource;
   error: string | null;
   statusLabels: StatusLabels;

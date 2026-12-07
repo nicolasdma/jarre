@@ -63,8 +63,8 @@ const PULSE_OUT = 0.1;
 /** Accent gain over a slower mean of the pulse (its time constant, seconds). */
 const ACCENT_MEAN_S = 0.7;
 const ACCENT_OUT = 0.2;
-const ACCENT_IN = 0.16;
-const PULSE_IN = 0.09;
+/** Listening: a steady, attentive size, not driven by the person's voice. */
+const LISTEN_SCALE = 0.012;
 /** The orb is born a little small and settles into place. */
 const BIRTH_SCALE = 0.86;
 
@@ -80,13 +80,10 @@ export class OrbSimulation {
   readonly frame: OrbFrame;
   private target: VoiceOrbState = 'idle';
   private reduced: boolean;
-  private inEnv = 0;
   private outEnv = 0;
   private lowEnv = 0;
   private highEnv = 0;
-  private inPulse = 0;
   private outPulse = 0;
-  private inMean = 0;
   private outMean = 0;
   private breath = 0;
   private velocity = 0;
@@ -144,47 +141,39 @@ export class OrbSimulation {
 
     // Envelopes: fast attack, slow release. Reduced motion barely listens.
     const gain = reduced ? 0.25 : 1;
-    this.inEnv = envelope(this.inEnv, levels.input * gain, dt);
+    // Only the AI's own voice moves the orb (owner, 2026-12-07: it reacts to
+    // its own voice, never to the person's). `levels.input` is ignored.
     this.outEnv = envelope(this.outEnv, levels.output * gain, dt);
     this.lowEnv = envelope(this.lowEnv, levels.low * gain, dt);
     this.highEnv = envelope(this.highEnv, levels.high * gain, dt);
-
-    // Each state listens to its own voice: listening to the person, speaking to the AI.
-    const inE = this.inEnv * (wL + 0.35 * wI);
     const outE = this.outEnv * (wS + 0.35 * wI);
-    const energy = Math.min(1, Math.max(inE * 0.85, outE));
-    f.energy = energy;
-    f.high = this.highEnv * (wS + 0.5 * wL);
+    f.high = this.highEnv * wS;
 
-    // The pulse: the active voice's level on a quick, eased envelope.
-    const inNow = levels.input * gain;
+    // The pulse: the AI voice's level on a quick, eased envelope.
     const outNow = levels.output * gain;
-    this.inPulse = approach(this.inPulse, inNow, dt, inNow > this.inPulse ? PULSE_ATTACK_S : PULSE_RELEASE_S);
     this.outPulse = approach(this.outPulse, outNow, dt, outNow > this.outPulse ? PULSE_ATTACK_S : PULSE_RELEASE_S);
-    const inP = this.inPulse * (wL + 0.35 * wI);
     const outP = this.outPulse * (wS + 0.35 * wI);
     // Accents: the pulse above its own slower mean, so the stressed parts of a
     // phrase swell a little more and the soft ones ease back, inside a phrase.
-    this.inMean = approach(this.inMean, this.inPulse, dt, ACCENT_MEAN_S);
     this.outMean = approach(this.outMean, this.outPulse, dt, ACCENT_MEAN_S);
-    const accent = (pulse: number, mean: number) => Math.max(-0.08, Math.min(0.3, pulse - mean));
-    const inAcc = accent(this.inPulse, this.inMean) * wL;
-    const outAcc = accent(this.outPulse, this.outMean) * wS;
+    const outAcc = Math.max(-0.08, Math.min(0.3, this.outPulse - this.outMean)) * wS;
     // Brightness and light follow the pulse too, in real time.
-    f.energy = Math.min(1, Math.max(inP * 0.85, outP));
+    const energy = Math.min(1, outP);
+    f.energy = energy;
 
-    // Breath: slow when idle, almost still when thinking. The voice swells it
-    // up and lets it ease back a little below rest between phrases.
+    // Breath: slow when idle, almost still when thinking. The AI's voice swells
+    // it up and lets it ease back a little below rest between phrases.
+    // Listening: a steady, attentive cue (a hair larger, a little livelier),
+    // the same whether the person talks or not.
     const motion = reduced ? 0.15 : 1;
     this.breath += dt * Math.PI * 2 * 0.12 * (reduced ? 0.5 : 1);
-    const breathAmp = (0.015 * wI + 0.01 * wL + 0.005 * wT + 0.008 * wS) * (reduced ? 0.4 : 1);
+    const breathAmp = (0.015 * wI + 0.012 * wL + 0.005 * wT + 0.008 * wS) * (reduced ? 0.4 : 1);
     const target =
       1 -
-      0.02 * (wL + wS) +
+      0.02 * wS +
+      LISTEN_SCALE * wL +
       Math.sin(this.breath) * breathAmp +
-      PULSE_IN * inP +
       PULSE_OUT * outP +
-      ACCENT_IN * inAcc +
       ACCENT_OUT * outAcc +
       0.012 * this.lowEnv * wS -
       0.025 * wT;
@@ -203,13 +192,13 @@ export class OrbSimulation {
     }
 
     // A barely-there ripple of the outline (only the looks that have one read it).
-    f.disp = Math.min(0.03, (0.006 * wI + 0.008 * wL + 0.005 * wT + 0.008 * wS + 0.01 * inE + 0.016 * outE) * (reduced ? 0.5 : 1));
+    f.disp = Math.min(0.03, (0.006 * wI + 0.008 * wL + 0.005 * wT + 0.008 * wS + 0.016 * outE) * (reduced ? 0.5 : 1));
     f.dispFreq = 1.0 + 0.3 * f.high;
 
-    // The clouds always drift, faster while thinking, and they rush with the
-    // voice in real time (on the quick pulse, not the slow envelope).
-    f.wobble += dt * motion * (0.09 + 0.05 * wT + 0.25 * inP + 0.35 * outP);
-    f.flow += dt * motion * (0.6 + 0.5 * wT + 1.3 * outP + 1.0 * inP);
+    // The clouds always drift, a little livelier while listening, faster while
+    // thinking, and they rush with the AI's voice in real time (on the pulse).
+    f.wobble += dt * motion * (0.09 + 0.03 * wL + 0.05 * wT + 0.35 * outP);
+    f.flow += dt * motion * (0.6 + 0.15 * wL + 0.5 * wT + 1.3 * outP);
     f.swirl += dt * motion * 0.5 * wT;
     this.twistNow = approach(this.twistNow, wT, dt, 0.8);
     f.twist = this.twistNow;

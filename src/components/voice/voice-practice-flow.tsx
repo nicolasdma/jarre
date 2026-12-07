@@ -189,9 +189,9 @@ export function VoicePracticeFlow({
     concepts: concepts.map((c) => ({ id: c.id, name: c.name, definition: c.canonical_definition })),
   });
 
-  const { state, tutorState, error, elapsed, result, transcript, stream, getPlaybackAnalyser } = session;
+  const { state, tutorState, error, elapsed, result, transcript, getPlaybackAnalyser } = session;
   const practiceResult = result?.mode === 'practice' ? result.practiceResult : null;
-  const levels = useVoiceOrbLevels(stream, getPlaybackAnalyser);
+  const levels = useVoiceOrbLevels(getPlaybackAnalyser);
 
   const handleDisconnect = useCallback(() => {
     session.stop();

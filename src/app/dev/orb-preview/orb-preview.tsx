@@ -2,7 +2,7 @@
 
 /**
  * DEV ONLY: the voice stage with the orb, driven by a synthetic voice (or a
- * real mic, or any audio file), to look at every state without calling an AI.
+ * an audio file played as the AI), to look at every state without calling an AI.
  *
  * URL params: ?v=a|b|c (the design), ?state=idle|listening|thinking|speaking,
  * ?auto=1 (cycle the states), ?reduced=1 (reduced motion), ?fallback=1 (the
@@ -14,7 +14,6 @@ import { useSearchParams } from 'next/navigation';
 import { StageLabel, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
 import {
   createAnalyserLevels,
-  createStreamAnalyser,
   ORB_STATES,
   ORB_STYLES,
   type OrbStyleId,
@@ -78,7 +77,6 @@ export function OrbPreview() {
   const [state, setState] = useState<VoiceOrbState>(isState(initialState) ? initialState : 'idle');
   const [auto, setAuto] = useState(params.get('auto') === '1');
   const [audible, setAudible] = useState(true);
-  const [micOn, setMicOn] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [stats, setStats] = useState('');
   const [started, setStarted] = useState(false);
@@ -87,7 +85,6 @@ export function OrbPreview() {
   const showStats = params.get('stats') === '1';
 
   const audioRef = useRef<Audio | null>(null);
-  const micRef = useRef<{ analyser: AnalyserNode; dispose: () => void; stream: MediaStream } | null>(null);
   const fileRef = useRef<{ analyser: AnalyserNode; source: AudioBufferSourceNode } | null>(null);
   const orbRef = useRef<VoiceOrbController | null>(null);
   const stateRef = useRef(state);
@@ -98,10 +95,9 @@ export function OrbPreview() {
   // Read every frame through the refs, never during render.
   const [levels] = useState(() =>
     createAnalyserLevels({
-      input: () => {
-        if (stateRef.current !== 'listening') return micRef.current?.analyser ?? null;
-        return micRef.current?.analyser ?? audioRef.current?.person.analyser ?? null;
-      },
+      // The orb only follows the AI. The person's sample voice still plays while
+      // listening (you hear it), and the orb must not react to it.
+      input: () => null,
       output: () => fileRef.current?.analyser ?? audioRef.current?.ai.analyser ?? null,
     }),
   );
@@ -110,11 +106,11 @@ export function OrbPreview() {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (state === 'listening' && !micRef.current) audio.person.start();
+    if (state === 'listening') audio.person.start();
     else audio.person.stop();
     if (state === 'speaking' && !fileRef.current) audio.ai.start();
     else audio.ai.stop();
-  }, [state, started, micOn, fileName]);
+  }, [state, started, fileName]);
 
   useEffect(() => {
     audioRef.current?.ai.setAudible(audible);
@@ -148,8 +144,6 @@ export function OrbPreview() {
 
   useEffect(
     () => () => {
-      micRef.current?.dispose();
-      micRef.current?.stream.getTracks().forEach((t) => t.stop());
       audioRef.current?.ai.dispose();
       audioRef.current?.person.dispose();
       audioRef.current?.ctx.close().catch(() => {});
@@ -168,22 +162,6 @@ export function OrbPreview() {
     void audioRef.current.ctx.resume();
     return audioRef.current;
   }, [audible]);
-
-  const toggleMic = async () => {
-    ensureAudio();
-    if (micRef.current) {
-      micRef.current.dispose();
-      micRef.current.stream.getTracks().forEach((t) => t.stop());
-      micRef.current = null;
-      setMicOn(false);
-      return;
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    micRef.current = { ...createStreamAnalyser(stream, audioRef.current!.ctx), stream };
-    setMicOn(true);
-    setState('listening');
-    setAuto(false);
-  };
 
   const playFile = async (file: File) => {
     const { ctx } = ensureAudio();
@@ -294,9 +272,6 @@ export function OrbPreview() {
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
         <button type="button" onClick={() => setAudible((a) => !a)} className={quiet}>
           {audible ? 'Silenciar' : 'Con sonido'}
-        </button>
-        <button type="button" onClick={() => void toggleMic()} className={cn(quiet, micOn && 'text-white/85')}>
-          {micOn ? 'Micrófono activo' : 'Usar micrófono'}
         </button>
         <label className={cn(quiet, 'cursor-pointer')}>
           {fileName ? fileName.slice(0, 22) : 'Audio como IA'}

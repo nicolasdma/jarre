@@ -1,42 +1,26 @@
 'use client';
 
 /**
- * The orb's levels from a voice session: the mic stream it already opened
- * (tapped, never captured again) and a getter for the AI's playback analyser.
+ * The orb's levels from a voice session: only the AI's own voice, through a
+ * getter for its playback analyser. The orb reacts to what the AI says, never
+ * to the person (owner, 2026-12-07), so it never taps the microphone.
  * Returns a stable source the orb reads every frame, with no React renders.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { createAnalyserLevels, createStreamAnalyser, type OrbLevelsSource } from './core';
+import { createAnalyserLevels, type OrbLevelsSource } from './core';
 
-export function useVoiceOrbLevels(
-  stream: MediaStream | null,
-  getPlaybackAnalyser?: (() => AnalyserNode | null) | null,
-): OrbLevelsSource {
-  const micRef = useRef<AnalyserNode | null>(null);
+export function useVoiceOrbLevels(getPlaybackAnalyser?: (() => AnalyserNode | null) | null): OrbLevelsSource {
   const playbackRef = useRef(getPlaybackAnalyser);
 
   useEffect(() => {
     playbackRef.current = getPlaybackAnalyser;
   }, [getPlaybackAnalyser]);
 
-  useEffect(() => {
-    if (!stream || typeof AudioContext === 'undefined') {
-      micRef.current = null;
-      return;
-    }
-    const tap = createStreamAnalyser(stream);
-    micRef.current = tap.analyser;
-    return () => {
-      micRef.current = null;
-      tap.dispose();
-    };
-  }, [stream]);
-
   return useMemo(
     () =>
       createAnalyserLevels({
-        input: () => micRef.current,
+        input: () => null,
         output: () => playbackRef.current?.() ?? null,
       }),
     [],

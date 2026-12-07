@@ -35,7 +35,7 @@ Tercera vuelta, el mismo día: al dueño le gustó ("es exacto lo que te pedí")
   - `sky`: el círculo plano. Nubes de simplex 3D con *domain warping* suave que derivan sobre una pendiente diagonal pálida arriba y saturada abajo, una nube clara sobre la frontera entre masas; borde de 1,2 px con antialias y nada afuera.
   - `pearl`: una esfera mate de luz, monocroma, con un terminador ancho, un flujo leve bajo la superficie y un contraluz tenue en el borde en sombra.
 - **Tres variantes** (`ORB_STYLES`, opción `style`): **A, Sol** (look `sun`, la de Jarre por defecto), **B, cielo ámbar** (look `sky`, la segunda vuelta: crema a naranja en diagonal), **C, perla** (look `pearl`, gris casi blanco sobre negro). El cielo marea salió del selector (su paleta, `TIDE_PALETTE`, sigue exportada).
-- **Movimiento y sonido**: las nubes siempre se mueven (flujo base 0,6, casi el doble que en la segunda vuelta). El tamaño sigue la voz activa (la del usuario escuchando, la de la IA hablando) con un pulso de ataque 0,05 s y caída 0,2 s, más un acento sobre su propia media lenta (0,7 s) para que las partes fuertes de una frase crezcan un poco más; todo va en un resorte amortiguado (k 140, c 18, ζ ≈ 0,76), así crece y vuelve suave, sin temblar. Entre frases baja apenas por debajo del reposo. Con la voz también se aceleran las nubes y la luz que orbita, y el sol se aclara un 7 %. Pensando, el cielo gira lento y se achica apenas; en reposo respira (0,12 Hz, ~1,5 %). Los estados se funden (τ 0,6 s) y las fases se integran.
+- **Movimiento y sonido**: las nubes siempre se mueven (flujo base 0,6, casi el doble que en la segunda vuelta). El tamaño sigue solo la voz de la propia IA, nunca la del usuario (dueño, 2026-12-07: "reacciona a su propio sonido, no al mío"; el hook ya no toca el micrófono), con un pulso de ataque 0,05 s y caída 0,2 s, más un acento sobre su propia media lenta (0,7 s) para que las partes fuertes de una frase crezcan un poco más; todo va en un resorte amortiguado (k 140, c 18, ζ ≈ 0,76), así crece y vuelve suave, sin temblar. Entre frases baja apenas por debajo del reposo. Con esa voz también se aceleran las nubes y la luz que orbita, y el sol se aclara un 7 %. Escuchando no sigue a nadie: queda en su deriva tranquila, apenas más grande (+1,2 %) y un poco más vivo (nubes +25 %, la luz un tercio más rápida), igual hable o no el usuario. Pensando, el cielo gira lento y se achica apenas; en reposo respira (0,12 Hz, ~1,5 %). Los estados se funden (τ 0,6 s) y las fases se integran.
 - **Pantalla**: Geist, todo chico y callado (estado en 13 px al 50 %, la última línea en 17 px, el botón de terminar de 48 px en vidrio, sin rojo), dentro de las safe areas.
 - **Audio sin capturar dos veces**: el nivel del usuario sale de un analizador sobre el mismo `MediaStream` de la sesión; el de la IA, de un getter al analizador de reproducción.
 - **Rendimiento**: DPR tope 1,5, resolución interna que baja sola (hasta 0,55) si los cuadros se atrasan, pausa con la pestaña oculta o fuera de pantalla, cero asignaciones por cuadro. `prefers-reduced-motion` frena todo a 0,15 y casi no escucha; sin WebGL2, un orbe en CSS del mismo look (el sol con franjas durazno, violeta abajo y la luz que orbita; el cielo con nubes de gradientes radiales; la perla radial).
@@ -46,12 +46,12 @@ Tercera vuelta, el mismo día: al dueño le gustó ("es exacto lo que te pedí")
 
 | Estado | Escala | Correlación escala/nivel | Paso máximo por 33 ms |
 |---|---|---|---|
-| Hablando | 0,96 a 1,10 | 0,90 | 0,023 |
-| Escuchando | 0,97 a 1,07 | 0,84 | 0,018 |
+| Hablando | 0,97 a 1,12 | 0,80 a 0,90 | 0,024 |
+| Escuchando, con la voz de muestra del usuario sonando | 1,00 a 1,02 | sin reacción (nivel 0) | 0,0004 |
 | Reposo | 0,985 a 1,011 | sin voz | 0,0006 |
 | Hablando con reduced motion | 0,98 a 1,01 | 0,73 | 0,002 |
 
-Cada frase de la voz sube el círculo a 1,07-1,10 y en la pausa vuelve a 0,96-0,99: se ve crecer y bajar con el habla. `tests` lo cubre con "pulses with the voice" en `simulation.test.ts`.
+Cada frase de la IA sube el círculo a 1,07-1,12 y en la pausa vuelve a 0,96-0,99: se ve crecer y bajar con el habla. Escuchando, la voz de muestra del usuario suena y el orbe no se mueve con ella: `simulation.test.ts` lo cubre con "never follows the person". `tests` lo cubre con "pulses with the voice" en `simulation.test.ts`.
 
 **Rendimiento.** `benchmark(60)` del controlador (un `readPixels` por cuadro, así el tiempo incluye la GPU), Chromium headless con ANGLE sobre Metal, MacBook Pro M1 Pro, load 4,1, estado hablando con la voz de muestra (`orb-shots.mjs`), una pestaña por vez:
 

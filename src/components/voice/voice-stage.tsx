@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 
 export interface VoiceStageProps {
   state: VoiceOrbState;
-  /** From useVoiceOrbLevels(stream, getPlaybackAnalyser), or any source. */
+  /** From useVoiceOrbLevels(getPlaybackAnalyser), or any source. */
   levels: OrbLevelsSource | null;
   /** Below the orb: status, captions, controls. */
   children: ReactNode;

@@ -91,7 +91,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     transcriptEnd.current?.scrollIntoView({ block: 'nearest' });
   }, [session.transcript]);
 
-  const levels = useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser);
+  const levels = useVoiceOrbLevels(session.getPlaybackAnalyser);
   const connecting = session.state === 'loading' || session.state === 'connecting';
 
   return (

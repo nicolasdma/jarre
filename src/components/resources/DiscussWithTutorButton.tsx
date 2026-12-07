@@ -28,7 +28,7 @@ export function DiscussWithTutorButton({
     onExplorationComplete: () => setShowResult(true),
   });
 
-  const levels = useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser);
+  const levels = useVoiceOrbLevels(session.getPlaybackAnalyser);
 
   const isDisabled = resourceStatus !== 'completed';
   const isActive = session.state === 'active' || session.state === 'connecting';

@@ -85,9 +85,9 @@ export function VoiceTeachFlow({
     conceptForTeach: { id: conceptId, name: conceptName, definition: conceptDefinition },
   });
 
-  const { state, tutorState, error, elapsed, result, transcript, stream, getPlaybackAnalyser } = session;
+  const { state, tutorState, error, elapsed, result, transcript, getPlaybackAnalyser } = session;
   const teachResult = result?.mode === 'teach' ? result.teachResult : null;
-  const levels = useVoiceOrbLevels(stream, getPlaybackAnalyser);
+  const levels = useVoiceOrbLevels(getPlaybackAnalyser);
 
   const handleDisconnect = useCallback(() => {
     session.stop();

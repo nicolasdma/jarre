@@ -36,7 +36,7 @@ function VoiceSessionContent({
     debateTopic,
   });
 
-  const levels = useVoiceOrbLevels(session.stream, session.getPlaybackAnalyser);
+  const levels = useVoiceOrbLevels(session.getPlaybackAnalyser);
 
   useEffect(() => {
     if (!autoStarted.current) {

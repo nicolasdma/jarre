@@ -49,7 +49,7 @@ describe('OrbSimulation', () => {
     expect(sim.frame.scale).toBeGreaterThan(0.95);
   });
 
-  it('reacts to the AI voice while speaking, more than to the person', () => {
+  it('reacts to the AI voice while speaking, never to the person', () => {
     const speaking = new OrbSimulation('speaking');
     run(speaking, 2);
     const quiet = speaking.frame.scale;
@@ -80,11 +80,21 @@ describe('OrbSimulation', () => {
     }
   });
 
-  it('reacts to the person while listening', () => {
-    const sim = new OrbSimulation('listening');
-    run(sim, 2);
-    run(sim, 0.1, { input: 0.8, output: 0, low: 0.4, mid: 0.4, high: 0.2 });
-    expect(sim.frame.energy).toBeGreaterThan(0.4);
+  it('never follows the person: listening with or without their voice looks the same', () => {
+    const silent = new OrbSimulation('listening');
+    const talking = new OrbSimulation('listening');
+    run(silent, 2);
+    run(talking, 2);
+    const person: OrbLevels = { input: 0.8, output: 0, low: 0.4, mid: 0.4, high: 0.2 };
+    for (let phrase = 0; phrase < 3; phrase++) {
+      run(silent, 0.5);
+      run(talking, 0.5, person);
+      expect(talking.frame.energy).toBe(0);
+      expect(talking.frame.scale).toBeCloseTo(silent.frame.scale, 6);
+      expect(talking.frame.flow).toBeCloseTo(silent.frame.flow, 6);
+      run(silent, 0.5);
+      run(talking, 0.5);
+    }
   });
 
   it('thinking ignores audio and twists inside', () => {
