@@ -154,6 +154,21 @@ describe('POST /api/webhooks/lemonsqueezy', () => {
     expect((await lemonWebhook(lemonRequest({ meta: { event_name: 'x', webhook_id: 'w' } }))).status).toBe(400);
   });
 
+  it('keys an event on its signed body, not on webhook_id: one webhook\'s events are all processed, a retry is not', async () => {
+    const { data, processed } = serviceData();
+    session.service = data;
+    // Every event a configured webhook sends carries its webhook_id.
+    const created = lemonEvent('same-webhook', 'subscription_created', { customer_id: 77, status: 'active' }, { user_id: FAKE_USER.id });
+    const cancelled = lemonEvent('same-webhook', 'subscription_cancelled', { customer_id: 77, status: 'cancelled' }, { user_id: FAKE_USER.id });
+    expect(await (await lemonWebhook(lemonRequest(created))).json()).toEqual({ received: true });
+    expect(await (await lemonWebhook(lemonRequest(cancelled))).json()).toEqual({ received: true });
+    // The retry of an event resends it as it was.
+    expect(await (await lemonWebhook(lemonRequest(cancelled))).json()).toEqual({ received: true, deduplicated: true });
+    expect(processed.map((p) => p.update?.patch.subscription_status)).toEqual(['active', 'canceled']);
+    expect(new Set(processed.map((p) => p.event_id)).size).toBe(2);
+    expect(processed.every((p) => /^body-sha256:[0-9a-f]{64}$/.test(p.event_id))).toBe(true);
+  });
+
   it('maps events by user id or customer id, and a repeat is deduplicated', async () => {
     const { data, processed } = serviceData();
     session.service = data;
@@ -163,7 +178,7 @@ describe('POST /api/webhooks/lemonsqueezy', () => {
     await lemonWebhook(lemonRequest(lemonEvent('w2', 'subscription_payment_failed', { customer_id: 77, status: 'active' })));
     await lemonWebhook(lemonRequest(lemonEvent('w3', 'subscription_expired', { status: 'expired' })));
     await lemonWebhook(lemonRequest(lemonEvent('w4', 'order_created', { customer_id: 77 })));
-    expect(processed.map((p) => [p.event_id, p.update])).toEqual([
+    expect(processed.map((p, i) => [`w${i + 1}`, p.update])).toEqual([
       [
         'w1',
         {
