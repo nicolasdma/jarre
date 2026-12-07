@@ -9,7 +9,7 @@
  * Shared file: the signature is fixed after phase 0 (plan 3.7).
  */
 
-import type { MutationCtx } from '../_generated/server';
+import type { MutationCtx, QueryCtx } from '../_generated/server';
 import { getRow, insertRow, nowIso, patchRow } from '../lib/rows';
 
 /** Same shape the RPC returned (src/types: XPResult). */
@@ -111,4 +111,33 @@ export async function awardXp(
     streakMilestone,
     xpAwarded: amount,
   };
+}
+
+/**
+ * Whether the user already got XP from `source` for `source_id`, at or after
+ * `since` (an ISO instant; '' for ever). The user-facing mutations award XP
+ * by rule, never by the caller's word: the amount is a constant of
+ * src/lib/constants.ts, and this read is what keeps an action from paying
+ * twice (a section once ever, a review item once a day, an evaluation once a
+ * resource a day, a teach session once).
+ */
+export async function awardedSince(
+  ctx: Pick<QueryCtx, 'db'>,
+  user_id: string,
+  source: string,
+  source_id: string,
+  since = '',
+): Promise<boolean> {
+  const found = await ctx.db
+    .query('xp_events')
+    .withIndex('by_user_source', (q) =>
+      q.eq('user_id', user_id).eq('source', source).eq('source_id', source_id).gte('created_at', since),
+    )
+    .first();
+  return found !== null;
+}
+
+/** The start of today (UTC), as the ISO text `created_at` holds. */
+export function startOfTodayUtc(): string {
+  return `${nowIso().slice(0, 10)}T00:00:00.000Z`;
 }

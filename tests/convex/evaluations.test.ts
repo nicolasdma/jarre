@@ -114,8 +114,17 @@ describe('evaluations.save', () => {
     await owner.mutation(api.evaluations.save, evaluation());
     // reliability is at 1 now: a second 0 → 1 does not apply, nor does a 1 → 3 jump.
     const again = await owner.mutation(api.evaluations.save, evaluation({
+      questions: [
+        ...evaluation().questions,
+        {
+          concept_id: 'reliability',
+          type: 'tradeoff' as const,
+          question: 'Trade it off',
+          response: { user_answer: 'Cost', is_correct: true, score: 95, feedback: 'Sharp' },
+        },
+      ],
       mastery: [
-        { concept_id: 'reliability', from: '0', to: '1', score: 95 },
+        { concept_id: 'reliability', from: '0', to: '1', score: 90 },
         { concept_id: 'reliability', from: '1', to: '3', score: 95 },
       ],
       touch: [],
@@ -158,6 +167,57 @@ describe('evaluations.save', () => {
       ...(await ctx.db.query('concept_progress').collect()).map((p) => p.user_id),
     ]);
     expect(new Set(owners)).toEqual(new Set([GUEST.id]));
+  });
+
+  it('refuses a mastery change no saved answer backs, before writing: a forged score buys no level', async () => {
+    const { t, owner } = await setup();
+    const forged = [
+      // A score no answer has.
+      { mastery: [{ concept_id: 'reliability', from: '0' as const, to: '1' as const, score: 100 }] },
+      // The answer about scalability scored 40: under LEVEL_1_SCORE.
+      { mastery: [{ concept_id: 'scalability', from: '0' as const, to: '1' as const, score: 40 }] },
+      // Level 3 needs a tradeoff or error-detection answer; level 4 never comes from an evaluation.
+      { mastery: [{ concept_id: 'reliability', from: '2' as const, to: '3' as const, score: 90 }] },
+      { mastery: [{ concept_id: 'reliability', from: '3' as const, to: '4' as const, score: 90 }] },
+      // A concept no question evaluated.
+      { mastery: [], touch: ['someone-elses-concept'] },
+    ];
+    for (const overrides of forged) {
+      expect(await errorCode(owner.mutation(api.evaluations.save, evaluation(overrides)))).toBe('invalid');
+    }
+    expect(await t.run((ctx) => ctx.db.query('evaluations').collect())).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.query('concept_progress').collect())).toHaveLength(0);
+    expect((await owner.query(api.account.profile, {})).total_xp).toBe(0);
+  });
+
+  it('clamps scores and caps the overall at the best answer: a claimed 1000 is not a high score', async () => {
+    const { t, owner } = await setup();
+    const saved = await owner.mutation(api.evaluations.save, evaluation({
+      overall_score: 1000,
+      questions: [{
+        concept_id: 'scalability',
+        type: 'scenario' as const,
+        question: 'Scale this',
+        response: { user_answer: 'Shard', is_correct: false, score: 40, feedback: 'Thin' },
+      }],
+      mastery: [],
+      touch: ['scalability'],
+    }));
+    const stored = await t.run(async (ctx) => ctx.db.query('evaluations').withIndex('by_id_key', (q) => q.eq('id', saved.evaluation_id)).unique());
+    expect(stored?.overall_score).toBe(40);
+    const events = await t.run((ctx) => ctx.db.query('xp_events').collect());
+    expect(events.map((e) => e.source)).toEqual(['evaluation_complete']);
+  });
+
+  it('pays the first evaluation of a resource each day only; another user\'s does not count', async () => {
+    const { t, owner, guest } = await setup();
+    expect((await owner.mutation(api.evaluations.save, evaluation())).xp?.xpAwarded).toBe(25);
+    const second = await owner.mutation(api.evaluations.save, evaluation({ mastery: [], touch: [] }));
+    expect(second.xp).toBeNull();
+    expect((await guest.mutation(api.evaluations.save, evaluation())).xp?.xpAwarded).toBe(25);
+    const owners = await t.run((ctx) => ctx.db.query('xp_events').collect());
+    expect(owners.filter((e) => e.user_id === OWNER.id).map((e) => e.xp_amount)).toEqual([25, 15]);
+    expect((await owner.query(api.account.profile, {})).total_xp).toBe(40);
   });
 
   it('refuses a voice session of another user, and one that does not exist, writing nothing', async () => {

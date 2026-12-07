@@ -33,7 +33,7 @@ import { serviceMutation, serviceQuery, userMutation, userQuery } from './lib/fu
 import { getRow, insertRow, nowIso, patchRow, toRow } from './lib/rows';
 import { conceptProgressOf, setConceptLevel } from './model/mastery';
 import { recordVoiceSeconds } from './model/usage';
-import { awardXp } from './model/xp';
+import { awardedSince, awardXp } from './model/xp';
 import { masteryLevel, nullable } from './tables/validators';
 import { allMemoryOf, lessonEvidenceOf, memoryRowsOf, mergeMemory } from './tutorMemory';
 import { XP_REWARDS } from '../src/lib/constants';
@@ -42,6 +42,8 @@ type ReadCtx = Pick<QueryCtx, 'db'>;
 type WriteCtx = Pick<MutationCtx, 'db'>;
 type Session = Doc<'voice_sessions'>;
 
+/** What one scoring may add to a concept's memory: a model's list, trimmed. */
+const MAX_MEMORY_ITEMS = 20;
 /** One ingest request carries at most this many transcript rows. */
 export const MAX_TRANSCRIPT_ROWS = 100;
 /** A session with nothing new for this long is over (the tab was closed or crashed). */
@@ -419,14 +421,23 @@ export const scoringInput = userQuery({
   },
 });
 
+/** A teach session is scored only with at least this many turns of the learner (the route's MIN_USER_TURNS). */
+export const MIN_TEACH_USER_TURNS = 3;
+
 /**
  * Everything a scored teach session writes, all or nothing: the mastery
  * advance (with its history entry and its XP) when the score earned one, what
  * the scoring found for the learner's memory, and the XP of the session.
  * Returns the last XP award, which includes the earlier one.
  *
- * The level only moves up: an advance the stored level already reached is
- * skipped (two requests scoring the same session).
+ * The server decides what it can: a teach session only ever moves a concept
+ * from 3 to 4 (src/lib/mastery.ts `computeNewLevelFromTeaching`), so
+ * `advance_to` is '4' or null, and it applies only when the stored level is
+ * 3; the session must be the user's and hold at least MIN_TEACH_USER_TURNS
+ * turns of the learner; the amounts are XP_REWARDS constants, and the
+ * session's XP is paid once per session (scoring it again pays nothing). What
+ * it cannot check is the score itself, which comes from a model call in Next:
+ * a user calling this directly can claim the 3→4 step for a concept at 3.
  */
 export const saveTeachResult = userMutation({
   args: {
@@ -439,11 +450,20 @@ export const saveTeachResult = userMutation({
     const user_id = ctx.user.id;
     await ownRow(ctx, 'voice_sessions', session_id, ctx.user);
     if (!(await getRow(ctx, 'concepts', concept_id))) fail('not_found', `concept ${concept_id}`);
+    if (advance_to !== null && advance_to !== '4') fail('invalid', 'a teach session only advances a concept to level 4');
+    const learnerTurns = (
+      await ctx.db
+        .query('voice_transcripts')
+        .withIndex('by_session_time', (q) => q.eq('session_id', session_id))
+        .filter((q) => q.eq(q.field('role'), 'user'))
+        .take(MIN_TEACH_USER_TURNS)
+    ).length;
+    if (learnerTurns < MIN_TEACH_USER_TURNS) fail('invalid', `a teach session needs ${MIN_TEACH_USER_TURNS} turns of the learner`);
 
     let advanced = false;
     if (advance_to !== null) {
       const current = (await conceptProgressOf(ctx, user_id, concept_id))?.level ?? '0';
-      if (Number(advance_to) > Number(current)) {
+      if (current === '3') {
         await setConceptLevel(
           ctx,
           user_id,
@@ -456,8 +476,17 @@ export const saveTeachResult = userMutation({
         advanced = true;
       }
     }
-    if (memory) await mergeMemory(ctx, user_id, { concept_id, ...memory, escalation_level: 'teach' });
-    const xp = await awardXp(ctx, user_id, XP_REWARDS.VOICE_EVAL_COMPLETE, 'teach_session_complete', session_id);
+    if (memory) {
+      await mergeMemory(ctx, user_id, {
+        concept_id,
+        misconceptions: memory.misconceptions.slice(0, MAX_MEMORY_ITEMS),
+        strengths: memory.strengths.slice(0, MAX_MEMORY_ITEMS),
+        escalation_level: 'teach',
+      });
+    }
+    const xp = (await awardedSince(ctx, user_id, 'teach_session_complete', session_id))
+      ? null
+      : await awardXp(ctx, user_id, XP_REWARDS.VOICE_EVAL_COMPLETE, 'teach_session_complete', session_id);
     return { advanced, xp };
   },
 });

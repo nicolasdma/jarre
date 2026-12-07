@@ -487,9 +487,16 @@ describe('scoring a session', () => {
     expect(await errorCode(outsider.query(api.voice.scoringInput, { session_id: id }))).toBe('forbidden');
   });
 
+  /** A session of the caller with three turns of the learner: enough to be scored. */
+  async function taughtSession(t: TestConvex, caller: Caller, user_id: string) {
+    const id = await startSession(caller);
+    await t.mutation(api.voice.appendTranscript, { ...service, session_id: id, user_id, rows: [line(1), line(2), line(3)] });
+    return id;
+  }
+
   it('saveTeachResult: the advance, its history and XP, the memory and the session XP', async () => {
     const { t, owner } = await setup();
-    const id = await startSession(owner);
+    const id = await taughtSession(t, owner, OWNER.id);
     await t.run(async (ctx) => {
       await insertRow(ctx, 'concept_progress', { user_id: OWNER.id, concept_id: 'c-one', level: '3' });
     });
@@ -516,15 +523,36 @@ describe('scoring a session', () => {
       { user_id: OWNER.id, concept_id: 'c-one', misconceptions: ['a made-up misconception'], escalation_level: 'teach' },
     ]);
 
-    // Scored again: the level is already there, only the session XP is added.
+    // Scored again: the level is already there, and the session has already paid.
+    const total = result.xp?.totalXp;
     const again = await owner.mutation(api.voice.saveTeachResult, { session_id: id, concept_id: 'c-one', advance_to: '4', memory: null });
-    expect(again.advanced).toBe(false);
+    expect(again).toEqual({ advanced: false, xp: null });
     expect(await t.run(async (ctx) => (await ctx.db.query('mastery_history').collect()).length)).toBe(1);
+    expect((await owner.query(api.account.profile, {})).total_xp).toBe(total);
+  });
+
+  it('saveTeachResult: the server decides the step, not the caller', async () => {
+    const { t, owner } = await setup();
+    const id = await taughtSession(t, owner, OWNER.id);
+    // Any target but 4 is refused, whatever the stored level.
+    for (const advance_to of ['1', '2', '3'] as const) {
+      expect(await errorCode(owner.mutation(api.voice.saveTeachResult, { session_id: id, concept_id: 'c-one', advance_to, memory: null }))).toBe('invalid');
+    }
+    // 4 from a level other than 3 does not move it.
+    const fromZero = await owner.mutation(api.voice.saveTeachResult, { session_id: id, concept_id: 'c-one', advance_to: '4', memory: null });
+    expect(fromZero.advanced).toBe(false);
+    expect(await t.run((ctx) => ctx.db.query('concept_progress').collect())).toEqual([]);
+    // A session without three turns of the learner is not scored.
+    const short = await startSession(owner);
+    await t.mutation(api.voice.appendTranscript, { ...service, session_id: short, user_id: OWNER.id, rows: [line(1), line(2, 'model'), line(3, 'model')] });
+    expect(await errorCode(owner.mutation(api.voice.saveTeachResult, { session_id: short, concept_id: 'c-one', advance_to: null, memory: null }))).toBe('invalid');
+    const sources = (await t.run((ctx) => ctx.db.query('xp_events').collect())).map((e) => [e.source, e.source_id]);
+    expect(sources).toEqual([['teach_session_complete', id]]);
   });
 
   it('saveTeachResult writes nothing for someone else\'s session, an unknown concept, or no session', async () => {
     const { t, owner, guest, anonymous, outsider } = await setup();
-    const id = await startSession(owner);
+    const id = await taughtSession(t, owner, OWNER.id);
     const args = { session_id: id, concept_id: 'c-one', advance_to: '4' as const, memory: { misconceptions: ['x'], strengths: [] } };
     expect(await errorCode(guest.mutation(api.voice.saveTeachResult, args))).toBe('not_found');
     expect(await errorCode(owner.mutation(api.voice.saveTeachResult, { ...args, concept_id: 'nope' }))).toBe('not_found');

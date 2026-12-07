@@ -13,8 +13,7 @@ import {
 import { scoreToRating, deriveFromRubric } from '@/lib/review-scoring';
 import { nextSchedule, type StoredSchedule } from '@/lib/review/apply-schedule';
 import { getRubricForQuestionType } from '@/lib/llm/rubrics';
-import { MICRO_TEST_THRESHOLD } from '@/lib/mastery';
-import { XP_REWARDS, TOKEN_BUDGETS } from '@/lib/constants';
+import { TOKEN_BUDGETS } from '@/lib/constants';
 import { logTokenUsage } from '@/lib/token-usage';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import type { DataAccess } from '@/data';
@@ -29,14 +28,13 @@ interface GradedReview {
   rating: ReviewRating;
   isCorrect: boolean;
   confidenceLevel?: number | null;
-  /** XP for a right answer (null when wrong). */
-  xp: { amount: number; source: string } | null;
 }
 
 /**
  * The FSRS step computed here (src/lib/review/apply-schedule.ts) and stored
- * in one mutation with the XP and, for a question answered right, the
- * micro-test mastery step (which awards its own XP).
+ * in one mutation. The backend decides the XP and, for a question answered
+ * right, the micro-test mastery step (which awards its own XP), from the
+ * item and its constants (convex/review.ts `applyResult`).
  */
 async function storeReview(data: DataAccess, review: GradedReview) {
   const next = nextSchedule(review.schedule, {
@@ -52,11 +50,6 @@ async function storeReview(data: DataAccess, review: GradedReview) {
     itemType: review.itemType,
     itemId: review.itemId,
     columns: next.columns,
-    xp: review.xp,
-    mastery:
-      review.itemType === 'question' && review.isCorrect
-        ? { threshold: MICRO_TEST_THRESHOLD, xpAmount: XP_REWARDS.MASTERY_ADVANCE }
-        : null,
   });
   return { nextReviewAt: next.nextReviewAt, intervalDays: next.intervalDays, ...stored };
 }
@@ -135,7 +128,6 @@ export const POST = withAuth(async (request, { data, user, byokKeys }) => {
         rating,
         isCorrect,
         confidenceLevel,
-        xp: isCorrect ? { amount: XP_REWARDS.REVIEW_CORRECT, source: 'review_correct' } : null,
       });
       const xpResult = smResult.xp;
 
@@ -260,7 +252,6 @@ export const POST = withAuth(async (request, { data, user, byokKeys }) => {
       rating,
       isCorrect,
       confidenceLevel,
-      xp: isCorrect ? { amount: XP_REWARDS.REVIEW_CORRECT_OPEN, source: 'review_correct_open' } : null,
     });
     const xpResult = smResult.xp;
 
@@ -392,7 +383,6 @@ async function handleConceptCardSubmit({
     schedule,
     rating,
     isCorrect,
-    xp: isCorrect ? { amount: XP_REWARDS.REVIEW_CORRECT, source: 'review_correct' } : null,
   });
   const xpResult = scheduleResult.xp;
 

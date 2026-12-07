@@ -24,6 +24,16 @@ async function seedProjects(t: TestConvex) {
   });
 }
 
+/** The lesson LEARN saves to: a base resource with three sections, and a private one of the guest. */
+async function seedLessons(t: TestConvex) {
+  await t.run(async (ctx) => {
+    await insertRow(ctx, 'resources', { id: 'ddia-ch1', title: 'DDIA 1', type: 'book', phase: '1', section_count: 3 });
+    await insertRow(ctx, 'resources', {
+      id: 'guest-own', title: 'Guest private', type: 'book', phase: '1', section_count: 3, created_by: GUEST.id,
+    });
+  });
+}
+
 const LEARN = {
   resource_id: 'ddia-ch1',
   current_step: 'learn',
@@ -36,6 +46,7 @@ const LEARN = {
 describe('progress.learn and saveLearn', () => {
   it('saves, reads back, updates in place, and pays XP once per newly completed section', async () => {
     const { t, owner } = await harness();
+    await seedLessons(t);
     expect(await owner.query(api.progress.learn, { resource_id: 'ddia-ch1' })).toBeNull();
 
     await owner.mutation(api.progress.saveLearn, LEARN);
@@ -56,8 +67,34 @@ describe('progress.learn and saveLearn', () => {
     ]);
   });
 
+  it('a section pays once ever: clearing and re-sending the list, or an index outside the lesson, pays nothing', async () => {
+    const { t, owner, guest } = await harness();
+    await seedLessons(t);
+    await owner.mutation(api.progress.saveLearn, { ...LEARN, completed_sections: [0, 1, 2] });
+    for (let i = 0; i < 3; i++) {
+      await owner.mutation(api.progress.saveLearn, { ...LEARN, completed_sections: [] });
+      await owner.mutation(api.progress.saveLearn, { ...LEARN, completed_sections: [0, 1, 2] });
+    }
+    await owner.mutation(api.progress.saveLearn, { ...LEARN, completed_sections: [3, 99, -1, 1.5] });
+    expect((await owner.query(api.account.profile, {})).total_xp).toBe(30);
+    // The guest's sections are the guest's: the owner's awards do not block them.
+    await guest.mutation(api.progress.saveLearn, { ...LEARN, completed_sections: [0] });
+    expect((await guest.query(api.account.profile, {})).total_xp).toBe(10);
+    const events = await t.run((ctx) => ctx.db.query('xp_events').collect());
+    expect(events.filter((e) => e.user_id === OWNER.id).map((e) => e.source_id)).toEqual(['ddia-ch1:0', 'ddia-ch1:1', 'ddia-ch1:2']);
+  });
+
+  it('refuses a lesson the user may not read, and one that does not exist', async () => {
+    const { t, owner } = await harness();
+    await seedLessons(t);
+    expect(await errorCode(owner.mutation(api.progress.saveLearn, { ...LEARN, resource_id: 'guest-own' }))).toBe('not_found');
+    expect(await errorCode(owner.mutation(api.progress.saveLearn, { ...LEARN, resource_id: 'nope' }))).toBe('not_found');
+    expect(await t.run((ctx) => ctx.db.query('xp_events').collect())).toEqual([]);
+  });
+
   it('keeps each user\'s progress apart', async () => {
-    const { owner, guest } = await harness();
+    const { t, owner, guest } = await harness();
+    await seedLessons(t);
     await owner.mutation(api.progress.saveLearn, LEARN);
     expect(await guest.query(api.progress.learn, { resource_id: 'ddia-ch1' })).toBeNull();
     await guest.mutation(api.progress.saveLearn, { ...LEARN, active_section: 5 });
@@ -179,6 +216,35 @@ describe('progress.projectLevels and setProjectStatus', () => {
     expect(await owner.mutation(api.progress.setProjectStatus, { project_id: 'nope', status: 'completed', advance: [] })).toBeNull();
   });
 
+  it('applies only the project rule: completed, a concept of the project, 1 to 2; a forged change moves nothing', async () => {
+    const { t, owner } = await harness();
+    await seedProjects(t);
+    await t.run(async (ctx) => {
+      await insertRow(ctx, 'concepts', { id: 'unrelated', name: 'Unrelated', slug: 'unrelated', canonical_definition: 'U.', phase: '2' });
+      for (const [concept_id, level] of [['replication', '1'], ['partitioning', '2'], ['unrelated', '1']] as const) {
+        await insertRow(ctx, 'concept_progress', { user_id: OWNER.id, concept_id, level });
+      }
+    });
+    const forged = await owner.mutation(api.progress.setProjectStatus, {
+      project_id: 'p-2',
+      status: 'in_progress',
+      advance: [{ concept_id: 'replication', from: '1', to: '2' }],
+    });
+    expect(forged).toEqual({ advanced: [] });
+    const done = await owner.mutation(api.progress.setProjectStatus, {
+      project_id: 'p-2',
+      status: 'completed',
+      advance: [
+        { concept_id: 'unrelated', from: '1', to: '2' },
+        { concept_id: 'partitioning', from: '2', to: '3' },
+        { concept_id: 'replication', from: '1', to: '2' },
+      ],
+    });
+    expect(done).toEqual({ advanced: ['replication'] });
+    const levels = await t.run(async (ctx) => (await ctx.db.query('concept_progress').collect()).map((p) => [p.concept_id, p.level]).sort());
+    expect(levels).toEqual([['partitioning', '2'], ['replication', '2'], ['unrelated', '1']]);
+  });
+
   it('reads and advances only the caller\'s levels', async () => {
     const { t, owner } = await harness();
     await seedProjects(t);
@@ -210,6 +276,7 @@ describe('data.progress on Convex (port, adapter and functions together)', () =>
   it('every method reaches its function', async () => {
     const h = await harness();
     await seedProjects(h.t);
+    await seedLessons(h.t);
     process.env.JARRE_SERVICE_KEY = SERVICE_KEY;
     const transport: Transport = {
       query: (ref, args) => h.owner.query(ref, args as never),
