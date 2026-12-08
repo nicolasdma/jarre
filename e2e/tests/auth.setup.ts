@@ -40,7 +40,8 @@ test('open mode: no session lands signed in as the owner', async ({ page, walk }
     expect(response?.status()).toBe(200);
     expect(response?.request().redirectedFrom()).toBeNull();
     expect(new URL(page.url()).pathname).toBe('/profile');
-    await expect(page.getByText(env.E2E_USER_EMAIL, { exact: true })).toBeVisible({ timeout: 30_000 });
+    // The profile page shows the email in more than one place.
+    await expect(page.getByText(env.E2E_USER_EMAIL, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   });
   await walk.step('open mode: the session is two httpOnly cookies, and the secret is nowhere in the page', async () => {
     const cookies = (await page.context().cookies()).filter((c) => c.name.startsWith('__convexAuth'));
@@ -48,7 +49,8 @@ test('open mode: no session lands signed in as the owner', async ({ page, walk }
     for (const cookie of cookies) expect(cookie.httpOnly).toBe(true);
     expect(await page.content()).not.toContain(env.JARRE_OPEN_SIGNIN_SECRET);
     // The session works for the API the pages call.
-    expect((await page.request.get('/api/review/due')).status()).toBe(200);
+    // (Asked from the page: Playwright's own request context does not send a Secure cookie over http.)
+    expect(await page.evaluate(async () => (await fetch('/api/review/due')).status)).toBe(200);
   });
   await walk.step('open mode: /login goes home and nothing offers to sign out', async () => {
     await page.goto('/login');
