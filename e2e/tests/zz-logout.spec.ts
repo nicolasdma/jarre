@@ -3,13 +3,15 @@
  * own (minted like auth.setup.ts does), so signing out never touches the
  * session the other flows saved.
  */
-import { loadE2eEnv } from '../lib/env.mjs';
+import { e2eAuthMode, loadE2eEnv } from '../lib/env.mjs';
 import { mintSession, sessionCookies } from '../lib/convex.mjs';
 import { expect, expectNoBrokenSteps, test } from './harness';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('logout', async ({ page, walk }) => {
+  // Open mode has no login to go back to and shows no sign-out (auth.setup.ts covers it).
+  test.skip(e2eAuthMode() === 'open', 'google mode only: E2E_AUTH_MODE=google npm run e2e:local');
   const env = loadE2eEnv();
   await walk.step('logout: fresh session', async () => {
     await page.context().addCookies(sessionCookies(mintSession(env.E2E_PROFILE_DOC_ID)));

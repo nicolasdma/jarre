@@ -34,6 +34,9 @@ type Env = {
   readonly AUTH_GOOGLE_CLIENT_ID: string;
   readonly AUTH_GOOGLE_CLIENT_SECRET: string;
   readonly JARRE_ALLOW_SIGNUP: string | undefined;
+  readonly JARRE_AUTH_MODE: string | undefined;
+  readonly JARRE_OPEN_SIGNIN_SECRET: string | undefined;
+  readonly JARRE_OWNER_ID: string | undefined;
   readonly JARRE_SERVICE_KEY: string;
   readonly SITE_URL: string | undefined;
 };

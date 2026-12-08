@@ -28,7 +28,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { E2E_HOME, REPO, parseEnvFile } from './env.mjs';
+import { E2E_HOME, REPO, e2eAuthMode, parseEnvFile } from './env.mjs';
 
 export const CONVEX_CLOUD_PORT = 3230;
 export const CONVEX_SITE_PORT = 3231;
@@ -216,11 +216,15 @@ export async function ensureBackend(env) {
 }
 
 /** The deployment's env (convex/convex.config.ts) for this harness: all local test values. */
-export function backendEnv({ serviceKey, userId, appOrigin }) {
+export function backendEnv({ serviceKey, openSecret, userId, appOrigin }) {
   return {
     JARRE_SERVICE_KEY: serviceKey,
     ALLOWED_USER_IDS: userId,
     SITE_URL: appOrigin,
+    // Open mode (the app's default): the owner is the test user, and only the harness app holds the secret.
+    JARRE_AUTH_MODE: e2eAuthMode(),
+    JARRE_OPEN_SIGNIN_SECRET: openSecret,
+    JARRE_OWNER_ID: userId,
     // Required by convex/convex.config.ts; never used: the harness does not sign in with Google.
     AUTH_GOOGLE_CLIENT_ID: 'e2e-unused',
     AUTH_GOOGLE_CLIENT_SECRET: 'e2e-unused',

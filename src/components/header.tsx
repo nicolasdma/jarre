@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import Link from 'next/link';
 import { getProfile, getSession } from '@/auth/session';
+import { authMode } from '@/lib/auth-mode';
 import { LogoutButton } from '@/components/logout-button';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { MobileNav } from '@/components/mobile-nav';
@@ -41,6 +42,8 @@ export function preloadHeader(): void {
 
 export async function Header({ currentPage }: HeaderProps) {
   const { user, lang, dueCount, streakDays, totalXp, xpLevel } = await getHeaderData();
+  // Open mode has no login to go back to: signing out would only sign the next page in again.
+  const canSignOut = authMode() !== 'open';
 
   return (
     <ScrollHeader>
@@ -117,7 +120,7 @@ export async function Header({ currentPage }: HeaderProps) {
                   </span>
                 </Link>
                 <ThemeToggle />
-                <LogoutButton label={t('nav.logout', lang)} />
+                {canSignOut && <LogoutButton label={t('nav.logout', lang)} />}
               </>
             ) : (
               <>
@@ -151,7 +154,7 @@ export async function Header({ currentPage }: HeaderProps) {
               totalXp={totalXp}
               xpLevel={xpLevel}
               isAuthenticated={!!user}
-              logoutLabel={t('nav.logout', lang)}
+              logoutLabel={canSignOut ? t('nav.logout', lang) : ''}
             />
           ) : (
             <MobileNav

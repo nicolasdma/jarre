@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
-import { APP_PORT, E2E_DIR, REPO, loadE2eEnv } from '../lib/env.mjs';
+import { APP_PORT, E2E_DIR, REPO, e2eAuthMode, loadE2eEnv } from '../lib/env.mjs';
 import { backendEnv, clearTables, ensureBackend, inlineQuery } from '../lib/convex.mjs';
 import { APP_DIR, BASE_URL, buildApp, isUp, startServer, stopServer, syncApp } from '../lib/server.mjs';
 
@@ -29,7 +29,8 @@ const opt = (f, d) => {
 
 const env = loadE2eEnv();
 // Same code and env as the last run: reused as it is; otherwise pushed again (a few seconds).
-await ensureBackend(backendEnv({ serviceKey: env.JARRE_SERVICE_KEY, userId: env.E2E_USER_ID, appOrigin: `http://127.0.0.1:${APP_PORT}` }));
+await ensureBackend(backendEnv({ serviceKey: env.JARRE_SERVICE_KEY, openSecret: env.JARRE_OPEN_SIGNIN_SECRET, userId: env.E2E_USER_ID, appOrigin: `http://127.0.0.1:${APP_PORT}` }));
+console.log(`auth mode: ${e2eAuthMode()}`);
 
 console.log(`load average: ${os.loadavg().map((n) => n.toFixed(1)).join(' ')} (${os.cpus().length} cpus)`);
 if (!(has('--reuse-server') && (await isUp()))) {

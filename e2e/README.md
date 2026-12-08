@@ -43,6 +43,19 @@ Output:
 | Browser calls to Gemini Live, YouTube, CDNs, Google sign-in | Chrome runs with `--host-resolver-rules` that resolve only loopback. The Gemini Live socket is answered by `routeWebSocket` (setup completes, nothing is said). Web Speech is a fake recognizer. Blocked requests are listed per step as `blockedExternal`, not as failures. |
 | The owner's dev server, other harnesses | The harness uses port 3117 and refuses 3005 (the owner's `next dev`). Not 3107: `scripts/perf/measure-learn.mjs` serves there, and a run on 2026-11-18 lost its server mid-walk while sharing it. It never builds in the repo's `.next`. |
 
+## Auth mode
+
+The harness runs the app as it ships: **open mode** (`JARRE_AUTH_MODE=open`,
+`src/lib/auth-mode.ts`), with the test user as the owner and a random
+`JARRE_OPEN_SIGNIN_SECRET` that only the local backend and the harness app
+hold (`.env.e2e.local`). `auth.setup.ts` has the test of the mode itself: a
+browser with no cookies opens `/profile`, is served at once as the test user,
+gets the two httpOnly session cookies, and `/login` sends it home. The logout
+spec is skipped: open mode has no sign-out.
+
+`E2E_AUTH_MODE=google npm run e2e:local` runs the same walk with the Google
+login on (no session without `mintSession`), the logout spec included.
+
 ## The test user and its sign-in (test only)
 
 `e2e:up` creates the test user with the app's own `users:createUser`, the

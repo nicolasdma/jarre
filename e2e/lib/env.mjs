@@ -64,7 +64,7 @@ export function loadE2eEnv() {
   if (!existsSync(ENV_FILE)) throw new Error(`${ENV_FILE} is missing: run \`npm run e2e:up\` first.`);
   const env = parseEnvFile(ENV_FILE);
   assertLocalConvex(env.NEXT_PUBLIC_CONVEX_URL);
-  for (const key of ['JARRE_SERVICE_KEY', 'E2E_USER_EMAIL', 'E2E_USER_ID', 'E2E_PROFILE_DOC_ID']) {
+  for (const key of ['JARRE_SERVICE_KEY', 'JARRE_OPEN_SIGNIN_SECRET', 'E2E_USER_EMAIL', 'E2E_USER_ID', 'E2E_PROFILE_DOC_ID']) {
     if (!env[key]) throw new Error(`${ENV_FILE}: ${key} is missing: run \`npm run e2e:up\`.`);
   }
   return env;
@@ -98,11 +98,24 @@ export const SECRET_VARS = [
   'CONVEX_SELF_HOSTED_URL',
   'CONVEX_SELF_HOSTED_ADMIN_KEY',
   'JARRE_SERVICE_KEY',
+  'JARRE_AUTH_MODE',
+  'JARRE_OPEN_SIGNIN_SECRET',
+  'JARRE_OWNER_ID',
   'AUTH_GOOGLE_CLIENT_ID',
   'AUTH_GOOGLE_CLIENT_SECRET',
 ];
 
 export const NET_GUARD = join(E2E_DIR, 'server', 'net-guard.mjs');
+
+/**
+ * How a session appears in the harness (src/lib/auth-mode.ts): `open`, the
+ * app's default, where a page with no session gets the test user's; or
+ * `google` (`E2E_AUTH_MODE=google npm run e2e:local`), where the walk also
+ * signs out and expects the login page. Both the backend and the app get it.
+ */
+export function e2eAuthMode() {
+  return process.env.E2E_AUTH_MODE === 'google' ? 'google' : 'open';
+}
 
 /**
  * Process env for any harness child (seed, app server): local Convex, fake model keys, net guard preloaded.
@@ -117,6 +130,9 @@ export function childEnv(env, extra = {}) {
   Object.assign(out, {
     NEXT_PUBLIC_CONVEX_URL: env.NEXT_PUBLIC_CONVEX_URL,
     JARRE_SERVICE_KEY: env.JARRE_SERVICE_KEY,
+    JARRE_AUTH_MODE: e2eAuthMode(),
+    // Open mode: what the app server presents to the LOCAL backend to open the test user's session.
+    JARRE_OPEN_SIGNIN_SECRET: env.JARRE_OPEN_SIGNIN_SECRET,
     // Fake keys: every call is answered by e2e/server/net-guard.mjs, never by a provider.
     DEEPSEEK_API_KEY: 'e2e-fake-deepseek',
     GEMINI_API_KEY: 'e2e-fake-gemini',
