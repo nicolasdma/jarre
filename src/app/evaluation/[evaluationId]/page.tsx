@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { Header, preloadHeader } from '@/components/header';
@@ -78,7 +78,7 @@ function getQuestionTypeLabel(type: EvaluationType, lang: Language): string {
 
 export default async function EvaluationDetailPage({ params }: PageProps) {
   const { evaluationId } = await params;
-  const { supabase, user } = await getSession();
+  const { data, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/evaluation/${evaluationId}`);
@@ -86,41 +86,14 @@ export default async function EvaluationDetailPage({ params }: PageProps) {
 
   preloadHeader();
 
-  // One round of parallel queries: the profile (shared with the header), the
-  // evaluation, and its questions with their responses embedded (they were
-  // read one after another, the responses by the question ids).
-  const [profile, { data: evaluation, error: evalError }, { data: questions }] = await Promise.all([
-    getProfile(),
-    supabase
-      .from('evaluations')
-      .select(`
-        id,
-        user_id,
-        overall_score,
-        created_at,
-        completed_at,
-        status,
-        resource:resources(id, title, type, author)
-      `)
-      .eq('id', evaluationId)
-      .single(),
-    supabase
-      .from('evaluation_questions')
-      .select(`
-        id,
-        type,
-        question,
-        concept_id,
-        concept:concepts!evaluation_questions_concept_id_fkey(id, name),
-        evaluation_responses(question_id, user_answer, score, feedback, is_correct)
-      `)
-      .eq('evaluation_id', evaluationId)
-      .order('id', { ascending: true }),
-  ]);
+  // The profile (shared with the header) and the evaluation with its
+  // resource, questions, concept names and responses, in parallel. Someone
+  // else's evaluation does not exist for this user.
+  const [profile, detail] = await Promise.all([getProfile(), data.evaluations.get(evaluationId)]);
 
   const lang = (profile?.language || 'es') as Language;
 
-  if (evalError || !evaluation || evaluation.user_id !== user.id) {
+  if (!detail || !detail.resource) {
     return (
       <div className="min-h-screen bg-stone-50">
         <Header />
@@ -134,50 +107,29 @@ export default async function EvaluationDetailPage({ params }: PageProps) {
     );
   }
 
-  // Each question's response (the last one, as when they were read apart).
-  const responsesMap: Record<string, {
-    userAnswer: string;
-    score: number;
-    feedback: string;
-    isCorrect: boolean;
-  }> = {};
-  for (const q of questions || []) {
-    const responses = (q.evaluation_responses ?? []) as {
-      question_id: string;
-      user_answer: string;
-      score: number;
-      feedback: string;
-      is_correct: boolean;
-    }[];
-    for (const r of responses) {
-      responsesMap[r.question_id] = {
-        userAnswer: r.user_answer,
-        score: r.score,
-        feedback: r.feedback,
-        isCorrect: r.is_correct,
-      };
-    }
-  }
-
-  // Transform data
+  const { evaluation, resource, questions } = detail;
   const evalDetail: EvaluationDetail = {
     id: evaluation.id,
-    overallScore: evaluation.overall_score,
+    overallScore: evaluation.overall_score ?? 0,
     createdAt: evaluation.created_at,
-    completedAt: evaluation.completed_at,
+    completedAt: evaluation.completed_at ?? evaluation.created_at,
     status: evaluation.status,
-    resource: evaluation.resource as unknown as EvaluationDetail['resource'],
-    questions: (questions || []).map(q => {
-      const concept = q.concept as unknown as { id: string; name: string } | null;
-      return {
-        id: q.id,
-        type: q.type as EvaluationType,
-        question: q.question,
-        conceptId: q.concept_id,
-        conceptName: concept?.name || null,
-        response: responsesMap[q.id] || null,
-      };
-    }),
+    resource,
+    questions: questions.map((q) => ({
+      id: q.id,
+      type: q.type as EvaluationType,
+      question: q.question,
+      conceptId: q.concept_id,
+      conceptName: q.concept_name,
+      response: q.response
+        ? {
+            userAnswer: q.response.user_answer,
+            score: q.response.score ?? 0,
+            feedback: q.response.feedback ?? '',
+            isCorrect: q.response.is_correct ?? false,
+          }
+        : null,
+    })),
   };
 
   return (

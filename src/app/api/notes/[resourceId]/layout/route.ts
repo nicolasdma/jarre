@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
+import { errorResponse } from '@/lib/api/errors';
+import { isDataError } from '@/data/errors';
 import { createLogger } from '@/lib/logger';
 import { z } from 'zod';
 
@@ -12,9 +13,10 @@ const LayoutBodySchema = z.object({
 
 /**
  * PUT /api/notes/[resourceId]/layout
- * Save split pane position for the authenticated user and resource
+ * Save split pane position for the authenticated user and resource. Keeps the
+ * note sections and the canvas. A resource the user may not read is 404.
  */
-export const PUT = withAuth<{ resourceId: string }>(async (request, { supabase, user, params }) => {
+export const PUT = withAuth<{ resourceId: string }>(async (request, { data, params }) => {
   try {
     const { resourceId } = params;
 
@@ -29,30 +31,12 @@ export const PUT = withAuth<{ resourceId: string }>(async (request, { supabase, 
       );
     }
 
-    const { split_position } = parseResult.data;
-
-    // Upsert layout
-    const { error } = await supabase.from(TABLES.resourceNotes).upsert(
-      {
-        user_id: user.id,
-        resource_id: resourceId,
-        split_position,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,resource_id' }
-    );
-
-    if (error) {
-      log.error('Error saving layout:', error);
-      return NextResponse.json({ error: 'Failed to save layout' }, { status: 500 });
-    }
+    await data.notes.saveLayout(resourceId, parseResult.data.split_position);
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (isDataError(error) && error.code !== 'unknown') return errorResponse(error);
     log.error('Error saving layout:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to save layout' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to save layout' }, { status: 500 });
   }
 });

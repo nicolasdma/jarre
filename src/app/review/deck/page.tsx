@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import { Header, preloadHeader } from '@/components/header';
 import { SectionLabel } from '@/components/ui/section-label';

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createCheckoutUrl } from '@/lib/billing/provider';
 import { withAuth } from '@/lib/api/middleware';
 
-export const POST = withAuth(async (request, { supabase, user }) => {
+export const POST = withAuth(async (request, { data, user }) => {
   try {
     const origin = request.headers.get('origin') || '';
 
@@ -10,7 +10,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       userId: user.id,
       userEmail: user.email!,
       origin,
-      supabase,
+      data,
     });
 
     return NextResponse.json({ url });

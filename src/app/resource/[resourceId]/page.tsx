@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { StudyView } from './study-view';
 import { t, type Language } from '@/lib/translations';
-import { resourcesWithDrills } from '@/lib/lessons/drills';
 
 export async function generateMetadata({ params }: { params: Promise<{ resourceId: string }> }): Promise<Metadata> {
   const { resourceId } = await params;
@@ -20,35 +19,20 @@ interface PageProps {
 
 export default async function ResourcePage({ params }: PageProps) {
   const { resourceId } = await params;
-  const { supabase, user } = await getSession();
+  const { data, user } = await getSession();
 
   if (!user) {
     redirect(`/login?redirect=/resource/${resourceId}`);
   }
 
-  // Everything the page reads, in one round of parallel queries: the profile
-  // (language), the resource, the user's notes for it and whether it has drills.
-  const [profile, { data: resource, error: resourceError }, { data: notesData }, drillResources] =
-    await Promise.all([
-      getProfile(),
-      supabase
-        .from('resources')
-        .select('title, url, start_page, end_page')
-        .eq('id', resourceId)
-        .single(),
-      // The user's notes for this resource (canvas data and split position)
-      supabase
-        .from('resource_notes')
-        .select('canvas_data, split_position')
-        .eq('user_id', user.id)
-        .eq('resource_id', resourceId)
-        .single(),
-      resourcesWithDrills(supabase, [resourceId]),
-    ]);
+  // Everything the page reads: the profile (language, shared with the header
+  // in this render) and, in one call, the resource, the user's canvas and
+  // split position for it, and whether it has drills.
+  const [profile, page] = await Promise.all([getProfile(), data.notes.studyPage(resourceId)]);
 
   const lang = (profile?.language || 'es') as Language;
 
-  if (resourceError || !resource) {
+  if (!page) {
     return (
       <div className="flex h-screen items-center justify-center bg-stone-100">
         <div className="text-center">
@@ -61,10 +45,7 @@ export default async function ResourcePage({ params }: PageProps) {
     );
   }
 
-  const hasDrills = drillResources.has(resourceId);
-
-  const canvasData = notesData?.canvas_data ?? null;
-  const splitPosition = notesData?.split_position ?? 50;
+  const { resource, canvas_data: canvasData, split_position: splitPosition, has_drills: hasDrills } = page;
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">

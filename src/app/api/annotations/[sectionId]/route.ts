@@ -1,37 +1,31 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
+import { errorResponse } from '@/lib/api/errors';
+import { isDataError } from '@/data/errors';
 import { createLogger } from '@/lib/logger';
 
 const log = createLogger('Annotations');
 
 /**
+ * What a failed call answers: what the data layer refused keeps its status
+ * (someone else's or a missing annotation, or a missing section, is 404);
+ * anything else is a 500 with the route's own message.
+ */
+function failure(error: unknown, what: string, message: string): NextResponse {
+  if (isDataError(error) && error.code !== 'unknown') return errorResponse(error);
+  log.error(`${what} error:`, error);
+  return NextResponse.json({ error: message }, { status: 500 });
+}
+
+/**
  * GET /api/annotations/[sectionId]
  * Fetch all annotations for the current user + section.
  */
-export const GET = withAuth<{ sectionId: string }>(async (_request, { supabase, user, params }) => {
+export const GET = withAuth<{ sectionId: string }>(async (_request, { data, params }) => {
   try {
-    const { sectionId } = params;
-
-    const { data, error } = await supabase
-      .from(TABLES.sectionAnnotations)
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('section_id', sectionId)
-      .order('created_at', { ascending: true });
-
-    if (error) {
-      log.error('GET error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json(data ?? []);
+    return NextResponse.json(await data.notes.annotations(params.sectionId));
   } catch (error) {
-    log.error('GET unexpected error:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to fetch annotations' },
-      { status: 500 }
-    );
+    return failure(error, 'GET', 'Failed to fetch annotations');
   }
 });
 
@@ -41,7 +35,7 @@ export const GET = withAuth<{ sectionId: string }>(async (_request, { supabase, 
  * - Highlight: { selectedText, prefix, suffix, segmentIndex, note? }
  * - Free note: { note } (no selectedText)
  */
-export const POST = withAuth<{ sectionId: string }>(async (request, { supabase, user, params }) => {
+export const POST = withAuth<{ sectionId: string }>(async (request, { data, params }) => {
   try {
     const { sectionId } = params;
 
@@ -58,33 +52,18 @@ export const POST = withAuth<{ sectionId: string }>(async (request, { supabase, 
       return NextResponse.json({ error: 'Free notes require a note body' }, { status: 400 });
     }
 
-    const { data, error } = await supabase
-      .from(TABLES.sectionAnnotations)
-      .insert({
-        user_id: user.id,
-        section_id: sectionId,
-        selected_text: selectedText || '',
-        prefix: prefix || '',
-        suffix: suffix || '',
-        segment_index: segmentIndex ?? 0,
-        note: note || null,
-      })
-      .select()
-      .single();
+    const annotation = await data.notes.createAnnotation(sectionId, {
+      selected_text: isHighlight ? selectedText : '',
+      prefix: typeof prefix === 'string' ? prefix : '',
+      suffix: typeof suffix === 'string' ? suffix : '',
+      segment_index: typeof segmentIndex === 'number' ? segmentIndex : 0,
+      note: typeof note === 'string' && note ? note : null,
+    });
 
-    if (error) {
-      log.error('POST error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    log.info(`Created annotation ${data.id} for section ${sectionId}`);
-    return NextResponse.json(data, { status: 201 });
+    log.info(`Created annotation ${annotation.id} for section ${sectionId}`);
+    return NextResponse.json(annotation, { status: 201 });
   } catch (error) {
-    log.error('POST unexpected error:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to create annotation' },
-      { status: 500 }
-    );
+    return failure(error, 'POST', 'Failed to create annotation');
   }
 });
 
@@ -93,35 +72,17 @@ export const POST = withAuth<{ sectionId: string }>(async (request, { supabase, 
  * Update an annotation's note.
  * Body: { annotationId, note }
  */
-export const PATCH = withAuth<{ sectionId: string }>(async (request, { supabase, user }) => {
+export const PATCH = withAuth<{ sectionId: string }>(async (request, { data }) => {
   try {
-    const body = await request.json();
-    const { annotationId, note } = body;
+    const { annotationId, note } = await request.json();
 
-    if (!annotationId) {
+    if (!annotationId || typeof annotationId !== 'string') {
       return NextResponse.json({ error: 'Missing annotationId' }, { status: 400 });
     }
 
-    const { data, error } = await supabase
-      .from(TABLES.sectionAnnotations)
-      .update({ note: note ?? null, updated_at: new Date().toISOString() })
-      .eq('id', annotationId)
-      .eq('user_id', user.id)
-      .select()
-      .single();
-
-    if (error) {
-      log.error('PATCH error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json(data);
+    return NextResponse.json(await data.notes.updateAnnotation(annotationId, typeof note === 'string' ? note : null));
   } catch (error) {
-    log.error('PATCH unexpected error:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to update annotation' },
-      { status: 500 }
-    );
+    return failure(error, 'PATCH', 'Failed to update annotation');
   }
 });
 
@@ -129,33 +90,25 @@ export const PATCH = withAuth<{ sectionId: string }>(async (request, { supabase,
  * DELETE /api/annotations/[sectionId]
  * Remove an annotation.
  * Body: { annotationId }
+ *
+ * Deleting an annotation that is not there (already gone, or someone else's)
+ * answers success, as the filtered Postgres delete did.
  */
-export const DELETE = withAuth<{ sectionId: string }>(async (request, { supabase, user }) => {
+export const DELETE = withAuth<{ sectionId: string }>(async (request, { data }) => {
   try {
-    const body = await request.json();
-    const { annotationId } = body;
+    const { annotationId } = await request.json();
 
-    if (!annotationId) {
+    if (!annotationId || typeof annotationId !== 'string') {
       return NextResponse.json({ error: 'Missing annotationId' }, { status: 400 });
     }
 
-    const { error } = await supabase
-      .from(TABLES.sectionAnnotations)
-      .delete()
-      .eq('id', annotationId)
-      .eq('user_id', user.id);
-
-    if (error) {
-      log.error('DELETE error:', error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    try {
+      await data.notes.removeAnnotation(annotationId);
+    } catch (error) {
+      if (!isDataError(error, 'not_found')) throw error;
     }
-
     return NextResponse.json({ success: true });
   } catch (error) {
-    log.error('DELETE unexpected error:', error);
-    return NextResponse.json(
-      { error: (error as Error).message || 'Failed to delete annotation' },
-      { status: 500 }
-    );
+    return failure(error, 'DELETE', 'Failed to delete annotation');
   }
 });

@@ -24,9 +24,9 @@ function isValidPlayground(value: unknown): value is Playground {
   return typeof value === 'string' && VALID_PLAYGROUNDS.includes(value as Playground);
 }
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   try {
-    const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+    const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
     if (!budget.allowed) {
       return NextResponse.json(
         { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },

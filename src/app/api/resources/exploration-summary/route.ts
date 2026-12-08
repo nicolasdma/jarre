@@ -13,19 +13,17 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
 import { callDeepSeek, parseJsonResponse } from '@/lib/llm/deepseek';
 import { ExplorationSummaryResponseSchema } from '@/lib/llm/schemas';
 import { updateLearnerConceptMemory } from '@/lib/learner-memory';
-import { logTokenUsage } from '@/lib/db/token-usage';
-import { createAdminClient } from '@/lib/supabase/server';
+import { logTokenUsage } from '@/lib/token-usage';
 import { createLogger } from '@/lib/logger';
 import { TOKEN_BUDGETS } from '@/lib/constants';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 
 const log = createLogger('ExplorationSummary');
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const body = await request.json().catch(() => null);
   const sessionId = body?.sessionId;
   const userResourceId = body?.userResourceId;
@@ -37,7 +35,7 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     throw badRequest('userResourceId is required');
   }
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json(
       { error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit },
@@ -45,53 +43,21 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
     );
   }
 
-  // The session must be this user's: transcripts are read with the admin
-  // client below, so RLS does not guard them (same check as voice/session/end).
-  const { data: ownedSession } = await supabase
-    .from(TABLES.voiceSessions)
-    .select('id')
-    .eq('id', sessionId)
-    .eq('user_id', user.id)
-    .maybeSingle();
-  if (!ownedSession) {
+  // The session must be this user's; with it, its transcript, the resource
+  // (none if it is not the user's), its links and the curriculum, in one read.
+  const context = await data.userResources.explorationContext(sessionId, userResourceId);
+  if (!context) {
     return NextResponse.json({ error: 'Session not found' }, { status: 404 });
   }
 
-  const admin = createAdminClient();
-
-  // Fetch transcripts
-  const { data: transcripts, error: txError } = await admin
-    .from(TABLES.voiceTranscripts)
-    .select('role, text, timestamp')
-    .eq('session_id', sessionId)
-    .order('timestamp', { ascending: true });
-
-  if (txError || !transcripts || transcripts.length === 0) {
+  const { transcripts, resource, links: existingLinks, concepts: allConcepts } = context;
+  if (transcripts.length === 0) {
     log.info(`No transcripts for session ${sessionId}`);
     return jsonOk({ summary: null });
   }
 
-  // Fetch resource info
-  const { data: resource } = await supabase
-    .from(TABLES.userResources)
-    .select('title, type, summary')
-    .eq('id', userResourceId)
-    .single();
-
-  // Fetch existing concept links
-  const { data: existingLinks } = await supabase
-    .from(TABLES.userResourceConcepts)
-    .select('extracted_concept_name, concept_id')
-    .eq('user_resource_id', userResourceId);
-
-  // Fetch all curriculum concepts for linking
-  const { data: allConcepts } = await admin
-    .from(TABLES.concepts)
-    .select('id, name, definition')
-    .order('name');
-
-  const conceptList = (allConcepts || [])
-    .map((c) => `${c.id} | ${c.name} | ${c.definition || ''}`)
+  const conceptList = allConcepts
+    .map((c) => `${c.id} | ${c.name} | ${c.canonical_definition || ''}`)
     .join('\n');
 
   // Build transcript text
@@ -137,53 +103,51 @@ Return valid JSON matching the schema.`,
   // Log token usage
   logTokenUsage({ userId: user.id, category: 'exploration_summary', tokens: tokensUsed }).catch(() => {});
 
-  // Save discovered connections as new edges
-  if (parsed.discoveredConnections.length > 0) {
-    const validIds = new Set((allConcepts || []).map((c) => c.id));
-    const conceptNameToId = (allConcepts || []).reduce((acc, c) => {
-      acc[c.name.toLowerCase()] = c.id;
-      return acc;
-    }, {} as Record<string, string>);
+  const conceptNameToId = allConcepts.reduce((acc, c) => {
+    acc[c.name.toLowerCase()] = c.id;
+    return acc;
+  }, {} as Record<string, string>);
 
-    for (const conn of parsed.discoveredConnections) {
-      const conceptId = conceptNameToId[conn.curriculumConceptName.toLowerCase()];
-      if (!conceptId || !validIds.has(conceptId)) continue;
+  // Discovered connections as new edges (the ones already linked are skipped),
+  // the consumption log and the session's cached summary, in one write
+  const connections = [];
+  for (const conn of parsed.discoveredConnections) {
+    const conceptId = conceptNameToId[conn.curriculumConceptName.toLowerCase()];
+    if (!conceptId) continue;
 
-      // Check if this link already exists
-      const exists = (existingLinks || []).some(
-        (l) => l.concept_id === conceptId && l.extracted_concept_name === conn.extractedConceptName
-      );
-      if (exists) continue;
+    const exists = existingLinks.some(
+      (l) => l.concept_id === conceptId && l.extracted_concept_name === conn.extractedConceptName
+    );
+    if (exists) continue;
 
-      await supabase
-        .from(TABLES.userResourceConcepts)
-        .insert({
-          user_resource_id: userResourceId,
-          concept_id: conceptId,
-          relationship: conn.relationship,
-          relevance_score: 0.7,
-          extracted_concept_name: conn.extractedConceptName,
-          explanation: conn.explanation,
-          source: 'voice_discovery',
-        })
-        .then(({ error }) => {
-          if (error) log.warn('Failed to insert discovered connection:', error.message);
-        });
-    }
+    connections.push({
+      concept_id: conceptId,
+      relationship: conn.relationship,
+      relevance_score: 0.7,
+      extracted_concept_name: conn.extractedConceptName,
+      explanation: conn.explanation,
+    });
   }
+
+  await data.userResources.saveExploration({
+    sessionId,
+    userResourceId,
+    summary: parsed.summary,
+    connections,
+    log_metadata: {
+      sessionId,
+      discoveredConnections: parsed.discoveredConnections.length,
+      openQuestions: parsed.openQuestions.length,
+    },
+  });
 
   // Update learner memory per concept
   if (parsed.perConcept && parsed.perConcept.length > 0) {
-    const conceptNameToId = (allConcepts || []).reduce((acc, c) => {
-      acc[c.name.toLowerCase()] = c.id;
-      return acc;
-    }, {} as Record<string, string>);
-
     for (const pc of parsed.perConcept) {
       const conceptId = conceptNameToId[pc.conceptName.toLowerCase()];
       if (!conceptId) continue;
 
-      await updateLearnerConceptMemory(supabase, user.id, conceptId, {
+      await updateLearnerConceptMemory(data, conceptId, {
         misconceptions: pc.misconceptions,
         strengths: pc.strengths,
         analogies: pc.analogies,
@@ -192,27 +156,6 @@ Return valid JSON matching the schema.`,
       });
     }
   }
-
-  // Log to consumption_log
-  await supabase
-    .from(TABLES.consumptionLog)
-    .insert({
-      user_id: user.id,
-      user_resource_id: userResourceId,
-      event_type: 'discussed',
-      metadata: {
-        sessionId,
-        discoveredConnections: parsed.discoveredConnections.length,
-        openQuestions: parsed.openQuestions.length,
-      },
-    });
-
-  // Update voice session cached_summary
-  await admin
-    .from(TABLES.voiceSessions)
-    .update({ cached_summary: parsed.summary })
-    .eq('id', sessionId)
-    .eq('user_id', user.id);
 
   log.info(`Exploration summary for session ${sessionId}: ${parsed.discoveredConnections.length} new connections, ${parsed.openQuestions.length} open questions`);
 

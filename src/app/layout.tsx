@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Inter, Instrument_Serif } from "next/font/google";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
-import { getSession } from "@/lib/supabase/session";
+import { AuthProvider } from "@/auth/server";
+import { getSession } from "@/auth/session";
 import { AppShell } from "@/components/app-shell";
 import { TutorContextProvider } from "@/lib/tutor-context";
 import { ByokProvider } from "@/components/contexts/byok-provider";
@@ -40,16 +41,11 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Get session for BYOK
-  let sessionToken: string | undefined;
+  // Who is signed in, for BYOK: the keys in the browser are encrypted with the user id.
   let userId: string | undefined;
   try {
-    const { supabase, user } = await getSession();
-    if (user) {
-      userId = user.id;
-      const { data: sessionData } = await supabase.auth.getSession();
-      sessionToken = sessionData.session?.access_token;
-    }
+    const { user } = await getSession();
+    if (user) userId = user.id;
   } catch {
     // Not authenticated or DB error
   }
@@ -74,15 +70,17 @@ export default async function RootLayout({
         >
           Saltar al contenido principal
         </a>
-        <ByokProvider userId={userId} sessionToken={sessionToken}>
-          <TutorContextProvider>
-            <AppShell>
-              <main id="main-content">
-                {children}
-              </main>
-            </AppShell>
-          </TutorContextProvider>
-        </ByokProvider>
+        <AuthProvider>
+          <ByokProvider userId={userId}>
+            <TutorContextProvider>
+              <AppShell>
+                <main id="main-content">
+                  {children}
+                </main>
+              </AppShell>
+            </TutorContextProvider>
+          </ByokProvider>
+        </AuthProvider>
         <Toaster
           position="bottom-right"
           toastOptions={{

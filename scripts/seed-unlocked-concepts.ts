@@ -9,20 +9,13 @@
  * Usage: npx tsx scripts/seed-unlocked-concepts.ts
  */
 
-import { createClient } from '@supabase/supabase-js';
 import * as dotenv from 'dotenv';
+import { dataForService } from '../src/data';
 
 dotenv.config({ path: '.env.local' });
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseKey = process.env.SUPABASE_SECRET_KEY!;
-
-if (!supabaseUrl || !supabaseKey) {
-  console.error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY in .env.local');
-  process.exit(1);
-}
-
-const supabase = createClient(supabaseUrl, supabaseKey);
+// The deployment of NEXT_PUBLIC_CONVEX_URL, with JARRE_SERVICE_KEY (src/data).
+const data = dataForService();
 
 interface ConceptCard {
   concept_id: string;
@@ -394,17 +387,7 @@ async function seed() {
 
   // Check that all referenced concepts exist
   const conceptIds = [...new Set(cards.map(c => c.concept_id))];
-  const { data: existingConcepts, error: checkError } = await supabase
-    .from('concepts')
-    .select('id')
-    .in('id', conceptIds);
-
-  if (checkError) {
-    console.error('Error checking concepts:', checkError);
-    process.exit(1);
-  }
-
-  const existingIds = new Set((existingConcepts || []).map(c => c.id));
+  const existingIds = await data.contentWrite.existingConcepts(conceptIds);
   const missingIds = conceptIds.filter(id => !existingIds.has(id));
 
   if (missingIds.length > 0) {
@@ -413,12 +396,7 @@ async function seed() {
   }
 
   // Check for existing cards to avoid duplicates
-  const { data: existingCards } = await supabase
-    .from('concept_cards')
-    .select('concept_id')
-    .in('concept_id', conceptIds);
-
-  const existingCardConcepts = new Set((existingCards || []).map(c => c.concept_id));
+  const existingCardConcepts = await data.contentWrite.conceptsWithCards(conceptIds);
   const newCards = cards.filter(c => !existingCardConcepts.has(c.concept_id));
 
   if (newCards.length === 0) {
@@ -435,14 +413,7 @@ async function seed() {
 
   for (let i = 0; i < newCards.length; i += batchSize) {
     const batch = newCards.slice(i, i + batchSize);
-    const { error } = await supabase
-      .from('concept_cards')
-      .insert(batch);
-
-    if (error) {
-      console.error(`Error inserting batch ${i / batchSize + 1}:`, error);
-      process.exit(1);
-    }
+    await data.contentWrite.insertCards(batch);
 
     inserted += batch.length;
     console.log(`  Inserted ${inserted}/${newCards.length}`);
@@ -458,4 +429,7 @@ async function seed() {
   console.log('By concept:', byConcept);
 }
 
-seed().catch(console.error);
+seed().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

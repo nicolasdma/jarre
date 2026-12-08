@@ -1,91 +1,64 @@
-import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { isAllowedUser, signupOpen } from '@/lib/api/allow-list';
-import { verifiedUser } from '@/lib/supabase/verified-user';
+import { authProxy } from '@/auth/server';
+import { signupOpen } from '@/lib/api/allow-list';
 
-export async function proxy(request: NextRequest) {
-  const passthroughPaths = new Set([
-    '/api/voice/session/transcript',
-    '/api/voice/session/end',
-    '/api/voice/session/event',
-  ]);
+// Voice writes that prove themselves with their own write token, not the session.
+const PASSTHROUGH_PATHS = new Set([
+  '/api/voice/session/transcript',
+  '/api/voice/session/end',
+  '/api/voice/session/event',
+]);
 
-  if (passthroughPaths.has(request.nextUrl.pathname)) {
-    return NextResponse.next({ request });
-  }
+const AUTH_PATHS = ['/login', '/signup', '/forgot-password', '/reset-password', '/auth/'];
+const PROTECTED_PATHS = ['/evaluate'];
 
-  let supabaseResponse = NextResponse.next({
-    request,
-  });
+function redirectTo(request: NextRequest, pathname: string, search = ''): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = search;
+  return NextResponse.redirect(url);
+}
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
-          supabaseResponse = NextResponse.next({
-            request,
-          });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          );
-        },
-      },
-    }
-  );
-
-  // Verifies the token on this server and refreshes it if expired (session.ts).
-  const user = await verifiedUser(supabase);
-
+// Renews the session's token when it is about to end, then applies the redirects.
+const withSession = authProxy((request, session) => {
   const path = request.nextUrl.pathname;
+  const user = session.user;
 
   if (path.startsWith('/signup') && !signupOpen()) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    url.search = '';
-    return NextResponse.redirect(url);
+    return redirectTo(request, '/login');
+  }
+
+  // Login is Google only: there is no password to recover.
+  if (path.startsWith('/forgot-password') || path.startsWith('/reset-password')) {
+    return redirectTo(request, '/login');
   }
 
   // Signed in but not on the allow-list (allow-list.ts): every page but the
   // auth ones sends them to /login. API routes answer 403 in withAuth.
-  const authPaths = ['/login', '/signup', '/forgot-password', '/reset-password', '/auth/'];
-  const isAuthPath = authPaths.some((p) => path.startsWith(p));
-  if (user && !isAllowedUser(user.id)) {
-    if (isAuthPath || path.startsWith('/api/')) return supabaseResponse;
-    const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    url.search = '?error=not_allowed';
-    return NextResponse.redirect(url);
+  const isAuthPath = AUTH_PATHS.some((p) => path.startsWith(p));
+  if (user && !session.allowed) {
+    if (isAuthPath || path.startsWith('/api/')) return undefined;
+    return redirectTo(request, '/login', '?error=not_allowed');
   }
 
   // Protected routes - redirect to login if not authenticated
-  const protectedPaths = ['/evaluate'];
-  const isProtectedPath = protectedPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path)
-  );
-
-  if (isProtectedPath && !user) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    url.searchParams.set('redirect', request.nextUrl.pathname);
-    return NextResponse.redirect(url);
+  if (!user && PROTECTED_PATHS.some((p) => path.startsWith(p))) {
+    return redirectTo(request, '/login', `?redirect=${encodeURIComponent(path)}`);
   }
 
   // Redirect logged-in users away from login and sign-up
   if (user && (path.startsWith('/login') || path.startsWith('/signup'))) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/';
-    return NextResponse.redirect(url);
+    return redirectTo(request, '/', request.nextUrl.search);
   }
 
-  return supabaseResponse;
+  return undefined;
+});
+
+export async function proxy(request: NextRequest) {
+  if (PASSTHROUGH_PATHS.has(request.nextUrl.pathname)) {
+    return NextResponse.next({ request });
+  }
+  return withSession(request);
 }
 
 export const config = {

@@ -7,15 +7,14 @@
  *
  *   npx tsx scripts/measure-tutor-instruction.ts [--resource 3y-health-tecnica-v2] [--brief-chars 2400]
  *
- * Reads the lesson from the LOCAL e2e stack (.env.e2e.local), never the hosted
- * project. Compares "one section" (what VoicePanel sent until 2026-11-18) with
+ * Reads the lesson from the LOCAL e2e backend (.env.e2e.local,
+ * scripts/lib/local-data.ts), never a deployment in the cloud. Compares "one section" (what VoicePanel sent until 2026-11-18) with
  * the map + focus instruction.
  */
 import { config as loadEnv } from 'dotenv';
-import { readFileSync } from 'node:fs';
-import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI } from '@google/genai';
 import { buildLearningSession } from '../src/lib/llm/voice-tutor-session';
+import { localServiceData } from './lib/local-data';
 
 loadEnv({ path: '.env.local' });
 const arg = (n: string, d?: string) => {
@@ -26,14 +25,9 @@ const RESOURCE = arg('resource', '3y-health-tecnica-v2')!;
 const BRIEF_CHARS = Number(arg('brief-chars', '0'));
 
 async function main() {
-  const env = Object.fromEntries(
-    readFileSync('.env.e2e.local', 'utf8').split('\n').map((l) => l.match(/^([A-Z0-9_]+)=(.*)$/)).filter((m): m is RegExpMatchArray => !!m).map((m) => [m[1], m[2]]),
-  );
-  if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(env.NEXT_PUBLIC_SUPABASE_URL ?? '')) throw new Error('not a local stack');
-  const sb = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
-  const { data: resource } = await sb.from('resources').select('title').eq('id', RESOURCE).single();
-  const { data: rows } = await sb.from('resource_sections').select('id, concept_id, section_title, content_markdown').eq('resource_id', RESOURCE).order('sort_order');
-  const sections = (rows ?? []).map((r) => ({ id: r.id, conceptId: r.concept_id, title: r.section_title, content: r.content_markdown }));
+  const lesson = await localServiceData().contentWrite.lesson(RESOURCE);
+  const resource = lesson?.resource;
+  const sections = (lesson?.sections ?? []).map((r) => ({ id: r.id, conceptId: r.concept_id, title: r.section_title, content: r.content_markdown }));
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
   const count = async (text: string) =>
     (await ai.models.countTokens({ model: 'gemini-3.8-flash', contents: [{ role: 'user', parts: [{ text }] }] })).totalTokens ?? 0;

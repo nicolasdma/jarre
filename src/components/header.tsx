@@ -1,11 +1,12 @@
 import { cache } from 'react';
 import Link from 'next/link';
-import { getProfile, getSession } from '@/lib/supabase/session';
+import { getProfile, getSession } from '@/auth/session';
+import { authMode } from '@/lib/auth-mode';
 import { LogoutButton } from '@/components/logout-button';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { MobileNav } from '@/components/mobile-nav';
 import { ScrollHeader } from '@/components/scroll-header';
-import { REVIEW_SESSION_CAP, todayStart } from '@/lib/review-scoring';
+import { countsNow, dueInSession } from '@/lib/review/counts';
 import { t, type Language } from '@/lib/translations';
 
 interface HeaderProps {
@@ -14,36 +15,21 @@ interface HeaderProps {
 
 /**
  * What the header shows about the user: profile badges and how many cards are
- * due today. Read once per render, three queries at once. A page that renders
- * the header calls `preloadHeader()` first thing, so these run alongside the
- * page's own queries instead of after them.
+ * due today. Read once per render, two reads at once: the profile and the
+ * review counts (reviewed today and due now, each read only up to the
+ * session cap). A page that renders the header calls `preloadHeader()` first
+ * thing, so these run alongside the page's own reads instead of after them.
  */
 const getHeaderData = cache(async () => {
-  const { supabase, user } = await getSession();
+  const { user, data } = await getSession();
   if (!user) return { user, lang: 'es' as Language, dueCount: 0, streakDays: 0, totalXp: 0, xpLevel: 1 };
 
-  const [profile, { count: reviewedToday }, { count: due }] = await Promise.all([
-    getProfile(),
-    // Cards reviewed today
-    supabase
-      .from('review_schedule')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .gte('last_reviewed_at', todayStart()),
-    // Cards actually due
-    supabase
-      .from('review_schedule')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .lte('next_review_at', new Date().toISOString()),
-  ]);
-
-  // Due cards, capped by what is left of today's session.
-  const dailyRemaining = Math.max(0, REVIEW_SESSION_CAP - (reviewedToday || 0));
+  const [profile, counts] = await Promise.all([getProfile(), data.review.headerCounts(countsNow())]);
   return {
     user,
     lang: (profile?.language || 'es') as Language,
-    dueCount: Math.min(due || 0, dailyRemaining),
+    // Due cards, capped by what is left of today's session.
+    dueCount: dueInSession(counts),
     streakDays: profile?.streak_days ?? 0,
     totalXp: profile?.total_xp ?? 0,
     xpLevel: profile?.xp_level ?? 1,
@@ -56,6 +42,8 @@ export function preloadHeader(): void {
 
 export async function Header({ currentPage }: HeaderProps) {
   const { user, lang, dueCount, streakDays, totalXp, xpLevel } = await getHeaderData();
+  // Open mode has no login to go back to: signing out would only sign the next page in again.
+  const canSignOut = authMode() !== 'open';
 
   return (
     <ScrollHeader>
@@ -132,7 +120,7 @@ export async function Header({ currentPage }: HeaderProps) {
                   </span>
                 </Link>
                 <ThemeToggle />
-                <LogoutButton label={t('nav.logout', lang)} />
+                {canSignOut && <LogoutButton label={t('nav.logout', lang)} />}
               </>
             ) : (
               <>
@@ -166,7 +154,7 @@ export async function Header({ currentPage }: HeaderProps) {
               totalXp={totalXp}
               xpLevel={xpLevel}
               isAuthenticated={!!user}
-              logoutLabel={t('nav.logout', lang)}
+              logoutLabel={canSignOut ? t('nav.logout', lang) : ''}
             />
           ) : (
             <MobileNav

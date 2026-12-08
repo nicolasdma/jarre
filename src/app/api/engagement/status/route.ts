@@ -1,31 +1,30 @@
 import { withAuth } from '@/lib/api/middleware';
 import { jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
+import { isDataError } from '@/data';
 import type { EngagementStatus } from '@/types';
+
+const DEFAULTS: EngagementStatus = {
+  totalXp: 0,
+  xpLevel: 1,
+  dailyXp: 0,
+  dailyTarget: 50,
+  dailyGoalComplete: false,
+  streakDays: 0,
+  longestStreak: 0,
+  streakAlive: false,
+};
 
 /**
  * GET /api/engagement/status
  * Returns the user's engagement data (XP, streak, daily goal).
  */
-export const GET = withAuth(async (_request, { supabase, user }) => {
-  const { data: profile } = await supabase
-    .from(TABLES.userProfiles)
-    .select('total_xp, xp_level, daily_xp_earned, daily_xp_date, daily_xp_target, streak_days, longest_streak, last_active_at')
-    .eq('id', user.id)
-    .single();
-
-  if (!profile) {
-    const defaults: EngagementStatus = {
-      totalXp: 0,
-      xpLevel: 1,
-      dailyXp: 0,
-      dailyTarget: 50,
-      dailyGoalComplete: false,
-      streakDays: 0,
-      longestStreak: 0,
-      streakAlive: false,
-    };
-    return jsonOk(defaults);
+export const GET = withAuth(async (_request, { data }) => {
+  let profile;
+  try {
+    profile = await data.account.profile();
+  } catch (error) {
+    if (isDataError(error, 'not_found')) return jsonOk(DEFAULTS);
+    throw error;
   }
 
   // Reset daily XP if date has rolled over

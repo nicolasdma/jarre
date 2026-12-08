@@ -1,55 +1,16 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { TABLES } from '../db/tables';
+/**
+ * The core curriculum of a track as a template: its phases in order, each
+ * with its concepts (prerequisites, which resources teach them) and its core
+ * resources (what they teach and require), plus an audit of the gaps.
+ *
+ * The rows come in one read (`data.content.coreCurriculum`): the route reads
+ * as the signed-in user, the scripts as the service.
+ */
 
-type PhaseMetaRow = {
-  phase: string;
-  sort_order: number;
-  is_primary: boolean;
-  title_es: string;
-  title_en: string;
-  objective_es: string;
-  objective_en: string;
-  outcomes_es: string[];
-  outcomes_en: string[];
-};
+import type { CoreCurriculum } from '@/data/ports/content';
+import type { DataAccess } from '@/data';
 
-type ConceptRow = {
-  id: string;
-  name: string;
-  phase: string;
-  canonical_definition: string;
-};
-
-type ConceptPrereqRow = {
-  concept_id: string;
-  prerequisite_id: string;
-};
-
-type ResourceRow = {
-  id: string;
-  title: string;
-  phase: string;
-  type: string;
-  url: string | null;
-  estimated_hours: number | null;
-  sort_order: number | null;
-};
-
-type ResourceConceptRow = {
-  resource_id: string;
-  concept_id: string;
-  is_prerequisite: boolean;
-};
-
-type PhaseMetaFallback = {
-  phase: string;
-  sortOrder: number;
-  isPrimary: boolean;
-  titleEs: string;
-  titleEn: string;
-  objectiveEs: string;
-  objectiveEn: string;
-};
+type ResourceConceptLink = CoreCurriculum['resourceConcepts'][number];
 
 export type CurriculumTemplate = {
   version: string;
@@ -135,125 +96,6 @@ export type CurriculumAuditReport = {
   }>;
 };
 
-const PHASE_FALLBACKS: PhaseMetaFallback[] = [
-  {
-    phase: '0',
-    sortOrder: 0,
-    isPrimary: false,
-    titleEs: 'Fundamentos Matematicos',
-    titleEn: 'Mathematical Foundations',
-    objectiveEs: 'Base matematica para ML y deep learning.',
-    objectiveEn: 'Mathematical base for ML and deep learning.',
-  },
-  {
-    phase: '1',
-    sortOrder: 1,
-    isPrimary: true,
-    titleEs: 'Sistemas Distribuidos',
-    titleEn: 'Distributed Systems',
-    objectiveEs: 'Confiabilidad, consenso y escalabilidad para sistemas AI.',
-    objectiveEn: 'Reliability, consensus, and scalability for AI systems.',
-  },
-  {
-    phase: '1.5',
-    sortOrder: 1.5,
-    isPrimary: true,
-    titleEs: 'Puente de Algebra Lineal',
-    titleEn: 'Linear Algebra Bridge',
-    objectiveEs: 'Conectar intuicion geometrica con operaciones matriciales y gradientes antes de deep learning.',
-    objectiveEn: 'Bridge geometric intuition with matrix operations and gradients before deep learning.',
-  },
-  {
-    phase: '2',
-    sortOrder: 2,
-    isPrimary: true,
-    titleEs: 'ML & Deep Learning',
-    titleEn: 'ML & Deep Learning Foundations',
-    objectiveEs: 'Fundamentos de entrenamiento y arquitectura de redes.',
-    objectiveEn: 'Core training and network architecture foundations.',
-  },
-  {
-    phase: '3',
-    sortOrder: 3,
-    isPrimary: true,
-    titleEs: 'Secuencias, Atencion & Transformers',
-    titleEn: 'Sequences, Attention & Transformers',
-    objectiveEs: 'Evolucion de seq2seq a transformers.',
-    objectiveEn: 'Evolution from seq2seq to transformers.',
-  },
-  {
-    phase: '4',
-    sortOrder: 4,
-    isPrimary: true,
-    titleEs: 'LLMs: Entrenamiento & Alineacion',
-    titleEn: 'LLMs: Training, Alignment & Scaling',
-    objectiveEs: 'Entrenamiento, alineacion y escalamiento de LLMs.',
-    objectiveEn: 'LLM training, alignment, and scaling.',
-  },
-  {
-    phase: '5',
-    sortOrder: 5,
-    isPrimary: true,
-    titleEs: 'Infraestructura ML',
-    titleEn: 'ML Infrastructure & Distributed Training',
-    objectiveEs: 'Infraestructura de entrenamiento y serving.',
-    objectiveEn: 'Training and serving infrastructure.',
-  },
-  {
-    phase: '6',
-    sortOrder: 6,
-    isPrimary: true,
-    titleEs: 'Agentes & Razonamiento',
-    titleEn: 'Agents & Reasoning',
-    objectiveEs: 'Arquitecturas agenticas robustas.',
-    objectiveEn: 'Robust agent architectures.',
-  },
-  {
-    phase: '7',
-    sortOrder: 7,
-    isPrimary: true,
-    titleEs: 'RAG, Memoria & Contexto',
-    titleEn: 'RAG, Memory & Context',
-    objectiveEs: 'Recuperacion, memoria y contexto verificables.',
-    objectiveEn: 'Reliable retrieval, memory, and context systems.',
-  },
-  {
-    phase: '8',
-    sortOrder: 8,
-    isPrimary: true,
-    titleEs: 'Seguridad & Guardrails',
-    titleEn: 'Safety, Guardrails & Eval',
-    objectiveEs: 'Seguridad y evaluacion de sistemas LLM.',
-    objectiveEn: 'Safety and evaluation for LLM systems.',
-  },
-  {
-    phase: '9',
-    sortOrder: 9,
-    isPrimary: true,
-    titleEs: 'Inferencia & Economia',
-    titleEn: 'Inference & Economics',
-    objectiveEs: 'Costo, latencia y capacidad en produccion.',
-    objectiveEn: 'Production cost, latency, and capacity.',
-  },
-  {
-    phase: '10',
-    sortOrder: 10,
-    isPrimary: true,
-    titleEs: 'Diseno de Sistemas',
-    titleEn: 'System Design & Integration',
-    objectiveEs: 'Integracion de extremo a extremo de sistemas AI.',
-    objectiveEn: 'End-to-end AI systems integration.',
-  },
-  {
-    phase: '11',
-    sortOrder: 11,
-    isPrimary: false,
-    titleEs: 'AI para Empresa (Track alternativo)',
-    titleEn: 'AI for Enterprise (Alternate track)',
-    objectiveEs: 'Estrategia y adopcion empresarial de AI.',
-    objectiveEn: 'Enterprise AI strategy and adoption.',
-  },
-];
 
 function phaseToNumber(phase: string): number {
   const parsed = Number.parseFloat(phase);
@@ -267,152 +109,30 @@ function defaultPhaseOutcomes(titleEs: string, titleEn: string): { es: string[];
   };
 }
 
-async function fetchPhaseMetadata(
-  supabase: SupabaseClient,
-  track: string,
-): Promise<PhaseMetaRow[]> {
-  const buildQuery = () =>
-    supabase
-      .from(TABLES.curriculumPhaseMetadata)
-      .select('phase, sort_order, is_primary, title_es, title_en, objective_es, objective_en, outcomes_es, outcomes_en')
-      .order('sort_order', { ascending: true });
 
-  // Prefer track-aware filter; fall back gracefully on environments without the column.
-  let result = await buildQuery().eq('track', track);
-  if (result.error && (result.error.code === '42703' || result.error.message.includes('track'))) {
-    result = await buildQuery();
-  }
-
-  if (!result.error) {
-    return (result.data as PhaseMetaRow[]) || [];
-  }
-
-  if (result.error.message.includes('curriculum_phase_metadata')) {
-    return PHASE_FALLBACKS.map((phase) => ({
-      phase: phase.phase,
-      sort_order: phase.sortOrder,
-      is_primary: phase.isPrimary,
-      title_es: phase.titleEs,
-      title_en: phase.titleEn,
-      objective_es: phase.objectiveEs,
-      objective_en: phase.objectiveEn,
-      outcomes_es: defaultPhaseOutcomes(phase.titleEs, phase.titleEn).es,
-      outcomes_en: defaultPhaseOutcomes(phase.titleEs, phase.titleEn).en,
-    }));
-  }
-
-  throw new Error(`Failed to fetch curriculum phase metadata: ${result.error.message}`);
-}
-
-async function fetchCoreResources(
-  supabase: SupabaseClient,
-  track: string,
-): Promise<ResourceRow[]> {
-  const buildBaseQuery = () => {
-    const base = supabase
-      .from(TABLES.resources)
-      .select('id, title, phase, type, url, estimated_hours, sort_order')
-      .eq('is_archived', false)
-      .is('created_by', null)
-      .order('phase', { ascending: true })
-      .order('sort_order', { ascending: true });
-    return base;
-  };
-
-  // Try full filter (curriculum_source + track), then peel back on schema drift.
-  const full = await buildBaseQuery().eq('curriculum_source', 'core').eq('track', track);
-  if (!full.error) {
-    return (full.data as ResourceRow[]) || [];
-  }
-
-  if (full.error.code === '42703' || full.error.message.includes('track')) {
-    const withSource = await buildBaseQuery().eq('curriculum_source', 'core');
-    if (!withSource.error) {
-      return (withSource.data as ResourceRow[]) || [];
-    }
-
-    if (
-      withSource.error.code === '42703' ||
-      withSource.error.message.includes('curriculum_source')
-    ) {
-      const fallback = await buildBaseQuery();
-      if (fallback.error) {
-        throw new Error(`Failed to fetch core resources: ${fallback.error.message}`);
-      }
-      return (fallback.data as ResourceRow[]) || [];
-    }
-
-    throw new Error(`Failed to fetch core resources: ${withSource.error.message}`);
-  }
-
-  throw new Error(`Failed to fetch core resources: ${full.error.message}`);
-}
-
-async function fetchConcepts(
-  supabase: SupabaseClient,
-  track: string,
-): Promise<{ data: ConceptRow[] | null; error: { message: string } | null }> {
-  const buildQuery = () =>
-    supabase
-      .from(TABLES.concepts)
-      .select('id, name, phase, canonical_definition')
-      .order('phase', { ascending: true })
-      .order('name', { ascending: true });
-
-  const filtered = await buildQuery().eq('track', track);
-  if (!filtered.error) {
-    return { data: filtered.data as ConceptRow[] | null, error: null };
-  }
-
-  if (filtered.error.code === '42703' || filtered.error.message.includes('track')) {
-    const fallback = await buildQuery();
-    return {
-      data: (fallback.data as ConceptRow[] | null) ?? null,
-      error: fallback.error ? { message: fallback.error.message } : null,
-    };
-  }
-
-  return { data: null, error: { message: filtered.error.message } };
-}
-
+/**
+ * The template of a track's core curriculum. `as` says who reads: the
+ * signed-in user (the route) or the service (the scripts).
+ */
 export async function buildCoreCurriculumTemplate(
-  supabase: SupabaseClient,
+  data: DataAccess,
   track: string = 'ai',
+  as: 'user' | 'service' = 'user',
 ): Promise<CurriculumTemplate> {
-  const [
-    phaseMetadata,
-    conceptsResult,
-    conceptPrereqResult,
-    resources,
-    resourceConceptsResult,
-  ] = await Promise.all([
-    fetchPhaseMetadata(supabase, track),
-    fetchConcepts(supabase, track),
-    supabase
-      .from('concept_prerequisites')
-      .select('concept_id, prerequisite_id'),
-    fetchCoreResources(supabase, track),
-    supabase
-      .from(TABLES.resourceConcepts)
-      .select('resource_id, concept_id, is_prerequisite'),
-  ]);
+  const curriculum = as === 'service'
+    ? await data.content.coreCurriculumForService(track)
+    : await data.content.coreCurriculum(track);
+  return curriculumTemplateFrom(curriculum);
+}
 
-  if (conceptsResult.error) {
-    throw new Error(`Failed to fetch concepts: ${conceptsResult.error.message}`);
-  }
-
-  if (conceptPrereqResult.error) {
-    throw new Error(`Failed to fetch concept prerequisites: ${conceptPrereqResult.error.message}`);
-  }
-
-  if (resourceConceptsResult.error) {
-    throw new Error(`Failed to fetch resource-concept mappings: ${resourceConceptsResult.error.message}`);
-  }
-
-  const concepts = (conceptsResult.data as ConceptRow[]) || [];
-  const conceptPrereqs = (conceptPrereqResult.data as ConceptPrereqRow[]) || [];
-  const resourceConcepts = (resourceConceptsResult.data as ResourceConceptRow[]) || [];
-
+/** The template from the curriculum's rows. */
+export function curriculumTemplateFrom({
+  phases: phaseMetadata,
+  concepts,
+  prerequisites: conceptPrereqs,
+  resources,
+  resourceConcepts,
+}: CoreCurriculum): CurriculumTemplate {
   const conceptById = new Map(concepts.map((concept) => [concept.id, concept]));
 
   const conceptPrereqsByConceptId = new Map<string, string[]>();
@@ -422,7 +142,7 @@ export async function buildCoreCurriculumTemplate(
     conceptPrereqsByConceptId.set(prereq.concept_id, existing);
   }
 
-  const mappingsByResourceId = new Map<string, ResourceConceptRow[]>();
+  const mappingsByResourceId = new Map<string, ResourceConceptLink[]>();
   for (const mapping of resourceConcepts) {
     const existing = mappingsByResourceId.get(mapping.resource_id) || [];
     existing.push(mapping);
@@ -446,7 +166,7 @@ export async function buildCoreCurriculumTemplate(
   for (const concept of concepts) phasesPresent.add(concept.phase);
   for (const resource of resources) phasesPresent.add(resource.phase);
 
-  const phaseMetaByPhase = new Map(phaseMetadata.map((phase) => [phase.phase, phase]));
+  const phaseMetaByPhase = new Map<string, (typeof phaseMetadata)[number]>(phaseMetadata.map((phase) => [phase.phase, phase]));
 
   const orderedPhases = [...phasesPresent]
     .sort((a, b) => {

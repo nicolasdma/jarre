@@ -1,21 +1,21 @@
 /**
- * Logout, last (file name sorts after the flows) and on a fresh login.
- * Supabase signOut is global: it revokes every session of the user, so
- * e2e/scripts/run.mjs runs each viewport in its own invocation, and each
- * starts with the `setup` project's login.
+ * Logout, last (file name sorts after the flows) and on a fresh session of its
+ * own (minted like auth.setup.ts does), so signing out never touches the
+ * session the other flows saved.
  */
-import { loadE2eEnv } from '../lib/env.mjs';
+import { e2eAuthMode, loadE2eEnv } from '../lib/env.mjs';
+import { mintSession, sessionCookies } from '../lib/convex.mjs';
 import { expect, expectNoBrokenSteps, test } from './harness';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('logout', async ({ page, walk }) => {
+  // Open mode has no login to go back to and shows no sign-out (auth.setup.ts covers it).
+  test.skip(e2eAuthMode() === 'open', 'google mode only: E2E_AUTH_MODE=google npm run e2e:local');
   const env = loadE2eEnv();
-  await walk.step('logout: fresh login', async () => {
-    await page.goto('/login');
-    await page.locator('input[type="email"]').fill(env.E2E_USER_EMAIL);
-    await page.locator('input[type="password"]').fill(env.E2E_USER_PASSWORD);
-    await page.locator('form button[type="submit"]').click();
+  await walk.step('logout: fresh session', async () => {
+    await page.context().addCookies(sessionCookies(mintSession(env.E2E_PROFILE_DOC_ID)));
+    await page.goto('/library');
     await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30_000 });
   });
   await walk.step('logout: SALIR', async () => {
@@ -30,12 +30,12 @@ test('logout', async ({ page, walk }) => {
     await walk.tap(salir, 'salir');
     // Logout sends the user to "/", which redirects to /library: the sign that it worked is the session cookie gone.
     await expect
-      .poll(async () => (await page.context().cookies()).some((c) => /^sb-.*-auth-token/.test(c.name)), { timeout: 15_000 })
+      .poll(async () => (await page.context().cookies()).some((c) => c.name === '__convexAuthJWT' && c.value !== ''), { timeout: 15_000 })
       .toBe(false);
   });
   await walk.step('logout: protected page after logout', async () => {
     await page.goto('/review');
-    await expect(page.locator('input[type="email"]').or(page.getByRole('link', { name: /sign in|iniciar/i })).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
   });
   expectNoBrokenSteps(walk);
 });

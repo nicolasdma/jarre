@@ -1,26 +1,41 @@
 /**
  * Jarre - Shared Evaluation Results Saving
  *
- * Extracted from /api/evaluate/submit to be reusable by both
- * text-based and voice-based evaluation flows.
+ * Used by the text evaluation (/api/evaluate/submit) and the voice one
+ * (/api/evaluate/voice-score).
  *
- * Handles: evaluation record, questions, responses, mastery updates,
- * review schedule, user stats, and XP awards.
+ * Decides here, with the rules of src/lib/mastery.ts, which concepts each
+ * answer advances, and hands everything to `data.evaluations.save`, which
+ * stores it in one transaction: evaluation, questions, responses, mastery and
+ * its history, review enrollment, profile count, XP and consumption log.
  */
 
-import { TABLES } from '@/lib/db/tables';
-import { parseMasteryLevel, serializeMasteryLevel } from '@/lib/db/helpers';
-import { computeNewLevelFromEvaluation, buildMasteryHistoryRecord } from '@/lib/mastery';
-import { awardXP } from '@/lib/xp';
-import { XP_REWARDS } from '@/lib/constants';
+import type { DataAccess } from '@/data';
+import type { EvaluationToSave, MasteryLevel, QuestionToSave, SavedEvaluation } from '@/data/ports/evaluations';
+import { computeNewLevelFromEvaluation } from '@/lib/mastery';
 import { createLogger } from '@/lib/logger';
 import type { EvaluationType, MasteryTriggerType } from '@/types';
 import type { EvaluateAnswersResponse } from '@/lib/llm/schemas';
-import type { createClient } from '@/lib/supabase/server';
-
-type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 const log = createLogger('Evaluate/SaveResults');
+
+/** Score under which an answer at level 0 only records that the concept was evaluated. */
+const TOUCH_BELOW = 60;
+
+// Every evaluation type the schema stores (checked against it by the type);
+// an answer of any other type is not saved, as Postgres refused it.
+const EVALUATION_TYPES: Record<QuestionToSave['type'], true> = {
+  explanation: true,
+  scenario: true,
+  error_detection: true,
+  connection: true,
+  tradeoff: true,
+  design: true,
+};
+
+export function isEvaluationType(type: string): type is QuestionToSave['type'] {
+  return Object.prototype.hasOwnProperty.call(EVALUATION_TYPES, type);
+}
 
 // ============================================================================
 // Types
@@ -34,9 +49,7 @@ interface QuestionInput {
   userAnswer: string;
 }
 
-interface SaveEvaluationParams {
-  supabase: SupabaseClient;
-  userId: string;
+interface SaveEvaluationInput {
   resourceId: string;
   parsed: EvaluateAnswersResponse;
   questions: QuestionInput[];
@@ -47,291 +60,133 @@ interface SaveEvaluationParams {
   triggerType?: MasteryTriggerType;
 }
 
+type SaveEvaluationParams = SaveEvaluationInput & { data: DataAccess };
+
 interface SaveEvaluationResult {
   evaluationId: string | null;
   saved: boolean;
-  xp: Awaited<ReturnType<typeof awardXP>>;
+  xp: SavedEvaluation['xp'];
+}
+
+// ============================================================================
+// Concept names
+// ============================================================================
+
+/**
+ * The id of the resource concept a name refers to: an exact match
+ * (case-insensitive, trimmed) first, then one name containing the other.
+ * Null if none matches.
+ */
+export function resolveConceptId(
+  concepts: readonly { id: string; name: string }[],
+  conceptName?: string,
+): string | null {
+  const wanted = conceptName?.trim().toLowerCase();
+  if (!wanted) return null;
+  const exact = concepts.find((c) => c.name.trim().toLowerCase() === wanted);
+  if (exact) return exact.id;
+  const partial = concepts.find((c) => {
+    const name = c.name.trim().toLowerCase();
+    return name.includes(wanted) || wanted.includes(name);
+  });
+  return partial?.id ?? null;
+}
+
+// ============================================================================
+// Mastery decisions
+// ============================================================================
+
+/**
+ * The level changes and the level-0 touches the answers produce, question by
+ * question: a later answer about the same concept starts from the level the
+ * earlier one left (what the sequential reads and writes did).
+ */
+export function decideMastery(
+  answers: readonly { conceptId: string; type: EvaluationType; score: number }[],
+  startLevels: Readonly<Record<string, MasteryLevel>>,
+): Pick<EvaluationToSave, 'mastery' | 'touch'> {
+  const levels = new Map(Object.entries(startLevels));
+  const mastery: EvaluationToSave['mastery'] = [];
+  const touch: string[] = [];
+  for (const answer of answers) {
+    const from = levels.get(answer.conceptId) ?? '0';
+    const current = Number(from);
+    const next = computeNewLevelFromEvaluation(current, answer.type, answer.score);
+    if (next > current) {
+      const to = String(next) as MasteryLevel;
+      mastery.push({ concept_id: answer.conceptId, from, to, score: answer.score });
+      levels.set(answer.conceptId, to);
+    } else if (current === 0 && answer.score < TOUCH_BELOW) {
+      touch.push(answer.conceptId);
+    }
+  }
+  return { mastery, touch };
 }
 
 // ============================================================================
 // Main Function
 // ============================================================================
 
-export async function saveEvaluationResults({
-  supabase,
-  userId,
-  resourceId,
-  parsed,
-  questions,
-  predictedScore,
-  promptVersion,
-  evalMethod,
-  voiceSessionId,
-  triggerType = 'evaluation',
-}: SaveEvaluationParams): Promise<SaveEvaluationResult> {
-  // 1. Insert evaluation record
-  const { data: evaluation, error: evalError } = await supabase
-    .from(TABLES.evaluations)
-    .insert({
-      user_id: userId,
-      resource_id: resourceId,
-      status: 'completed',
-      overall_score: Math.round(parsed.overallScore),
-      predicted_score: predictedScore ?? null,
-      prompt_version: promptVersion,
-      completed_at: new Date().toISOString(),
-      eval_method: evalMethod,
-      voice_session_id: voiceSessionId ?? null,
-    })
-    .select()
-    .single();
+export async function saveEvaluationResults(params: SaveEvaluationParams): Promise<SaveEvaluationResult> {
+  return save(params.data, params);
+}
 
-  if (evalError) {
-    log.error('Error saving evaluation:', evalError);
-  }
+async function save(
+  data: DataAccess,
+  {
+    resourceId,
+    parsed,
+    questions,
+    predictedScore,
+    promptVersion,
+    evalMethod,
+    voiceSessionId,
+    triggerType = 'evaluation',
+  }: SaveEvaluationInput,
+): Promise<SaveEvaluationResult> {
+  try {
+    const provided = questions.map((q) => q.conceptId).filter((id): id is string => !!id);
+    const context = await data.evaluations.saveContext(resourceId, provided);
 
-  // 2. Save questions, responses, and update mastery
-  if (evaluation) {
-    for (let i = 0; i < questions.length; i++) {
-      const q = questions[i];
+    const toSave: QuestionToSave[] = [];
+    const answers: { conceptId: string; type: EvaluationType; score: number }[] = [];
+    questions.forEach((q, i) => {
       const r = parsed.responses.find((res) => res.questionIndex === i) || parsed.responses[i];
-
-      // Insert question
-      const { data: savedQuestion } = await supabase
-        .from(TABLES.evaluationQuestions)
-        .insert({
-          evaluation_id: evaluation.id,
-          concept_id: q.conceptId || null,
-          type: q.type,
-          question: q.question,
-        })
-        .select()
-        .single();
-
-      // Insert response
-      if (savedQuestion && r) {
-        await supabase.from(TABLES.evaluationResponses).insert({
-          question_id: savedQuestion.id,
-          user_answer: q.userAnswer,
-          is_correct: r.isCorrect,
-          score: r.score,
-          feedback: r.feedback,
-        });
+      const conceptId = q.conceptId || resolveConceptId(context.concepts, q.conceptName);
+      if (!conceptId) {
+        if (r && q.conceptName) log.warn(`Could not resolve conceptId for "${q.conceptName}" in resource ${resourceId}`);
+        return;
       }
-
-      // Resolve conceptId: use provided value, or fallback to DB lookup by name
-      const resolvedConceptId = q.conceptId || await resolveConceptId(supabase, resourceId, q.conceptName);
-
-      // Use resolvedConceptId for question insert too
-      if (savedQuestion && resolvedConceptId && !q.conceptId) {
-        await supabase
-          .from(TABLES.evaluationQuestions)
-          .update({ concept_id: resolvedConceptId })
-          .eq('id', savedQuestion.id);
+      if (!isEvaluationType(q.type)) {
+        log.warn(`Unknown evaluation type "${q.type}": question not saved`);
+        return;
       }
-
-      // Update concept progress with mastery logic
-      if (r && resolvedConceptId) {
-        await updateConceptMastery({
-          supabase,
-          userId,
-          conceptId: resolvedConceptId,
-          questionType: q.type as EvaluationType,
-          score: r.score,
-          evaluationId: evaluation.id,
-          triggerType,
-        });
-      } else if (r && !resolvedConceptId && q.conceptName) {
-        log.warn(`Could not resolve conceptId for "${q.conceptName}" in resource ${resourceId}`);
-      }
-    }
-
-    // Update user profile stats
-    await supabase
-      .from(TABLES.userProfiles)
-      .update({
-        total_evaluations: (await supabase
-          .from(TABLES.evaluations)
-          .select('*', { count: 'exact', head: true })
-          .eq('user_id', userId)).count || 0,
-        last_active_at: new Date().toISOString(),
-      })
-      .eq('id', userId);
-  }
-
-  // 3. Award XP
-  const xpReward = evalMethod === 'voice' ? XP_REWARDS.VOICE_EVAL_COMPLETE : XP_REWARDS.EVALUATION_COMPLETE;
-  const xpResult = await awardXP(supabase, userId, xpReward, 'evaluation_complete', evaluation?.id);
-  if (Math.round(parsed.overallScore) >= 80) {
-    await awardXP(supabase, userId, XP_REWARDS.EVALUATION_HIGH_SCORE, 'evaluation_high_score', evaluation?.id);
-  }
-
-  // 4. Log to consumption_log (fire-and-forget)
-  supabase
-    .from(TABLES.consumptionLog)
-    .insert({
-      user_id: userId,
-      resource_id: resourceId,
-      event_type: 'evaluated',
-      metadata: {
-        score: Math.round(parsed.overallScore),
-        evalMethod,
-        evaluationId: evaluation?.id,
-      },
-    })
-    .then(({ error: logError }: { error: any }) => {
-      if (logError) console.error('[Evaluate/SaveResults] Failed to log consumption:', logError.message);
+      toSave.push({
+        concept_id: conceptId,
+        type: q.type,
+        question: q.question,
+        ...(r
+          ? { response: { user_answer: q.userAnswer, is_correct: r.isCorrect, score: r.score, feedback: r.feedback } }
+          : {}),
+      });
+      if (r) answers.push({ conceptId, type: q.type, score: r.score });
     });
 
-  return {
-    evaluationId: evaluation?.id ?? null,
-    saved: !evalError,
-    xp: xpResult,
-  };
-}
+    const saved = await data.evaluations.save({
+      resource_id: resourceId,
+      overall_score: parsed.overallScore,
+      predicted_score: predictedScore ?? null,
+      prompt_version: promptVersion,
+      eval_method: evalMethod,
+      voice_session_id: voiceSessionId ?? null,
+      trigger_type: triggerType,
+      questions: toSave,
+      ...decideMastery(answers, context.levels),
+    });
 
-// ============================================================================
-// Helpers
-// ============================================================================
-
-/**
- * Resolve a conceptId from the database when only conceptName is available.
- * Uses resource_concepts JOIN concepts for case-insensitive matching.
- * Returns null if no match found.
- */
-async function resolveConceptId(
-  supabase: SupabaseClient,
-  resourceId: string,
-  conceptName?: string,
-): Promise<string | null> {
-  if (!conceptName) return null;
-
-  const trimmed = conceptName.trim();
-  if (!trimmed) return null;
-
-  const { data: resourceConcepts } = await supabase
-    .from(TABLES.resourceConcepts)
-    .select('concept_id, concepts!inner(id, name)')
-    .eq('resource_id', resourceId);
-
-  if (!resourceConcepts?.length) return null;
-
-  const lowerName = trimmed.toLowerCase();
-
-  // Exact match (case-insensitive)
-  for (const rc of resourceConcepts) {
-    const concept = rc.concepts as unknown as { id: string; name: string };
-    if (concept.name.trim().toLowerCase() === lowerName) {
-      return concept.id;
-    }
-  }
-
-  // Partial match (includes)
-  for (const rc of resourceConcepts) {
-    const concept = rc.concepts as unknown as { id: string; name: string };
-    const conceptLower = concept.name.trim().toLowerCase();
-    if (conceptLower.includes(lowerName) || lowerName.includes(conceptLower)) {
-      return concept.id;
-    }
-  }
-
-  return null;
-}
-
-export async function updateConceptMastery({
-  supabase,
-  userId,
-  conceptId,
-  questionType,
-  score,
-  evaluationId,
-  triggerType,
-}: {
-  supabase: SupabaseClient;
-  userId: string;
-  conceptId: string;
-  questionType: EvaluationType;
-  score: number;
-  evaluationId: string;
-  triggerType: MasteryTriggerType;
-}) {
-  const { data: existingProgress } = await supabase
-    .from(TABLES.conceptProgress)
-    .select('level')
-    .eq('user_id', userId)
-    .eq('concept_id', conceptId)
-    .single();
-
-  const currentLevel = parseMasteryLevel(existingProgress?.level);
-  const newLevel = computeNewLevelFromEvaluation(currentLevel, questionType, score);
-
-  if (newLevel > currentLevel) {
-    const updateFields: Record<string, unknown> = {
-      user_id: userId,
-      concept_id: conceptId,
-      level: serializeMasteryLevel(newLevel),
-      last_evaluated_at: new Date().toISOString(),
-    };
-
-    if (newLevel === 1) {
-      updateFields.level_1_score = score;
-    } else if (newLevel === 3) {
-      updateFields.level_3_score = score;
-    }
-
-    await supabase.from(TABLES.conceptProgress).upsert(
-      updateFields,
-      { onConflict: 'user_id,concept_id' }
-    );
-
-    // Log mastery history
-    await supabase.from(TABLES.masteryHistory).insert(
-      buildMasteryHistoryRecord({
-        userId,
-        conceptId: conceptId,
-        oldLevel: currentLevel,
-        newLevel,
-        triggerType,
-        triggerId: evaluationId,
-      })
-    );
-
-    // When advancing to level 1, create review_schedule entries
-    if (newLevel >= 1 && currentLevel < 1) {
-      const { data: bankQuestions } = await supabase
-        .from(TABLES.questionBank)
-        .select('id')
-        .eq('concept_id', conceptId)
-        .eq('is_active', true);
-
-      if (bankQuestions && bankQuestions.length > 0) {
-        const scheduleEntries = bankQuestions.map((bq: { id: string }) => ({
-          user_id: userId,
-          question_id: bq.id,
-          next_review_at: new Date().toISOString(),
-        }));
-
-        const { error: schedError } = await supabase
-          .from(TABLES.reviewSchedule)
-          .upsert(scheduleEntries, { onConflict: 'user_id,question_id' });
-
-        if (schedError) {
-          log.error('Error creating review schedule:', schedError);
-        } else {
-          log.info(`Created ${scheduleEntries.length} review cards for concept ${conceptId}`);
-        }
-      }
-    }
-  } else if (currentLevel === 0 && score < 60) {
-    // Even if not advancing, ensure concept_progress exists at level 0
-    await supabase.from(TABLES.conceptProgress).upsert(
-      {
-        user_id: userId,
-        concept_id: conceptId,
-        level: serializeMasteryLevel(0),
-        last_evaluated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,concept_id' }
-    );
+    return { evaluationId: saved.evaluation_id, saved: true, xp: saved.xp };
+  } catch (error) {
+    log.error('Error saving evaluation:', error);
+    return { evaluationId: null, saved: false, xp: null };
   }
 }

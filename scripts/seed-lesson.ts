@@ -12,9 +12,11 @@
  *   track "ai" / "travel" / "aventura": the curricula of those tabs.
  * A new lesson goes first in its phase; a re-seeded one keeps its place.
  *
- * Writes: concepts, resources, resource_concepts, resource_sections,
+ * Writes (through `dataForService()`, src/data: the Convex deployment of
+ * NEXT_PUBLIC_CONVEX_URL with JARRE_SERVICE_KEY, from `.env` and `.env.local`):
+ * concepts, resources (and their body), resource_concepts, resource_sections,
  * inline_quizzes, question_bank, concept_cards, lesson_drills, drill audio in
- * the `lesson-audio` bucket; for the owner, unless enrollment is off:
+ * the lesson audio storage; for the owner, unless enrollment is off:
  * concept_progress at level 1 and the cards enrolled in review_schedule (same
  * rows as /api/review/enroll).
  *
@@ -29,20 +31,21 @@
  * deactivated (quizzes, questions, cards) or deleted (drills, sections).
  *
  * Drill audio: the drill's `audio` path, else `<lesson dir>/audios/<drill id>.m4a`,
- * else (only with --tts) Gemini TTS saved to that same path. Phrase timings
- * for Frase por frase: the drill's `segments`, else the
- * `<audio name>.segments.json` next to the audio
- * (scripts/align-drill-segments.ts) when it was made from this text and this
- * file. Format: docs/lesson-format.md.
+ * else (only with --tts) Gemini TTS saved to that same path. A file whose
+ * bytes are already stored is not sent again. Phrase timings for Frase por
+ * frase: the drill's `segments`, else the `<audio name>.segments.json` next
+ * to the audio (scripts/align-drill-segments.ts) when it was made from this
+ * text and this file. Format: docs/lesson-format.md.
  */
 
 import { config as loadEnv } from 'dotenv';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { TABLES } from '../src/lib/db/tables';
+import { fileURLToPath } from 'node:url';
+import { dataForService, type DataAccess } from '../src/data';
+import type { LessonWrite } from '../src/data/ports/contentWrite';
 import {
   LessonSchema,
   cardContentKey,
@@ -64,13 +67,12 @@ import { synthesizeDrillSpeech } from '../src/lib/llm/gemini-tts';
 import { verifyCodingConfig } from '../src/lib/coding/verify';
 import { runInThread } from './lib/coding-runner';
 
-loadEnv({ path: '.env' });
-loadEnv({ path: '.env.local', override: true });
-
-const AUDIO_BUCKET = 'lesson-audio';
+/** The name the output gives the lesson audio storage (it was the Supabase bucket's). */
+const AUDIO_STORE = 'lesson-audio';
+const AUDIO_CONTENT_TYPE = 'audio/mp4';
 const TTS_PACE_MS = 20_000;
 
-interface Args {
+export interface SeedArgs {
   file: string;
   userId?: string;
   tts: boolean;
@@ -79,8 +81,8 @@ interface Args {
   enroll?: boolean;
 }
 
-function parseArgs(argv: string[]): Args {
-  const args: Args = { file: '', tts: false, dryRun: false };
+export function parseArgs(argv: string[]): SeedArgs {
+  const args: SeedArgs = { file: '', tts: false, dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--user') args.userId = argv[++i];
@@ -104,14 +106,6 @@ function parseArgs(argv: string[]): Args {
 
 function expandHome(p: string): string {
   return p.startsWith('~/') ? join(process.env.HOME ?? '', p.slice(2)) : p;
-}
-
-type Db = SupabaseClient;
-
-async function must<T>(label: string, op: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
-  const { data, error } = await op;
-  if (error) throw new Error(`${label}: ${error.message}`);
-  return data;
 }
 
 // ---------------------------------------------------------------------------
@@ -154,14 +148,9 @@ async function generateAudio(text: string, out: string): Promise<void> {
 // Owner
 // ---------------------------------------------------------------------------
 
-async function pickOwner(db: Db, explicit?: string): Promise<{ id: string; label: string }> {
+async function pickOwner(data: DataAccess, explicit?: string): Promise<{ id: string; label: string }> {
   if (explicit) return { id: explicit, label: 'from --user' };
-  const rows = await must('user_profiles', db
-    .from(TABLES.userProfiles)
-    .select('id, display_name, last_active_at, total_evaluations')
-    .order('last_active_at', { ascending: false, nullsFirst: false })
-    .limit(5));
-  const list = (rows ?? []) as { id: string; display_name: string | null; last_active_at: string | null; total_evaluations: number }[];
+  const list = await data.contentWrite.ownerCandidates(5);
   if (list.length === 0) throw new Error('No user_profiles rows: pass --user <uuid>');
   const top = list[0];
   console.log(`  user_profiles: ${list.length >= 5 ? '5+' : list.length} candidates; most recently active first:`);
@@ -173,8 +162,11 @@ async function pickOwner(db: Db, explicit?: string): Promise<{ id: string; label
 // Seed
 // ---------------------------------------------------------------------------
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
+/**
+ * Seed one lesson. `data` is asked for only after a dry run would have
+ * stopped, so `--dry-run` needs no backend.
+ */
+export async function seedLesson(args: SeedArgs, getData: () => DataAccess = dataForService): Promise<void> {
   const file = resolve(expandHome(args.file));
   const lessonDir = dirname(file);
   const lesson = LessonSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
@@ -183,7 +175,7 @@ async function main() {
   const enrollCards = args.enroll ?? lesson.enroll_cards ?? true;
   console.log(`Lesson ${resourceId}: ${lesson.concepts.length} concepts, ${lesson.drills.length} drills, phase ${lesson.phase}, track ${lesson.track}, review enrollment ${enrollCards ? 'on' : 'off'}`);
 
-  // Validate every section/quiz placement before touching the DB.
+  // Validate every section/quiz placement before touching the backend.
   const sections = lesson.concepts.map((c, i) => {
     const markdown = normalizeSectionMarkdown(c.section.markdown);
     const headings = sectionHeadings(markdown);
@@ -244,83 +236,13 @@ async function main() {
     return;
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY');
-  const db = createClient(url, key, { auth: { persistSession: false } });
-  const now = new Date().toISOString();
-
-  // Concepts. Slugs equal ids: lesson ids are namespaced (e.g. interview-*) so
-  // they never collide with another track's concept (BACKLOG item 5).
-  await must('concepts', db.from(TABLES.concepts).upsert(lesson.concepts.map((c) => ({
-    id: c.id,
-    name: c.name,
-    slug: c.id,
-    canonical_definition: c.definition,
-    phase: lesson.phase,
-    track: lesson.track,
-    updated_at: now,
-  })), { onConflict: 'id' }));
+  const data = getData();
 
   // Its place in the phase: kept when re-seeding, first in the phase when new.
-  const existing = await must('resources (sort order)', db.from(TABLES.resources)
-    .select('sort_order').eq('id', resourceId).maybeSingle());
-  const phaseRows = existing ? [] : await must('resources (phase order)', db.from(TABLES.resources)
-    .select('sort_order').eq('track', lesson.track).eq('phase', lesson.phase).is('created_by', null));
-  const sortOrder = lessonSortOrder(
-    (existing as { sort_order: number } | null)?.sort_order,
-    ((phaseRows ?? []) as Array<{ sort_order: number }>).map((r) => r.sort_order),
-  );
+  const placement = await data.contentWrite.placement(resourceId, lesson.track, lesson.phase);
+  const sortOrder = lessonSortOrder(placement.sort_order, placement.phase_first === null ? [] : [placement.phase_first]);
 
-  // Resource: core curriculum (created_by NULL), no source URL (nothing to ingest).
-  await must('resources', db.from(TABLES.resources).upsert({
-    id: resourceId,
-    title: lesson.title,
-    type: 'article',
-    url: null,
-    author: null,
-    phase: lesson.phase,
-    description: lesson.description,
-    estimated_hours: Math.max(0.5, Math.round(lesson.concepts.length * 0.25 * 2) / 2),
-    sort_order: sortOrder,
-    curriculum_source: 'core',
-    is_archived: false,
-    created_by: null,
-    track: lesson.track,
-    language: lesson.language,
-    activate_data: lesson.activate ?? null,
-    // Needs supabase/migrations/20261111020000_resource_interview.sql. Only
-    // written when the lesson has the key, so lessons without an interview
-    // block seed on a database that does not have the column yet.
-    ...(lesson.interview !== undefined ? { interview: lesson.interview } : {}),
-    updated_at: now,
-  }, { onConflict: 'id' }));
-
-  await must('resource_concepts', db.from(TABLES.resourceConcepts).upsert(
-    lesson.concepts.map((c) => ({ resource_id: resourceId, concept_id: c.id, is_prerequisite: false })),
-    { onConflict: 'resource_id,concept_id' },
-  ));
-
-  // Sections: drop the ones the lesson no longer has (their quizzes cascade).
-  const existingSections = (await must('resource_sections', db.from(TABLES.resourceSections)
-    .select('id').eq('resource_id', resourceId))) as { id: string }[];
-  const keepSections = new Set(sections.map((s) => s.id));
-  const staleSections = existingSections.map((s) => s.id).filter((id) => !keepSections.has(id));
-  if (staleSections.length > 0) {
-    await must('question_bank (stale section refs)', db.from(TABLES.questionBank).update({ resource_section_id: null }).in('resource_section_id', staleSections));
-    await must('resource_sections (stale)', db.from(TABLES.resourceSections).delete().in('id', staleSections));
-  }
-  // Two-step so a reordered lesson never trips UNIQUE(resource_id, concept_id, sort_order).
-  await must('resource_sections (park)', db.from(TABLES.resourceSections).upsert(sections.map((s) => ({
-    id: s.id, resource_id: resourceId, concept_id: s.concept.id, section_title: s.concept.section.title,
-    sort_order: -s.sortOrder, content_markdown: s.markdown, manually_reviewed: true,
-  })), { onConflict: 'id' }));
-  await must('resource_sections', db.from(TABLES.resourceSections).upsert(sections.map((s) => ({
-    id: s.id, resource_id: resourceId, concept_id: s.concept.id, section_title: s.concept.section.title,
-    sort_order: s.sortOrder, content_markdown: s.markdown, manually_reviewed: true,
-  })), { onConflict: 'id' }));
-
-  // Inline quizzes, open questions, cards: stable ids, stale ones deactivated.
+  // Inline quizzes, open questions, cards: stable ids, stale ones deactivated below.
   const quizRows = sections.flatMap((s) => s.concept.quizzes.map((q, i) => ({
     id: stableUuid(`${resourceId}/quiz/${s.concept.id}/${i}`),
     section_id: s.id,
@@ -331,7 +253,6 @@ async function main() {
     ...mapQuiz(q),
     explanation: q.explanation,
     justification_hint: q.justification_hint ?? null,
-    is_active: true,
   })));
   const questionRows = sections.flatMap((s) => s.concept.open.map((q, i) => ({
     id: stableUuid(`${resourceId}/open/${s.concept.id}/${i}`),
@@ -342,8 +263,6 @@ async function main() {
     expected_answer: q.expected_answer,
     difficulty: q.difficulty,
     resource_section_id: s.id,
-    is_active: true,
-    updated_at: now,
   })));
   const cardRows = lesson.concepts.flatMap((c) => c.cards.map((card, i) => ({
     id: stableUuid(`${resourceId}/card/${c.id}/${i}`),
@@ -351,127 +270,130 @@ async function main() {
     card_type: card.type,
     ...mapCard(card),
     difficulty: card.difficulty,
-    is_active: true,
   })));
 
-  if (quizRows.length) await must('inline_quizzes', db.from(TABLES.inlineQuizzes).upsert(quizRows, { onConflict: 'id' }));
-  if (questionRows.length) await must('question_bank', db.from(TABLES.questionBank).upsert(questionRows, { onConflict: 'id' }));
-  if (cardRows.length) await must('concept_cards', db.from(TABLES.conceptCards).upsert(cardRows, { onConflict: 'id' }));
-
-  const conceptIds = lesson.concepts.map((c) => c.id);
-  const deactivate = async (table: string, column: string, values: string[], keep: string[]) => {
-    const rows = (await must(table, db.from(table).select('id').in(column, values).eq('is_active', true))) as { id: string }[];
-    const keepSet = new Set(keep);
-    const stale = rows.map((r) => r.id).filter((id) => !keepSet.has(id));
-    if (stale.length) await must(`${table} (deactivate)`, db.from(table).update({ is_active: false }).in('id', stale));
-    return stale.length;
-  };
-  const staleQuizzes = await deactivate(TABLES.inlineQuizzes, 'section_id', sections.map((s) => s.id), quizRows.map((r) => r.id));
-  const staleQuestions = await deactivate(TABLES.questionBank, 'concept_id', conceptIds, questionRows.map((r) => r.id));
-  const staleCards = await deactivate(TABLES.conceptCards, 'concept_id', conceptIds, cardRows.map((r) => r.id));
-
-  // Drill audio → Storage, then drill rows.
+  // Drill audio → storage first, so a drill row never names audio that is not there.
   let uploaded = 0;
   for (const a of audio) {
     if (!a.local) continue;
-    const path = drillAudioPath(resourceId, a.drill.id);
-    const { error } = await db.storage.from(AUDIO_BUCKET).upload(path, readFileSync(a.local), { contentType: 'audio/mp4', upsert: true });
-    if (error) throw new Error(`upload ${path}: ${error.message}`);
+    await data.files.uploadAudio({
+      path: drillAudioPath(resourceId, a.drill.id),
+      bytes: readFileSync(a.local),
+      content_type: AUDIO_CONTENT_TYPE,
+    });
     uploaded++;
   }
-  // concept_id needs supabase/migrations/20261111030000_lesson_drill_concept.sql;
-  // until it is applied the drills seed without it (the learn view then groups
-  // them all as "De memoria").
-  const { error: conceptColumnError } = await db.from(TABLES.lessonDrills).select('concept_id').limit(1);
-  const hasConceptColumn = !conceptColumnError;
-  if (!hasConceptColumn && lesson.drills.some((d) => d.concept)) {
-    console.log('  lesson_drills.concept_id missing: apply 20261111030000_lesson_drill_concept.sql to show drills under their sections');
-  }
-  // segments needs supabase/migrations/20261114010000_lesson_drill_segments.sql;
-  // without it the player cuts at the pauses it finds and says so.
-  const { error: segmentsColumnError } = await db.from(TABLES.lessonDrills).select('segments').limit(1);
-  const hasSegmentsColumn = !segmentsColumnError;
-  if (!hasSegmentsColumn && timed > 0) {
-    console.log('  lesson_drills.segments missing: apply 20261114010000_lesson_drill_segments.sql so Frase por frase cuts at each " / "');
-  }
   const drillRows = timings.map((a) => ({
-    resource_id: resourceId,
     slug: a.drill.id,
     priority: a.drill.priority,
     title: a.drill.title,
     text_en: a.drill.text_en,
     text_es: a.drill.text_es ?? null,
     audio_path: a.local ? drillAudioPath(resourceId, a.drill.id) : null,
-    ...(hasConceptColumn ? { concept_id: a.drill.concept ?? null } : {}),
-    ...(hasSegmentsColumn ? { segments: a.segments } : {}),
-    updated_at: now,
+    concept_id: a.drill.concept ?? null,
+    segments: a.segments,
   }));
-  if (drillRows.length) await must('lesson_drills', db.from(TABLES.lessonDrills).upsert(drillRows, { onConflict: 'resource_id,slug' }));
-  const existingDrills = (await must('lesson_drills', db.from(TABLES.lessonDrills).select('id, slug').eq('resource_id', resourceId))) as { id: string; slug: string }[];
-  const drillSlugs = new Set(lesson.drills.map((d) => d.id));
-  const staleDrills = existingDrills.filter((d) => !drillSlugs.has(d.slug)).map((d) => d.id);
-  if (staleDrills.length) await must('lesson_drills (stale)', db.from(TABLES.lessonDrills).delete().in('id', staleDrills));
+
+  // Concepts: slugs equal ids. Lesson ids are namespaced (e.g. interview-*) so
+  // they never collide with another track's concept (BACKLOG item 5).
+  const write: LessonWrite = {
+    resource: {
+      id: resourceId,
+      title: lesson.title,
+      type: 'article',
+      phase: lesson.phase,
+      track: lesson.track,
+      description: lesson.description,
+      language: lesson.language,
+      estimated_hours: Math.max(0.5, Math.round(lesson.concepts.length * 0.25 * 2) / 2),
+      sort_order: sortOrder,
+    },
+    activate_data: lesson.activate ?? null,
+    // A lesson without the key leaves the stored interview as it is.
+    ...(lesson.interview !== undefined ? { interview: lesson.interview } : {}),
+    concepts: lesson.concepts.map((c) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.id,
+      canonical_definition: c.definition,
+      phase: lesson.phase,
+      track: lesson.track,
+    })),
+    sections: sections.map((s) => ({
+      id: s.id,
+      concept_id: s.concept.id,
+      section_title: s.concept.section.title,
+      sort_order: s.sortOrder,
+      content_markdown: s.markdown,
+    })),
+    quizzes: quizRows,
+    questions: questionRows,
+    cards: cardRows,
+    drills: drillRows,
+  };
+  await data.contentWrite.upsertLesson(write);
+
+  // What the lesson no longer has.
+  const conceptIds = lesson.concepts.map((c) => c.id);
+  const staleSections = await data.contentWrite.deleteMissing(resourceId, 'sections', sections.map((s) => s.id));
+  const staleQuizzes = await data.contentWrite.deactivateMissing(resourceId, 'quizzes', sections.map((s) => s.id), quizRows.map((r) => r.id));
+  const staleQuestions = await data.contentWrite.deactivateMissing(resourceId, 'questions', conceptIds, questionRows.map((r) => r.id));
+  const staleCards = await data.contentWrite.deactivateMissing(resourceId, 'cards', conceptIds, cardRows.map((r) => r.id));
+  const staleDrills = await data.contentWrite.deleteMissing(resourceId, 'drills', lesson.drills.map((d) => d.id));
 
   // Owner: mastery level 1 (never lowered) so the cards join the review deck.
   // Off for a content pack: nothing of the owner's is touched.
-  let toRaise: string[] = [];
+  let raisedCount = 0;
   let enrolledCount = 0;
   let duplicateCount = 0;
   if (enrollCards) {
-    const owner = await pickOwner(db, args.userId);
+    const owner = await pickOwner(data, args.userId);
     console.log(`  owner: ${owner.id} (${owner.label})`);
-    const progress = (await must('concept_progress', db.from(TABLES.conceptProgress)
-      .select('concept_id, level').eq('user_id', owner.id).in('concept_id', conceptIds))) as { concept_id: string; level: string }[];
-    const atLeastOne = new Set(progress.filter((p) => Number(p.level) >= 1).map((p) => p.concept_id));
-    toRaise = conceptIds.filter((id) => !atLeastOne.has(id));
-    if (toRaise.length) {
-      await must('concept_progress', db.from(TABLES.conceptProgress).upsert(
-        toRaise.map((id) => ({ user_id: owner.id, concept_id: id, level: '1', updated_at: now })),
-        { onConflict: 'user_id,concept_id' },
-      ));
-    }
 
     // What the owner already has in the deck, by id and by content (any lesson).
-    const enrolledIds = new Set<string>();
-    for (let from = 0; ; from += 1000) {
-      const page = (await must('review_schedule', db.from(TABLES.reviewSchedule)
-        .select('card_id').eq('user_id', owner.id).order('card_id').range(from, from + 999))) as { card_id: string | null }[];
-      for (const r of page) if (r.card_id) enrolledIds.add(r.card_id); // question reviews have no card
-      if (page.length < 1000) break;
-    }
-    const enrolledKeys = new Set<string>();
-    const ids = [...enrolledIds];
-    for (let i = 0; i < ids.length; i += 200) {
-      const rows = (await must('concept_cards (enrolled)', db.from(TABLES.conceptCards)
-        .select('id, card_type, front_content, back_content').in('id', ids.slice(i, i + 200)))) as
-        { id: string; card_type: string; front_content: unknown; back_content: unknown }[];
-      for (const r of rows) enrolledKeys.add(cardContentKey(r));
-    }
+    const enrolled = await data.contentWrite.enrolledCards(owner.id);
+    const enrolledKeys = new Set(enrolled.cards.map((c) => cardContentKey(c)));
     const { enroll, duplicates } = selectCardsToEnroll(
-      cardRows.map((c) => ({ id: c.id, key: cardContentKey(c) })), enrolledIds, enrolledKeys,
+      cardRows.map((c) => ({ id: c.id, key: cardContentKey(c) })), enrolled.ids, enrolledKeys,
     );
     duplicateCount = duplicates.length;
-    const newSchedule = enroll.map((c) => ({
-      user_id: owner.id, card_id: c.id, ease_factor: 2.5, interval_days: 0, repetition_count: 0, streak: 0,
-      correct_count: 0, incorrect_count: 0, next_review_at: now, fsrs_state: 0, fsrs_reps: 0, fsrs_lapses: 0,
-    }));
-    if (newSchedule.length) await must('review_schedule', db.from(TABLES.reviewSchedule).insert(newSchedule));
-    enrolledCount = newSchedule.length;
+    const result = await data.contentWrite.enrollOwner(owner.id, resourceId, conceptIds, enroll.map((c) => c.id));
+    raisedCount = result.raised;
+    enrolledCount = result.enrolled;
   }
 
   console.log([
     `Done: ${resourceId}`,
     `  concepts ${conceptIds.length} · sections ${sections.length} · quizzes ${quizRows.length} · open ${questionRows.length} · cards ${cardRows.length}`,
-    `  drills ${drillRows.length} (${uploaded} with audio uploaded to ${AUDIO_BUCKET}; ${hasSegmentsColumn ? timed : 0} with phrase timings)`,
-    `  deactivated stale: quizzes ${staleQuizzes}, questions ${staleQuestions}, cards ${staleCards}; deleted stale: sections ${staleSections.length}, drills ${staleDrills.length}`,
+    `  drills ${drillRows.length} (${uploaded} with audio uploaded to ${AUDIO_STORE}; ${timed} with phrase timings)`,
+    `  deactivated stale: quizzes ${staleQuizzes}, questions ${staleQuestions}, cards ${staleCards}; deleted stale: sections ${staleSections}, drills ${staleDrills}`,
     enrollCards
-      ? `  owner progress raised to 1 on ${toRaise.length} concepts; ${enrolledCount} cards enrolled in review; ${duplicateCount} skipped as duplicates of cards already in the deck`
+      ? `  owner progress raised to 1 on ${raisedCount} concepts; ${enrolledCount} cards enrolled in review; ${duplicateCount} skipped as duplicates of cards already in the deck`
       : '  review enrollment off (enroll_cards: false or --no-enroll): owner progress and review deck untouched',
     `  open: /learn/${resourceId} · practice: /resource/${resourceId}/practice`,
   ].join('\n'));
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+async function main() {
+  loadEnv({ path: '.env' });
+  loadEnv({ path: '.env.local', override: true });
+  await seedLesson(parseArgs(process.argv.slice(2)));
+}
+
+/** Run only as a command, not when a test imports seedLesson. */
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(entry);
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

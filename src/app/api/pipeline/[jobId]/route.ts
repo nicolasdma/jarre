@@ -10,10 +10,10 @@ import { notFound } from '@/lib/api/errors';
 import { jsonOk } from '@/lib/api/errors';
 import { getPipelineStatus } from '@/lib/pipeline/orchestrator';
 
-export const GET = withAuth<{ jobId: string }>(async (_request, { user, params }) => {
+export const GET = withAuth<{ jobId: string }>(async (_request, { data, params }) => {
   const { jobId } = params;
 
-  const status = await getPipelineStatus(jobId, user.id);
+  const status = await getPipelineStatus(data, jobId);
   if (!status) {
     throw notFound('Pipeline job not found');
   }

@@ -16,12 +16,14 @@
  *
  * Network: Chromium resolves only loopback (`--host-resolver-rules` in
  * playwright.config.ts), so YouTube, Gemini, fonts CDNs and the hosted
- * Supabase project are unreachable from the page. The Gemini Live socket is
+ * Convex deployments are unreachable from the page. The Gemini Live socket is
  * answered by a mock (`routeWebSocket`), and Web Speech by a fake recognizer.
  */
 import { test as base, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadE2eEnv } from '../lib/env.mjs';
+import { mintSession, sessionCookies } from '../lib/convex.mjs';
 import { RAW_DIR, SHOTS_DIR } from './paths';
 
 export interface StepRecord {
@@ -216,7 +218,15 @@ function isLocal(url: string): boolean {
 
 export const test = base.extend<{ walk: Walk; flowName: string }>({
   flowName: ['flow', { option: true }],
-  walk: async ({ page, context }, use, testInfo: TestInfo) => {
+  // Every test starts signed in with a session of its own (TEST ONLY: minted on
+  // the local backend, see auth.setup.ts). Not one saved session for all: the
+  // refresh token rotates on each page load, and Convex Auth revokes a session
+  // whose spent token keeps being presented, which a shared storage state does
+  // from the second test on. `test.use({ storageState })` still overrides it.
+  storageState: async ({}, provide) => {
+    await provide({ cookies: sessionCookies(mintSession(loadE2eEnv().E2E_PROFILE_DOC_ID)), origins: [] });
+  },
+  walk: async ({ page, context }, provide, testInfo: TestInfo) => {
     await context.addInitScript(installObservers);
     await context.addInitScript(installFakeRecognizer);
 
@@ -484,7 +494,7 @@ export const test = base.extend<{ walk: Walk; flowName: string }>({
       },
     };
 
-    await use(walk);
+    await provide(walk);
     testInfo.annotations.push({ type: 'gemini-live-frames', description: String(liveFrames.length) });
   },
 });

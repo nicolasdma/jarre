@@ -1,16 +1,16 @@
 # e2e: the local audit harness
 
-A fully local copy of Jarre (its own Supabase in Docker, its own test user,
-the real lessons) and a Playwright walk that clicks every screen and button
-of the main flows, measuring each step. It exists so the "audit → fix →
-verify" loop can test the logged-in app without touching production.
+A fully local copy of Jarre (its own Convex backend, its own test user, the
+real lessons) and a Playwright walk that clicks every screen and button of the
+main flows, measuring each step. It exists so the "audit → fix → verify" loop
+can test the logged-in app without touching production.
 
 ## Run it
 
 ```sh
-npm run e2e:up      # local Supabase + migrations + test user + lessons (idempotent)
-npm run e2e:local   # build the working tree, serve it on :3117, walk it (desktop, then phone)
-npm run e2e:down    # stop the app server and the local Supabase stack (data stays in its Docker volume)
+npm run e2e:up      # local Convex backend + test user + lessons (idempotent)
+npm run e2e:local   # push convex/ if it changed, build the working tree, serve it on :3117, walk it (desktop, then phone)
+npm run e2e:down    # stop the app server and the local backend (data kept; `-- --wipe` deletes it)
 ```
 
 - `npm run e2e:local -- --reuse-server --keep-server` keeps a running app
@@ -18,9 +18,8 @@ npm run e2e:down    # stop the app server and the local Supabase stack (data sta
   `--round 3` writes screenshots to `round-3/`; anything after a second `--`
   goes to Playwright (`-- -g "feed"` runs one flow).
 - `npm run e2e:server` (re)builds and serves the app alone; `-- --stop` stops it.
-- `supabase stop --no-backup --workdir e2e` throws the local database away;
-  the next `e2e:up` rebuilds it from scratch (about 2 minutes, plus image pulls
-  the first time).
+- `npm run e2e:up -- --wipe` (or `e2e:down -- --wipe`) throws the local
+  deployment away; the next `e2e:up` creates it again and reseeds.
 
 Output:
 
@@ -31,43 +30,80 @@ Output:
   screenshots as `report.json`.
 - Screenshots: `~/Desktop/_revisar/jarre-loop/round-<N>/<project>--<flow>--<step>.png`
   (1440x900 and 390x844).
-- `e2e/report/migrations.json`: which migrations did not replay cleanly (below).
 - `e2e/report/artifacts/`: Playwright traces of failed tests (`npx playwright show-trace …`).
+- `~/.cache/jarre-e2e/backend.log`: the local backend (`convex dev`) output.
 
 ## What is isolated, and how
 
 | Risk | Guard |
 | --- | --- |
-| Writing to the hosted Supabase (shared by local dev and production) | `.env.e2e.local` is written from `supabase status` of the local stack; `e2e/lib/env.mjs` refuses any Supabase URL that is not loopback. The app is built and served from a copy of the working tree in `~/.cache/jarre-e2e/app` that never receives a `.env*` file, and every secret the real `.env.local` sets is overridden in the process env. |
+| Writing to a hosted Convex deployment (production, the owner's) | The backend is an anonymous local deployment of the Convex CLI (`CONVEX_AGENT_MODE=anonymous`, no Convex account) in `~/.cache/jarre-e2e/backend`, on ports 3230/3231. Every CLI call runs there with `CONVEX_DEPLOY_KEY`, `CONVEX_DEPLOYMENT`, `CONVEX_URL` and the self-hosted variables removed, and `assertLocalBackend` (`e2e/lib/convex.mjs`) refuses a backend dir whose deployment is not `anonymous:` or whose ports are not the harness's. `.env.e2e.local` is written by `e2e:up`; `e2e/lib/env.mjs` refuses any Convex URL that is not loopback. The app is built and served from a copy of the working tree in `~/.cache/jarre-e2e/app` that never receives a `.env*` file, and every secret the real `.env.local` sets is overridden in the process env. |
+| Other local backends | 3210/3211 are the landing's and 3220/3221 the migration rehearsal's (`npm run convex:local`): the harness never uses them, and its backend dir is its own, so its data never mixes with theirs. |
 | Server-side calls to DeepSeek, Gemini, DeepL, YouTube | `e2e/server/net-guard.mjs` is preloaded into the seed tool, `next build` and `next start`: loopback passes, DeepSeek / the Gemini Live token / DeepL get canned answers (`e2e/mocks/`), YouTube thumbnails a placeholder PNG, Google Fonts pass (build time), anything else throws. Every non-loopback call goes to `~/.cache/jarre-e2e/net-guard.log`. |
-| Browser calls to Gemini Live, YouTube, CDNs | Chrome runs with `--host-resolver-rules` that resolve only loopback. The Gemini Live socket is answered by `routeWebSocket` (setup completes, nothing is said). Web Speech is a fake recognizer. Blocked requests are listed per step as `blockedExternal`, not as failures. |
+| Browser calls to Gemini Live, YouTube, CDNs, Google sign-in | Chrome runs with `--host-resolver-rules` that resolve only loopback. The Gemini Live socket is answered by `routeWebSocket` (setup completes, nothing is said). Web Speech is a fake recognizer. Blocked requests are listed per step as `blockedExternal`, not as failures. |
 | The owner's dev server, other harnesses | The harness uses port 3117 and refuses 3005 (the owner's `next dev`). Not 3107: `scripts/perf/measure-learn.mjs` serves there, and a run on 2026-11-18 lost its server mid-walk while sharing it. It never builds in the repo's `.next`. |
-| Other local Supabase stacks | Ports 55420-55429 (`e2e/supabase/config.toml`), project id `jarre-e2e`. The workdir is `e2e/`, so the CLI never sees the link to the hosted project in `supabase/.temp`. |
 
-The test user (random email and password) exists only in the local auth
-database. Its credentials live in `.env.e2e.local` (git-ignored, mode 600) and
-are never printed. `ALLOWED_USER_IDS` for the local app is that user only.
+## Auth mode
 
-## The local database
+The harness runs the app as it ships: **open mode** (`JARRE_AUTH_MODE=open`,
+`src/lib/auth-mode.ts`), with the test user as the owner and a random
+`JARRE_OPEN_SIGNIN_SECRET` that only the local backend and the harness app
+hold (`.env.e2e.local`). `auth.setup.ts` has the test of the mode itself: a
+browser with no cookies opens `/profile`, is served at once as the test user,
+gets the two httpOnly session cookies, and `/login` sends it home. The logout
+spec is skipped: open mode has no sign-out.
 
-`supabase start` runs with CLI migrations off; `e2e/scripts/migrate.mjs`
-applies `supabase/migrations` one file at a time. The migrations do not replay
-from an empty database: since 2026-02-15 some insert curriculum rows that
-reference concepts only the hosted project has. A file that fails in one
-transaction is re-run statement by statement (its own BEGIN/COMMIT dropped),
-and what failed is recorded in `e2e/report/migrations.json`. On 2026-11-18:
-98 clean, 12 partial, all of them data (FK violations on curriculum inserts,
-and `legacy_curricula` that never existed); every schema change, the RLS
-lockdown included, applied.
+`E2E_AUTH_MODE=google npm run e2e:local` runs the same walk with the Google
+login on (no session without `mintSession`), the logout spec included.
+
+## The test user and its sign-in (test only)
+
+`e2e:up` creates the test user with the app's own `users:createUser`, the
+mutation a first Google sign-in runs, called with the claims Google would send
+(a random email, verified, display name "E2E Test"). Sign-up is opened on the
+local deployment for that one call (`JARRE_ALLOW_SIGNUP=1`, removed right
+after). The new profile's uuid is then the only `ALLOWED_USER_IDS` of the local
+deployment and of the app. Uuid, email and the profile's Convex id live in
+`.env.e2e.local` (git-ignored, mode 600) and are never printed.
+
+There is no Google in the harness. `mintSession` (`e2e/lib/convex.mjs`) opens a
+session with the auth component's `_internal_dangerous_signIn`, the mutation a
+finished Google sign-in ends in (the same one `tests/convex/harness.ts` uses on
+convex-test), through `convex run --component auth`. That needs the
+deployment's admin key, which the CLI only has for the local deployment: the
+app has no route that reaches it, and a hosted deployment would need
+`CONVEX_DEPLOY_KEY`, which the harness strips. The two cookies it returns
+(`__convexAuthJWT`, `__convexAuthRefreshToken`) go into the browser as the
+app's `/auth/signin` writes them. Every test gets a session of its own (the
+`storageState` fixture of `tests/harness.ts`): the refresh token rotates on each
+load, and Convex Auth revokes a session whose spent token keeps coming back,
+which one saved session shared by all tests did from the second test on.
+
+## The local backend
+
+`e2e/lib/convex.mjs`. The backend dir holds a copy of `convex/` and `src/`
+(convex/ imports a few modules from src/), the CLI's own `.env.local`
+(`CONVEX_DEPLOYMENT=anonymous:…`) and the data in `.convex/local/default`.
+`ensureBackend` (run by `e2e:up` and by `e2e:local`) copies the code, sets the
+deployment's env (a random service key kept in `.env.e2e.local`, the test user
+as the only allowed id, `SITE_URL` the harness app, placeholder Google
+credentials that `convex/convex.config.ts` requires and nothing uses), starts
+`convex dev` detached (it owns the backend process) and waits for the push. A
+backend already running with the same code and env is reused; a change in
+`convex/` or `src/` restarts it with the new code. The first `e2e:up` on a
+machine downloads the backend binary (the CLI keeps it in `~/.cache/convex`).
 
 Lessons: `scripts/seed-lesson.ts` (the repo's own tool) with `--user <test
-user>`, run with a cwd whose only `.env.local` points at the local stack.
+user>`, run with a cwd whose only `.env.local` points at the local backend.
 Defaults: `3y-health-tecnica-v2`, `3y-health-tecnica-repaso` and the older
-`3y-health`, read from `~/Desktop/demaria/50-aprender/entrevistas/`. Every
-drill audio file the lessons have on disk is uploaded to the local
-`lesson-audio` bucket (about 40 MB; drills without a file have no audio, as in
-production). `npm run e2e:up -- --lessons a.json,b.json` seeds others;
-`--no-seed` skips seeding.
+`3y-health`, read from `~/Desktop/demaria/50-aprender/entrevistas/` (a missing
+file is skipped with a warning). Drill audio the lessons have on disk is stored
+in the local deployment. `npm run e2e:up -- --lessons a.json,b.json` seeds
+others; `--no-seed` skips seeding.
+
+The e2e walk does not run in CI: it needs those lesson files and Google
+Chrome (the drills' AAC audio). CI runs lint, both typechecks, the unit tests,
+the Convex tests on convex-test and the build (`.github/workflows/ci.yml`).
 
 ## Mocks
 
@@ -85,7 +121,8 @@ production). `npm run e2e:up -- --lessons a.json,b.json` seeds others;
 `e2e:local` wipes the test user's learner state (step progress, answered
 quizzes and before-reading questions, evaluations, voice sessions, XP; list
 in `e2e/scripts/run.mjs`) before each viewport, so both start from the same
-place. Enrolled cards and concept progress come from the seed: re-run
+place. It empties those tables with one `convex import --replace`, after
+checking that the deployment holds no profile but the test user. Enrolled cards and concept progress come from the seed: re-run
 `npm run e2e:up` to restore them. `--keep-state` skips the wipe.
 
 The walk tests the working tree as it is, other people's uncommitted work

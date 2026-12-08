@@ -1,41 +1,25 @@
 import { NextResponse } from 'next/server';
 import { withAuth } from '@/lib/api/middleware';
-import { TABLES } from '@/lib/db/tables';
 import { FREE_VOICE_MINUTES } from '@/lib/constants';
 
-export const GET = withAuth(async (_request, { supabase, user }) => {
-  const { data: profile } = await supabase
-    .from(TABLES.userProfiles)
-    .select('subscription_status')
-    .eq('id', user.id)
-    .single();
-
-  const status = profile?.subscription_status || 'free';
-
-  // Voice minutes used this month (free tier only)
-  let voiceMinutesUsed = 0;
-  const voiceMinutesLimit = status === 'active' ? Infinity : FREE_VOICE_MINUTES;
-
-  if (status !== 'active') {
-    const now = new Date();
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-
-    const { data: voiceRows } = await supabase
-      .from(TABLES.voiceSessions)
-      .select('duration_seconds')
-      .eq('user_id', user.id)
-      .gte('created_at', monthStart.toISOString())
-      .lt('created_at', monthEnd.toISOString());
-
-    const totalSeconds = (voiceRows || []).reduce((sum, r) => sum + (r.duration_seconds || 0), 0);
-    voiceMinutesUsed = Math.round(totalSeconds / 60 * 10) / 10; // 1 decimal
-  }
+/**
+ * GET /api/billing/status: the plan and, on the free tier, the voice minutes
+ * used this UTC month.
+ *
+ * Before the migration the minutes were read by `voice_sessions.created_at`,
+ * a column that table never had: the read failed quietly and the minutes were
+ * always 0. They are now this month's `voice_daily` seconds (by the day each
+ * session started), which is what the monthly voice cap reads.
+ */
+export const GET = withAuth(async (_request, { data }) => {
+  const usage = await data.usage.month();
+  const status = usage.subscription_status;
+  const isActive = status === 'active';
 
   return NextResponse.json({
     status,
-    isActive: status === 'active',
-    voiceMinutesUsed,
-    voiceMinutesLimit,
+    isActive,
+    voiceMinutesUsed: isActive ? 0 : Math.round((usage.voice_seconds / 60) * 10) / 10, // 1 decimal
+    voiceMinutesLimit: isActive ? Infinity : FREE_VOICE_MINUTES,
   });
 });

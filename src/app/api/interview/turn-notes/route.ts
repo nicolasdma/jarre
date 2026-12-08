@@ -17,8 +17,7 @@ import { withAuth } from '@/lib/api/middleware';
 import { badRequest, jsonOk } from '@/lib/api/errors';
 import { checkTokenBudget } from '@/lib/api/rate-limit';
 import { TOKEN_BUDGETS } from '@/lib/constants';
-import { TABLES } from '@/lib/db/tables';
-import { logTokenUsage } from '@/lib/db/token-usage';
+import { logTokenUsage } from '@/lib/token-usage';
 import { resolveInterviewSetup } from '@/lib/interview/personas';
 import { buildTurnNotesMessages, interviewerTurns, parseTurnNotes } from '@/lib/interview/turn-notes';
 import { callDeepSeek } from '@/lib/llm/deepseek';
@@ -39,7 +38,7 @@ const BodySchema = z.object({
     .max(300),
 });
 
-export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
+export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw badRequest('resourceId and a transcript are required');
   const { resourceId, personaId, depth, style, transcript } = parsed.data;
@@ -47,18 +46,17 @@ export const POST = withAuth(async (request, { supabase, user, byokKeys }) => {
 
   // The lesson is read while the budget is checked: one round trip instead
   // of two before the model call.
-  // `*`: `interview` exists only once its migration is applied.
-  const resourceRead = Promise.resolve(supabase.from(TABLES.resources).select('*').eq('id', resourceId).single());
+  const resourceRead = data.content.interviewLesson(resourceId, {});
   resourceRead.catch(() => {}); // awaited below unless the budget refuses
 
-  const budget = await checkTokenBudget(supabase, user.id, !!byokKeys.deepseek);
+  const budget = await checkTokenBudget(data, user.id, !!byokKeys.deepseek);
   if (!budget.allowed) {
     return NextResponse.json({ error: budget.message, reason: budget.reason, used: budget.used, limit: budget.limit }, { status: 429 });
   }
 
-  const { data: resource } = await resourceRead;
-  if (!resource) throw badRequest('Unknown resource');
-  const setup = resolveInterviewSetup((resource as Record<string, unknown>).interview ?? null, { personaId, depth, style });
+  const lesson = await resourceRead;
+  if (!lesson) throw badRequest('Unknown resource');
+  const setup = resolveInterviewSetup(lesson.interview, { personaId, depth, style });
   const { system, user: prompt } = buildTurnNotesMessages({ setup, transcript });
 
   const { content, tokensUsed } = await callDeepSeek({

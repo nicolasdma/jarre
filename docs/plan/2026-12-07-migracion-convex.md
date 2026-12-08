@@ -396,6 +396,8 @@ Decisión: **Convex Auth v2 con Google.** Por qué:
 - Better Auth se rechaza hoy: integración sin 1.0 y con versión fijada. Se anota como reemplazo posible, porque el login queda detrás de un puerto (3.2).
 - La contraseña del dueño no se migra. Si la quiere conservar hace falta el componente de Resend y una cuenta de Resend. Es la decisión 2 de la sección 7.
 
+**Confirmado en la fase 0 (2026-12-07, dueño: "solo Google, sin pantallas de contraseña; si Convex Auth v2 está flojo, Clerk").** Se volvió a mirar contra el paquete instalado (`@convex-dev/auth` 2.1.0, la v2 estable desde el 2026-11-12; pide `next ^16` y `convex ^1.48`) leyendo su código, no solo la documentación: trae el proxy para Next 16 (`@convex-dev/auth/ssr/nextjs`), Google como componente propio, cookies httpOnly, renovación del token en el proxy y ayudantes de test para `convex-test`. El flujo de Google se ejercitó contra el backend local (inicio del flujo, rechazo de un origen de retorno ajeno, sesión, cierre de sesión que corta al instante). No se encontró nada flojo para este uso, así que Clerk no hace falta: sumaría una cuenta del dueño y sacaría a los usuarios de la base. Lo que no se pudo ejercitar sin credenciales reales de Google es la vuelta desde Google en un navegador: queda en el recorrido del dueño (5.6, paso 3).
+
 Cómo pasan los usuarios: se importan los 2 perfiles con su `id` de siempre y su email. En el primer ingreso con Google, `createUser` busca el perfil por email verificado y lo adopta. Un email que no está en la lista no puede crear usuario (`signIn` con lista permitida). Así la lista de cuentas permitidas se sigue cumpliendo y ningún dato de usuario cambia de dueño.
 
 ### 2.4 Migraciones reales
@@ -470,9 +472,15 @@ src/data/
   index.ts              DataAccess = { account, content, files, review, ... }
 
 src/auth/
-  port.ts               sessionUser(), signInWithGoogle(), signOut(), accessToken()
-  convex.ts             la implementación con Convex Auth
+  port.ts               los tipos: SessionUser, AuthSession, AuthActions
+  convex.ts             la implementación con Convex Auth, lado servidor
+  convex-client.tsx     la implementación, lado navegador (useAuth)
+  server.ts, client.ts  lo que importa el resto (proxy, layout, rutas /auth; componentes)
   session.ts            getSession(): { user, data }. Reemplaza a lib/supabase/session.ts
+  unmigrated.ts         el `supabase` que lanza "ruta sin migrar" (se borra en la limpieza)
+
+src/data/errors.ts      DataError con el código que tiró la función (401, 403, 404, 400 en errorResponse)
+src/data/testing/fake.ts  fakeData({ dominio: { metodo } }): DataAccess falso para tests de rutas
 ```
 
 Reglas:
@@ -500,7 +508,7 @@ Por qué no se sigue el paso final de la guía oficial (reescribir a `_id` y end
 
 Costo: se pierde el tipo `v.id('tabla')` en las referencias y cada lectura por clave pasa por un índice (un documento leído, igual que `db.get`). Las referencias se validan en las mutaciones (`getRow` falla si no existe).
 
-Único remapeo real: la identidad del login apunta al perfil (`user_profiles.auth_subject`). El `id` del usuario sigue siendo su UUID de siempre, así que `user_id` no cambia en ninguna fila y la lista de permitidos sigue igual.
+Único remapeo real: la identidad del login apunta al perfil. Como quedó en la fase 0: la tabla de usuarios de Convex Auth **es** `user_profiles` (`usersTable`), así que la sesión guarda el `_id` del perfil y no hace falta el campo `auth_subject`. Lo que se agregó a `user_profiles` es `email` (en minúsculas, con índice `by_email`): con él `createUser` adopta el perfil en el primer ingreso con Google. **El frente M tiene que cargar `email` desde `auth.users` al importar los perfiles**; sin eso el dueño y el invitado no pueden entrar. El `id` del usuario sigue siendo su UUID de siempre, así que `user_id` no cambia en ninguna fila y la lista de permitidos sigue igual.
 
 ### 3.4 Control de acceso: de RLS a funciones
 
@@ -589,6 +597,38 @@ Las lecturas no necesitan contrato: cualquier función de un frente puede leer c
 - Lo muerto de 1.9.
 - Chequeo final: `grep -ri supabase` sobre el repo devuelve solo este plan y el historial.
 
+### 3.9 Modo abierto: sin login, quien abre el link es el dueño
+
+Dueño, 2026-12-07: "no hagamos login te dije, dejémoslo libre con el link, no pasa nada por el momento". Un interruptor, `JARRE_AUTH_MODE` (`src/lib/auth-mode.ts`): sin definir o `open` es el modo abierto; `google` es el login de 3.x tal cual; cualquier otro valor se lee como `google`, así un error de tipeo cierra en vez de abrir. Va en Vercel y en Convex con el mismo valor.
+
+**Qué cambia y qué no.** El modelo por usuario queda intacto: ninguna regla de `userQuery`/`userMutation` cambió, y toda función sigue leyendo la identidad de la sesión. Lo único distinto es cómo aparece la sesión:
+
+1. Un pedido de página sin sesión llega al proxy (`src/auth/convex.ts`, `authProxy`). En modo abierto el servidor de Next llama a `auth.signInAsOwner({ secret })` de Convex con `JARRE_OPEN_SIGNIN_SECRET`.
+2. `convex/auth.ts` `signInAsOwner` falla salvo que el deployment esté en modo abierto y el secreto coincida (comparación en tiempo constante, 32 caracteres como mínimo). No recibe ningún usuario: abre la sesión del perfil cuyo `id` es `JARRE_OWNER_ID` del deployment, que además tiene que estar en la lista permitida. Termina en `_internal_dangerous_signIn` del componente de auth, la misma mutación en la que termina un login de Google.
+3. El proxy escribe las dos cookies de Convex Auth (`__convexAuthJWT`, `__convexAuthRefreshToken`, httpOnly) en la respuesta y sirve la página en ese mismo pedido. De ahí en más es una sesión común: se renueva sola, dura 30 días.
+
+Por qué así y no otra cosa (leído en `@convex-dev/auth` 2.1.0 instalado): `bindMethod`, lo que usa la librería para sus proveedores, está marcado `@internal` y no tiene tipos públicos; un proveedor de usuario y contraseña suma un componente y una tabla para guardar un secreto que ya es una variable. `_internal_dangerous_signIn` está en la API tipada del componente y ya la usan `tests/convex/harness.ts` y el arnés e2e.
+
+**Límites puestos a propósito.**
+
+- La sesión solo se abre en un GET o HEAD de una página: nunca en `/api/`, `/auth/`, `/_next/`, ni en un prefetch (`opensSession` en `src/auth/open-mode.ts`). Un POST de otro sitio sin cookies no actúa como el dueño, y un script que le pega a la API sin sesión recibe 401 como siempre.
+- El secreto vive solo en el servidor (variable sin `NEXT_PUBLIC_`, leída en el proxy) y nunca se escribe en un log. `signInAsOwner` no está en la lista de lo que `/auth/signin` reenvía desde el navegador.
+- Si falta el secreto, o Convex lo rechaza, la página contesta 503 en texto plano. No redirige a un login que no existe.
+- `/login` y `/signup` llevan al inicio (la regla de siempre: con sesión, esas rutas redirigen). No se muestra "Salir".
+- Sesiones: el componente guarda a lo sumo 100 por usuario y echa la menos usada. Un navegador sin cookies que recarga suma sesiones hasta ese tope y no más.
+
+**Lo que el modo abierto expone, sin vueltas.** Cualquiera que tenga la URL:
+
+- ve y edita todo lo del dueño: progreso, notas, anotaciones, recursos propios, transcripciones de voz, el email del perfil;
+- gasta sus claves de DeepSeek y Gemini hasta el tope diario por usuario (`src/lib/api/rate-limit.ts`: 3.000.000 de tokens, 150 sesiones de voz y 4 horas de voz por 24 horas, 60 pedidos de LLM por minuto). Los topes siguen valiendo porque todos son el mismo usuario: un extraño puede agotarle el día, no más que eso;
+- la cuenta invitada deja de existir como cuenta aparte: quien entra es el dueño.
+
+No hay nada que lo frene más que no conocer el link (`robots` y el login de Vercel no cuentan). Vuelve a cerrarse con `JARRE_AUTH_MODE=google` en Vercel y en Convex, las dos variables de Google reales y un redeploy; las sesiones abiertas se cortan borrando las filas de sesión del componente o esperando su vencimiento.
+
+**Las variables de Google en modo abierto.** El encargo pedía que `convex.config.ts` no las exija. Medido con convex 1.51.1: declararlas opcionales hace fallar el push con `Component authGoogle env var "CLIENT_ID" is required, but parent env var AUTH_GOOGLE_CLIENT_ID is optional`. Mientras el componente de Google esté montado tienen que existir. Quedan requeridas y, en modo abierto, `scripts/cutover.mjs` les pone el valor `unused-in-open-mode` si no están (nunca pisa un valor real). Nadie las lee en ese modo. Sacar el componente según el modo no se puede: la lista de componentes es estática.
+
+Tests: `tests/convex/auth.test.ts` (secreto mal, casi igual, ausente o corto; modo `google` o desconocido; no se puede nombrar otro usuario; sin dueño, sin perfil o fuera de la lista), `src/auth/__tests__/open-mode.test.ts`, `src/__tests__/proxy.test.ts`, y en e2e `auth.setup.ts` ("open mode: no session lands signed in as the owner").
+
 ## 4. Migración de datos
 
 ### 4.1 Estrategia: un solo corte
@@ -614,10 +654,10 @@ npx tsx scripts/migrate/verify.ts --from <carpeta>      compara Convex contra el
   - Los 6 cambios de 3.6: partir `resources` y `user_resources`, sacar `stage_outputs`, llenar `resource_id` en quizzes y segmentos, `content_version = 1`, calcular `review_stats`, `usage_daily` y `voice_daily`.
   - `pipeline_jobs`: los 5 trabajos en `processing` pasan a `failed` con el error "interrumpido antes de la migración". Las `stage_outputs` históricas no se importan (decisión 3).
   - Usuarios: 2 perfiles con `id`, `email` y `auth_subject` vacío. El invitado no tiene fila en `user_profiles`: se crea con los valores por defecto de `handle_new_user`.
-- **Importar**: por `serviceMutation` `migrate.upsertBatch(table, rows)`, en lotes de 200 filas (menos para filas grandes, tope de 4 MiB por lote). Cada fila se escribe con `upsertRow` por `id`: correrlo dos veces da el mismo resultado. Orden por dependencias: usuarios, contenido, progreso, repaso, evaluaciones, voz, notas, recursos propios, cuenta. Archivos: `files.uploadAudio` salta los que ya están por `sha256`.
+- **Importar**: por la mutación interna `migrate.upsertBatch(table, rows)` (llamada con la clave de administración del deployment, como `npx convex run`: `CONVEX_DEPLOY_KEY` en la nube, `CONVEX_ADMIN_KEY` en el backend local; la clave de servicio no la alcanza), en lotes de 200 filas (menos para filas grandes, tope de 4 MiB por lote). Cada fila se escribe con `upsertRow` por `id`: correrlo dos veces da el mismo resultado. Orden por dependencias: usuarios, contenido, progreso, repaso, evaluaciones, voz, notas, recursos propios, cuenta. Archivos: `files.uploadAudio` salta los que ya están por `sha256`.
 - **`--dry-run`**: transforma y valida cada fila contra el validador del esquema sin escribir. Informa filas por tabla, filas que no validan (con su `id` y el campo) y bytes por lote.
 - Se usa `upsertBatch` y no `npx convex import` porque el import oficial reemplaza la tabla o falla si tiene datos: no sirve para repetir ni para una segunda pasada con lo nuevo. Queda como alternativa para la primera carga si `upsertBatch` resultara lento (32.559 transcripciones son unos 165 lotes).
-- `migrate.upsertBatch` existe solo mientras dura la migración y se borra en la limpieza.
+- `convex/migrate.ts` (`upsertBatch`, `deleteKeys`, `dump`, `generateUploadUrl`, `recordAudio`) son funciones internas: ningún cliente las llama desde afuera, tampoco con `JARRE_SERVICE_KEY`; solo la clave de administración, que ya puede todo. Así una clave de servicio filtrada no lee ni sobrescribe tablas enteras. El módulo se borra en la limpieza.
 
 ### 4.3 Costo de la importación
 
@@ -647,7 +687,7 @@ El día (ventana estimada: 1 hora, sin uso de Jarre):
 1. Congelar: el dueño no usa Jarre. Se despliega en Vercel una variable `JARRE_MAINTENANCE=1` que hace que `proxy.ts` de la versión de Supabase muestre "en mantenimiento".
 2. Exportar de Supabase.
 3. Importar a Convex producción (repetible: solo cambia lo nuevo desde el ensayo).
-4. `verify` en verde.
+4. `verify` en verde. Después de esto nadie vuelve a llamar a `convex/migrate.ts`: ya es interno, y la clave de administración usada para importar no queda en ninguna máquina más que en Vercel (`CONVEX_DEPLOY_KEY`). Si hay que repetir la importación, se vuelve a pasar la clave a mano.
 5. Fusionar la rama de integración a `main` y desplegar (el dueño hace el push).
 6. El dueño entra con Google: `createUser` adopta su perfil.
 7. Recorrido de aceptación de 6.4.
@@ -659,6 +699,83 @@ El día (ventana estimada: 1 hora, sin uso de Jarre):
 - **Después del paso 8**: volver a Supabase pierde lo escrito en Convex desde el corte. No se construye una exportación inversa: con un usuario y sin plazo, el camino ante un problema es arreglar hacia adelante. Por eso el recorrido de aceptación va antes de abrir.
 - **Supabase queda** tal cual, sin escrituras (ninguna versión desplegada lo llama), hasta que el dueño decida borrarlo. Las variables de Supabase se quitan de Vercel recién en la limpieza, una semana después del corte.
 - **Antes de borrarlo** (paso del dueño, necesita la contraseña de la base): `pg_dump` completo (incluye `auth` y las 35 tablas muertas), descarga de los dos buckets, y la carpeta del export. Todo a la carpeta de archivo que él elija.
+
+### 4.7 Runbook del corte (`scripts/cutover.mjs`)
+
+Un comando repetible hace 4.5 contra el deployment de **producción** del proyecto `jarre` de Convex (equipo `jarre`). No crea ni carga ningún secreto y no toca Vercel: lista nombres, nunca valores, y todo lo que imprime un proceso hijo pasa por un filtro que tapa los valores secretos que recibió. Pasos, en orden, cada uno frena la corrida si falla:
+
+| Paso | Qué hace |
+|---|---|
+| `project` | Resuelve el deployment de producción (`jarre:jarre:prod`), rechaza cualquier otro destino y el de la landing, y exige `--confirm-deployment <nombre>` antes de escribir |
+| `env` | Variables no secretas de Convex: `SITE_URL` (`https://jarre.vercel.app`, el único dominio de producción del proyecto de Vercel, leído el 2026-12-07 con el MCP de Vercel), `JARRE_AUTH_MODE`, `JARRE_OWNER_ID`, y los dos valores de relleno de Google (3.9) |
+| `secrets` | Mira por nombre que cada secreto esté en Convex, en Vercel y en el proceso. Si falta uno, sale con código 3 y la lista |
+| `deploy` | `npx convex deploy` (esquema y funciones) |
+| `export` | `scripts/migrate/export.ts`, solo lectura, a `~/jarre-cutover/export-<hora UTC>` |
+| `import` | Ensayo en seco y después `import.ts --write --cloud` |
+| `verify` | `verify.ts`, y que el perfil del dueño exista |
+| `vercel` | Imprime qué variables cambian en Vercel |
+
+`env` y `secrets` van antes de `deploy`, no después como en el encargo: Convex rechaza un push si falta una variable que `convex.config.ts` declara requerida. `--from <paso>` y `--only <paso>` retoman; `--from-export <carpeta>` reusa un export; `--prune` borra de Convex lo que el export no trae y solo se usa antes de que la app corra sobre Convex; `--dry-run` imprime sin llamar a nada. Códigos de salida: 0 hecho, 1 falló un paso, 2 uso o destino rechazado, 3 falta algo.
+
+Probado: `scripts/cutover.test.ts` (16 tests: argumentos, destino, secretos por nombre, filtro, lo que carga y lo que imprime), `--dry-run`, y contra un backend local descartable las tres llamadas al CLI que usa (`env set --from-file --force`, `env set NOMBRE` con el valor por stdin, `run --inline-query`). Contra `jarre:jarre:dev` solo se leyó la URL. **Nunca se corrió contra producción**: el primer uso real es del dueño.
+
+#### Secretos: los carga el dueño
+
+Cada comando genera el valor, lo carga y no lo muestra. Se pegan tal cual; corren desde el worktree de la rama `convex` (que tiene el CLI de Convex) y le hablan a Vercel por la carpeta del repo, que es la que está enlazada. `vercel env add` leyendo el valor por stdin es lo que documenta Vercel; no lo corrió ningún agente.
+
+0. Una sola vez, si el proyecto todavía no tiene deployment de producción:
+
+```
+cd ~/Desktop/_projects/jarre-wt/fase0 && npx convex deployment create --type prod --default
+```
+
+1. `JARRE_SERVICE_KEY` (Convex y Vercel, el mismo valor): lo que el servidor de Next presenta a las funciones de servicio.
+
+```
+( S="$(openssl rand -hex 32)"; cd ~/Desktop/_projects/jarre-wt/fase0 && printf %s "$S" | npx convex env set JARRE_SERVICE_KEY --deployment jarre:jarre:prod && printf %s "$S" | vercel env add JARRE_SERVICE_KEY production --sensitive --force --cwd ~/Desktop/_projects/jarre )
+```
+
+2. `JARRE_OPEN_SIGNIN_SECRET` (Convex y Vercel, el mismo valor): el del modo abierto (3.9).
+
+```
+( S="$(openssl rand -hex 32)"; cd ~/Desktop/_projects/jarre-wt/fase0 && printf %s "$S" | npx convex env set JARRE_OPEN_SIGNIN_SECRET --deployment jarre:jarre:prod && printf %s "$S" | vercel env add JARRE_OPEN_SIGNIN_SECRET production --sensitive --force --cwd ~/Desktop/_projects/jarre )
+```
+
+3. `VOICE_SESSION_TOKEN_SECRET` (solo Vercel): firma el token de escritura de voz, que hoy cae a `SUPABASE_SECRET_KEY`.
+
+```
+openssl rand -hex 32 | tr -d '\n' | vercel env add VOICE_SESSION_TOKEN_SECRET production --sensitive --force --cwd ~/Desktop/_projects/jarre
+```
+
+4. La clave de deploy de producción de Convex (para `deploy`, `import` y `verify`): queda en un archivo fuera del repo, sin imprimirse. La otra forma es el dashboard: Settings del deployment de producción, "Deploy Keys", y pegarla a mano en ese archivo como `CONVEX_DEPLOY_KEY=...`.
+
+```
+mkdir -p ~/jarre-cutover && chmod 700 ~/jarre-cutover && cd ~/Desktop/_projects/jarre-wt/fase0 && npx convex deployment token create cutover --deployment jarre:jarre:prod --save-env ~/jarre-cutover/deploy.env && chmod 600 ~/jarre-cutover/deploy.env
+```
+
+5. `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SECRET_KEY` (para `export`): ya están en `~/Desktop/_projects/jarre/.env.local`; no hay que crear nada.
+
+No hacen falta para el corte: `AUTH_GOOGLE_CLIENT_ID` y `AUTH_GOOGLE_CLIENT_SECRET` reales (solo si se vuelve a `google`), ni `CONVEX_DEPLOY_KEY` en Vercel (solo si el build de Vercel pasa a desplegar Convex). `DEEPSEEK_API_KEY`, `GEMINI_API_KEY` y `DEEPL_API_KEY` ya están en Vercel y no se tocan.
+
+#### El comando
+
+`<uuid>` es el `id` del dueño en `user_profiles` (el primero de `DEFAULT_ALLOWED_USER_IDS` en `src/lib/api/allow-list.ts`). La primera corrida muestra el nombre del deployment de producción y frena sin escribir nada; la segunda lleva ese nombre.
+
+```
+cd ~/Desktop/_projects/jarre-wt/fase0 && node --env-file=$HOME/Desktop/_projects/jarre/.env.local --env-file=$HOME/jarre-cutover/deploy.env scripts/cutover.mjs --owner-id <uuid>
+cd ~/Desktop/_projects/jarre-wt/fase0 && node --env-file=$HOME/Desktop/_projects/jarre/.env.local --env-file=$HOME/jarre-cutover/deploy.env scripts/cutover.mjs --owner-id <uuid> --confirm-deployment <nombre>
+```
+
+Sirve como ensayo (4.5, "antes del día", paso 2) y como corte: es el mismo comando. El día del corte, si el ensayo ya importó y en Supabase se borró algo desde entonces, `verify` lo marca; se repite con `--from export --prune`.
+
+#### Después, en Vercel (el dueño)
+
+1. `NEXT_PUBLIC_CONVEX_URL` de producción con la URL que imprime el último paso: `vercel env add NEXT_PUBLIC_CONVEX_URL production --value <URL> --force --cwd ~/Desktop/_projects/jarre`.
+2. `JARRE_AUTH_MODE` no hace falta: sin definir es `open`.
+3. Fusionar `convex` a `main` y hacer el push: ese deploy es el que toma las variables nuevas.
+4. Abrir `https://jarre.vercel.app` en una ventana privada: tiene que entrar sin login. Recorrido de 6.4.
+5. Borrar `~/jarre-cutover/deploy.env` cuando `verify` quedó en verde (y la clave `cutover` en el dashboard). La carpeta del export queda como parte del archivo de 4.6.
+6. Las variables de Supabase se quitan de Vercel en la limpieza, no ahora: la vuelta atrás las necesita.
 
 ## 5. Reparto del trabajo en paralelo
 
@@ -702,6 +819,37 @@ Hecho cuando: `npm run typecheck`, `npm run lint` y `npm run test` pasan en `con
 
 No toca: ninguna ruta de `src/app/api/` (salvo lo que el tipo de `withAuth` obligue, que es nada: el campo `supabase` sigue), ningún archivo de `src/components/` fuera de `logout-button.tsx`.
 
+### 5.2.1 Fase 0 entregada (2026-12-07): qué quedó y qué cambió respecto de este plan
+
+Rama `convex`. Productores: `npm run typecheck`, `npm run test` (los dos proyectos), `npm run build`, `node scripts/migrate/progress.mjs`.
+
+Lo que cambió, con su porqué (la medición le ganó al plan):
+
+1. **`user_profiles.email` en vez de `auth_subject`** (3.3). La tabla de usuarios de Convex Auth es `user_profiles`.
+2. **El token de acceso dura 1 hora**, el máximo que firma Convex Auth (por defecto 60 s). Una ruta lee, llama a un modelo durante minutos y escribe con el mismo token; con 60 s esas escrituras fallarían. No es lo que mantiene viva la sesión: cada función lee la fila de la sesión, así que cerrar sesión corta en el acto (test en `tests/convex/auth.test.ts`).
+3. **El navegador abre una conexión a Convex**, solo para el login (iniciar el flujo de Google y saber si la sesión sigue viva). Los datos se siguen leyendo en el servidor. Por eso el CSP de `next.config.ts` suma el origen de Convex en `connect-src`.
+4. **`src/components/header.tsx` se tocó en la fase 0** (el plan decía que no): sin eso la cabecera lanzaba "ruta sin migrar" en toda página con sesión y no se cumplía "ver la cabecera con el perfil". Lee el perfil de `data.account` y muestra 0 tarjetas pendientes hasta que el frente C agregue `review.headerCounts()`. El archivo sigue siendo del frente C.
+5. **Un solo `DataAccess`** para usuario y servicio: cada adaptador recibe `{ user, service }` y elige con cuál llama cada método. `dataForService()` devuelve el mismo tipo sin usuario (los métodos de usuario fallan `unauthenticated`).
+6. **`convex/<dominio>.ts` existe vacío para los 16 dominios y `convex/migrate.ts`**, para que `convex/_generated/api.d.ts` ya los liste. Los frentes no levantan backend y no pueden regenerar ese archivo; así ninguno lo toca. Un frente que necesite un módulo nuevo lo pide.
+7. **El falso es por método, no por dominio**: `fakeData({ review: { due: async () => [...] } })`. Lo no simulado lanza con su nombre. Ningún frente edita `src/data/testing/fake.ts`.
+8. **Las páginas `signup`, `forgot-password` y `reset-password` y `/auth/callback` redirigen a `/login`** (solo Google). Las rutas nuevas del login son `POST /auth/signin`, `/auth/refresh` y `/auth/signout`.
+9. **`tsconfig.json` suma `allowImportingTsExtensions`**: los ayudantes de test de Convex Auth se publican como TypeScript.
+10. **`src/lib/db/` y `src/lib/xp.ts` no tenían dueño** en 5.3 (3 consultas y 1 RPC): quedan para el frente H. `progress.mjs` arranca en **367**, no 370: las 2 de la cabecera y la de `getProfile` ya salieron.
+11. **Los 3 errores de `npm run lint` son anteriores** (`e2e/tests/harness.ts`, `src/components/inline-quiz.tsx` y `src/components/voice/use-unified-voice-session.ts`, los tres de `react-hooks` y en archivos que esta rama no tocó, o sea iguales a `main` en `cddbec5`). La regla nueva de Convex no tiene ninguna falla; la de Supabase da avisos, uno por archivo sin migrar.
+12. **Riesgos anotados para el frente M**: una clave de un `jsonb` que empiece con `$` o `_`, o con caracteres fuera de ASCII, o un objeto de más de 16 niveles, no entra a Convex: el ensayo lo detecta. `phase` es texto y ordena como texto (`'10' < '2'`): quien ordene por fase lo hace en JS.
+13. **No ejercitado**: la vuelta desde Google en un navegador (hacen falta credenciales reales, 5.6 paso 3) y cualquier función con datos reales. La máquina estaba muy cargada al empezar (load 63 a 194), así que ningún tiempo de esta fase vale como medición.
+
+Cómo arranca cada frente (worktree propio desde `convex`, sin tocar `main`):
+
+```
+git -C ~/Desktop/_projects/jarre worktree add ~/Desktop/_projects/jarre-wt/<frente> -b convex-<frente> convex
+cd ~/Desktop/_projects/jarre-wt/<frente> && npm ci
+node scripts/migrate/progress.mjs --front <LETRA>     # sus archivos y lo que falta
+npm run test:convex                                    # sin backend
+```
+
+`<frente>` es `a` … `h`, `m`, `t`. Archivos compartidos cerrados, además de los de 5.1: `convex/_generated/*`, `convex/auth.ts`, `convex/users.ts`, `convex/convex.config.ts`, `src/data/errors.ts`, `src/data/testing/fake.ts`, `tests/convex/harness.ts`, `tests/convex/guards.test.ts`, `tests/guards/*`, `src/lib/api/errors.ts`, `src/proxy.ts`, `tsconfig.json`, `next.config.ts`, `scripts/migrate/progress.mjs`. El mapa de RLS lo edita cada frente solo en las filas de sus tablas.
+
 ### 5.3 Frentes en paralelo (después de la fase 0)
 
 Tamaños: S hasta 10 consultas, M hasta 45, L más de 45 o con lógica delicada. "Consultas" son los `.from(` medidos en los archivos del frente.
@@ -721,7 +869,7 @@ Tamaños: S hasta 10 consultas, M hasta 45, L más de 45 o con lógica delicada.
 
 Los 10 pueden correr a la vez: no comparten ningún archivo. Por la regla de pocos frentes del dueño, el orden sugerido es de a 3: primero A, B y M (dan datos y lecciones reales a los demás), después C, D y E, después F, G y H, y T en cualquier hueco.
 
-Cada frente es dueño, además de lo que lista su ficha, de: `convex/<dominio>.ts`, `src/data/ports/<dominio>.ts`, `src/data/convex/<dominio>.ts` y `tests/convex/<dominio>.test.ts`.
+Cada frente es dueño, además de lo que lista su ficha, de: `convex/<dominio>.ts`, `src/data/ports/<dominio>.ts`, `src/data/convex/<dominio>.ts` y `tests/convex/<dominio>.test.ts` (los tres primeros ya existen vacíos desde la fase 0). El dominio `account` (completo desde la fase 0) y `src/lib/db/`, `src/lib/xp.ts` son del frente H.
 
 **Definición de hecho común a los frentes A a H**:
 
@@ -815,7 +963,76 @@ Cada frente es dueño, además de lo que lista su ficha, de: `convex/<dominio>.t
 2. **Revisión de acceso**: el mapa de RLS sin filas vacías; los 3 tests de vigilancia en verde; una lectura del diff de `convex/` por un agente que no escribió ningún frente, con una sola pregunta: qué puede leer o escribir un usuario que no es el dueño de la fila.
 3. **Medición de costo**: con el backend local, contar documentos y bytes leídos por carga de las 5 pantallas más usadas (biblioteca, lección, repaso, cabecera, contexto de voz) y compararlos con la estimación de 5.5.
 4. **Corte**: 4.5.
-5. **Limpieza** (una semana después del corte, un frente solo): todo lo de 3.8, borrar `convex/migrate.ts` y el `supabase` que lanza, pasar la regla de lint de Supabase a error, actualizar `CLAUDE.md`, `README.md` y `docs/ARCHITECTURE.md`. `scripts/migrate/export.ts` se conserva hasta que el dueño borre Supabase.
+5. **Limpieza** (una semana después del corte, un frente solo): todo lo de 3.8, borrar `convex/migrate.ts` (y con él `scripts/migrate/import.ts` y `verify.ts`, que solo lo llaman a él) y el `supabase` que lanza, pasar la regla de lint de Supabase a error, actualizar `CLAUDE.md`, `README.md` y `docs/ARCHITECTURE.md`. `scripts/migrate/export.ts` se conserva hasta que el dueño borre Supabase.
+
+### 5.4.1 Integración entregada (2026-12-07): qué quedó, qué midió y qué falta
+
+Rama `convex`. Productores: `npx tsc --noEmit`, `npx tsc --noEmit -p convex/tsconfig.json`, `npm run test:convex`, `npx vitest run`, `npx eslint`, `node scripts/migrate/progress.mjs`, `npm run build`, y el ensayo local de `docs/plan/2026-12-07-migracion-dryrun.md`. Los frentes A, B, M, C, D, E, G, H y F están fusionados, en ese orden; después de cada uno los seis chequeos dieron código 0 salvo el lint, que arrastró los 3 errores viejos hasta que se arreglaron al final. `progress.mjs` da 0. `main` no tenía commits nuevos respecto de `convex` (`git log convex..main` vacío: la rama salió de `cddbec5`, que ya trae el orbe de voz), así que traerlo no cambió nada.
+
+Lo que cambió respecto de este plan, con su porqué:
+
+1. **El `supabase` que lanza se borró en la integración**, no en la limpieza (5.4 paso 5): ya no lo pedía nadie. `withAuth` entrega `{ data, user, params, byokKeys }` y `getSession()` `{ user, forbidden, data }`. `src/auth/unmigrated.ts` no existe más.
+2. **La página `/learn/[resourceId]` seguía pasando el cliente viejo** a `loadLessonContent` y `toPracticeDrills` (no tenía `.from(`, así que `progress.mjs` no la contaba): con el puente del frente A habría fallado "ruta sin migrar" en producción. Ahora pasa `data`. Lo mismo `scripts/audit-curriculum.ts` y `scripts/export-curriculum-template.ts`, que usaban `createClient` de Supabase: usan `dataForService()`.
+3. **`src/lib/xp.ts` y `src/lib/db/queries/user.ts` se borraron**: después de fusionar los frentes no tenían ningún llamador (el XP se otorga dentro de las mutaciones y el idioma sale de `data.account`). `src/lib/db/token-usage.ts` pasó a `src/lib/token-usage.ts`. En `src/lib/db/` quedan `tables.ts` y `helpers.ts`, sin uso, para la limpieza.
+4. **Borrar una sección arrastra las filas del alumno como en Postgres** (`convex/model/content.ts`: `sectionHeldByEvaluation`, `releaseSectionLearnerRows`), al regenerar un curso (`convex/pipeline.ts`) y al quitar una sección con el seed (`convex/contentWrite.ts`): se borran sus anotaciones y sus sesiones de voz con transcripciones y evidencia; `section_id` queda nulo en `exercise_results` y en la evidencia restante. Una sección con una sesión de voz a la que apunta una evaluación no se borra, porque esa clave foránea no tenía ON DELETE y el DELETE fallaba. Índices nuevos: `by_section` en `section_annotations`, `exercise_results`, `learner_evidence` y `voice_sessions`, y `by_user_resource` en `voice_sessions` (lo usa `userResources.remove`, que antes recorría todas las sesiones del usuario). `voice_daily` no se descuenta al borrar sesiones: el tiempo ya se gastó.
+5. **`resources` gana `section_count` y `drill_count`** (se suma a 3.6.6). Medido: `screens:library` leía 1.099,9 kB por carga sin caché, la mitad por leer una sección entera y un drill por recurso para saber si existen; con los contadores lee 569,7 kB. Los mantiene `countLessonParts` en cada alta y baja de sección o drill, y la importación los calcula.
+6. **`learner_evidence.id` ya no tiene valor por defecto**: el campo es un número y quien inserta lo da (`convex/tutorMemory.ts`).
+
+**Ensayo local** (backend local en 3220/3221, datos reales de producción leídos una vez, load entre 7 y 39, así que los tiempos son orientativos):
+
+| Paso | Resultado | Productor |
+|---|---|---|
+| Exportar | 41 tablas, 17,8 MB de filas, 441 archivos, 173,2 MiB, 139 s. El primer intento falló en `token_usage: count failed` sin mensaje y el segundo pasó: el export no reintenta un conteo | `scripts/migrate/export.ts` |
+| En seco | 0 errores, 0 avisos, 247 lotes | `scripts/migrate/import.ts --report` |
+| Escribir | 43.588 documentos y 441 archivos (181,6 MB) en 33 s; `voice_transcripts` 32.559 filas en 163 lotes, 16 s | `import.ts --write --url http://127.0.0.1:3220` |
+| Verificar | todo coincide, 4,5 s | `scripts/migrate/verify.ts` |
+| Repetir | 0 nuevos, 0 cambiados, 0 subidos, 9 s | `import.ts --write` otra vez |
+| Build | código 0 | `npm run build` |
+| Lección real con sesión | `/learn/mural` (de `50-aprender/entrevistas/2026-12-mural`) responde 200 con su título y 11 URL de audio de Convex, una por drill; el audio baja (200, audio/mp4). Sin sesión redirige a `/login` | `next dev` más una sesión abierta en el backend local con `auth:public:_internal_dangerous_signIn` (Google no se puede ejercitar sin las credenciales del dueño) |
+| Lección grande | `seed-lesson.ts` con `3y-health-tecnica-repaso` (1,1 MB, 105 conceptos, 105 secciones, 176 quizzes, 210 tarjetas, 105 drills): 79 s la primera vez, 41 s la segunda sin cambios; la página responde 200 con 980 kB | `scripts/seed-lesson.ts`, `curl` |
+| Salida de etapa de 4 MB | 4.185.004 bytes guardados en 128 ms y leídos iguales en 86 ms | `data.pipeline.saveStageOutput` y `stageOutputs` contra el backend local |
+
+**Medición de costo** (5.4 paso 3). Cada número sale de `usageStats` de `npx convex logs --jsonl` sobre el backend local con los datos reales, con cachés vacías, una sesión del dueño. "En caché" son llamadas que Convex contestó sin leer.
+
+| Carga | Llamadas | En caché | Documentos | kB leídos | Qué lee |
+|---|---:|---:|---:|---:|---|
+| Biblioteca, primera vez | 4 | 1 | 1.102 | 580,5 | `screens:library` 569,7; cabecera 9,4; perfil 1,4 |
+| Biblioteca, sin cambios | 5 | 4 | 14 | 9,4 | solo la cabecera |
+| Lección (`sagan`), primera vez en el proceso de Next | 6 | 3 | 49 | 67,4 | `content:lesson` 56,8 |
+| Lección, ya en memoria | 6 | 4 | 17 | 11,0 | `content:lessonVersion` 1,6; cabecera 9,4 |
+| Lección grande (`3y-health-tecnica-repaso`), primera vez | 6 | 3 | 668 | 1.026,0 | `content:lesson` 1.015,9 |
+| `/review` | 5 | 3 | 29 | 19,0 | `review:sessionCounts` 9,6; cabecera 9,4 |
+| `/api/review/due` | 3 | 2 | 316 | 222,2 | `review:due` |
+| `/api/review/stats` | 3 | 2 | 796 | 565,5 | `review:stats` (todas las filas de repaso) |
+| Contexto de voz | 4 | 2 | 40 | 78,4 | `voice:sectionContext` |
+| Cabecera (en toda página) | 1 | 0 | 14 | 9,4 | `review:headerCounts`: nunca sale de caché porque depende de la hora |
+| `/mi-sistema` | 5 | 3 | 1.542 | 790,0 | `screens:miSistema` |
+
+Contra la estimación de 5.5: la lección chica y el contexto de voz dan menos de lo estimado (67 kB contra 0,3 a 0,6 MB; 78 kB contra 0,2 MB); la cabecera da 14 documentos y 9,4 kB, no 2 documentos; la lección más grande pasa 1 MB la primera vez que un proceso de Next la abre.
+
+Un mes como noviembre de 2026 (medido en el export: 16 días con actividad, 136 sesiones de voz, 1.933 líneas de transcripción) con estos supuestos, que no están medidos: 5 cargas de biblioteca sin caché y 60 páginas por día activo, una lección abierta por sesión de voz y una de cada tres en frío a 0,3 MB.
+
+| Recurso | Un mes así | Incluido en Starter | De dónde sale |
+|---|---|---|---|
+| Database I/O | unos 80 MB de lectura (biblioteca 46, lecciones 15, contexto de voz 11, cabecera 9); con el triple de uso, 250 MB | 1 GB | tabla de arriba por los supuestos |
+| Llamadas | menos de 10.000 | 1.000.000 | unas 5 por página (2 de sesión, perfil, cabecera y la lectura) |
+| Base de datos | 17,5 MB de documentos; el archivo del backend local pesa 112 MB con el historial de dos importaciones, que es una cota superior | 500 MB | informe en seco; `du` sobre `.convex/local` |
+| Archivos | 181,6 MB (441 audios) | 1 GB | `import.ts` |
+
+Costo esperado: sigue siendo 0 USD por mes. Lo que más pesa y se podría bajar después, sin urgencia: `review:stats` (565 kB por llamada, la pide la cabecera del cliente) y `screens:miSistema` (790 kB).
+
+**Decisiones del dueño que la integración solo midió**:
+
+- **Resumen de exploración**: con `canonical_definition` en la lista de conceptos el prompt de `/api/resources/exploration-summary` crece 227.822 caracteres con los 691 conceptos de hoy, unos 57.000 tokens a 4 caracteres por token (el frente F estimó 35.000), de 11.500 a 68.500 solo la lista. En `token_usage` no hay ninguna fila `exploration_summary` ni `insight_debate_topics` desde febrero de 2026: hoy esa ruta no gasta porque no se usa. Productor: `concepts.jsonl` y `token_usage.jsonl` del export. Queda el código de F.
+- **Tope de notas**: notas más lienzo, 1.000.000 bytes por documento (Postgres aceptaba 10 MB). Hoy `resource_notes` tiene 9 filas, 14,5 kB en total, la mayor de 2,7 kB (`resource_notes.jsonl` del export).
+- **`GET` y `PUT /api/notes/[resourceId]`** (las secciones) no tienen llamador en el cliente. `src/lib/lessons/translate-service.ts` tampoco tiene llamadores. Candidatos a borrar; no se borraron.
+
+**Lo que falta**:
+
+- Frente T: el arnés e2e (`e2e/scripts/up.mjs`, `run.mjs`, `e2e/lib/env.mjs`, `global-setup.ts`) sigue levantando Supabase local, y el CI. Para entrar sin Google en local sirve la misma mutación que usa `tests/convex/harness.ts` (`_internal_dangerous_signIn`), con las cookies `__convexAuthJWT` y `__convexAuthRefreshToken`.
+- Revisión de acceso (5.4 paso 2): la lectura del diff de `convex/` por un agente que no escribió ningún frente no se hizo.
+- Corte (4.5): además de 5.6, **`VOICE_SESSION_TOKEN_SECRET` tiene que estar definida en Vercel**: `src/lib/voice/session-write-token.ts` cae hoy a `SUPABASE_SECRET_KEY`, y sin ninguna de las dos la voz no abre. El esquema nuevo se despliega antes de importar: un deployment con recursos importados antes de `section_count` no acepta el esquema hasta reimportar `resources`.
+- Limpieza (3.8): `src/lib/supabase/`, `src/lib/db/`, los paquetes, las variables, el origen de Supabase en el CSP de `next.config.ts`, la regla de lint a error, `convex/migrate.ts`.
 
 ### 5.5 Convex recomendado y costo
 
@@ -848,9 +1065,10 @@ Para la landing no se propone nada acá: su deployment no se toca. Si su tope de
 
 1. Crear el equipo y el proyecto de Convex y elegir el plan (decisión 1).
 2. Correr `rls_audit.sql` y `select * from pg_policies` en el editor SQL de Supabase y pasar la salida (fase 0).
-3. En Google Cloud: agregar la URL de retorno de Convex al cliente OAuth que hoy usa Supabase, y cargar el id y el secreto en Convex.
-4. Cargar en Vercel: `CONVEX_DEPLOY_KEY` (producción y preview), `NEXT_PUBLIC_CONVEX_URL`, `JARRE_SERVICE_KEY`. En Convex: `JARRE_SERVICE_KEY`, `ALLOWED_USER_IDS`.
+3. En Google Cloud, en el cliente OAuth que hoy usa Supabase: agregar como URI de redireccionamiento autorizado `<URL de HTTP actions del deployment>/oauth/google/callback` (en la nube `https://<nombre>.convex.site/oauth/google/callback`; en local `http://127.0.0.1:3221/oauth/google/callback`). En Convex: `npx convex env set AUTH_GOOGLE_CLIENT_ID <id>`, `AUTH_GOOGLE_CLIENT_SECRET <secreto>`, `SITE_URL <origen de la app>` (la sesión solo puede volver a ese origen).
+4. Cargar en Vercel: `CONVEX_DEPLOY_KEY` (producción y preview), `NEXT_PUBLIC_CONVEX_URL`, `JARRE_SERVICE_KEY`. En Convex: `JARRE_SERVICE_KEY`, `ALLOWED_USER_IDS`, `SITE_URL` (el origen de la app en producción). Sin `SITE_URL` un deployment en la nube no carga `convex/auth.ts`: el push falla con "SITE_URL is not set" en vez de caer en silencio a localhost; solo el backend local cae a `http://localhost:3000`. Las variables de Google no van en el corte: Jarre sale sin login (dueño, 2026-12-07). Cómo funciona eso y qué expone: 3.9. Los comandos exactos de cada secreto y el del corte: 4.7.
 5. Cada push.
+4b. Cargar en Vercel `VOICE_SESSION_TOKEN_SECRET` (al menos 32 caracteres): hoy la firma del token de escritura de voz cae a `SUPABASE_SECRET_KEY`, que se va.
 6. El día del corte: no usar Jarre durante la ventana, entrar con Google y hacer el recorrido de 6.4.
 7. Cuando quiera borrar Supabase: el archivo de 4.6.
 

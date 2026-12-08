@@ -3,11 +3,14 @@
  *
  * Stores and retrieves misconceptions/strengths detected in evaluations.
  * Used to personalize future tutoring, practice, and evaluation sessions.
+ *
+ * The browser imports this file too (formatMemoryForPrompt): nothing here may
+ * import server code. The data comes in as an argument.
  */
 
-import { TABLES } from '@/lib/db/tables';
+import type { DataAccess } from '@/data';
+import type { ConceptMemory } from '@/data/ports/tutorMemory';
 import { createLogger } from '@/lib/logger';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 const log = createLogger('LearnerMemory');
 
@@ -26,7 +29,7 @@ export interface LearnerConceptMemory {
   connectionsMade: string[];
 }
 
-interface UpdateMemoryParams {
+export interface UpdateMemoryParams {
   misconceptions?: string[];
   strengths?: string[];
   escalationLevel?: string;
@@ -36,56 +39,26 @@ interface UpdateMemoryParams {
   connectionsMade?: string[];
 }
 
+type MemoryData = Pick<DataAccess, 'tutorMemory'>;
+
 // ============================================================================
 // Read
 // ============================================================================
 
-/**
- * Fetch learner memory for a set of concepts.
- * Returns empty array if no memory exists (graceful degradation).
- */
-export async function getLearnerConceptMemory(
-  supabase: SupabaseClient,
-  userId: string,
-  conceptIds: string[],
-): Promise<LearnerConceptMemory[]> {
-  if (conceptIds.length === 0) return [];
+const list = (value: unknown): string[] => (Array.isArray(value) ? value : []);
 
-  try {
-    const { data, error } = await supabase
-      .from(TABLES.learnerConceptMemory)
-      .select('concept_id, misconceptions, strengths, escalation_level, analogies, open_questions, personal_examples, connections_made')
-      .eq('user_id', userId)
-      .in('concept_id', conceptIds);
-
-    if (error) {
-      log.error('Failed to fetch learner memory:', error.message);
-      return [];
-    }
-
-    return (data || []).map((row: {
-      concept_id: string;
-      misconceptions: string[];
-      strengths: string[];
-      escalation_level: string;
-      analogies: string[];
-      open_questions: string[];
-      personal_examples: string[];
-      connections_made: string[];
-    }) => ({
-      conceptId: row.concept_id,
-      misconceptions: Array.isArray(row.misconceptions) ? row.misconceptions : [],
-      strengths: Array.isArray(row.strengths) ? row.strengths : [],
-      escalationLevel: row.escalation_level || 'pump',
-      analogies: Array.isArray(row.analogies) ? row.analogies : [],
-      openQuestions: Array.isArray(row.open_questions) ? row.open_questions : [],
-      personalExamples: Array.isArray(row.personal_examples) ? row.personal_examples : [],
-      connectionsMade: Array.isArray(row.connections_made) ? row.connections_made : [],
-    }));
-  } catch (err) {
-    log.error('Unexpected error fetching learner memory:', err);
-    return [];
-  }
+/** A stored memory row as the tutor's prompt reads it. */
+export function toLearnerConceptMemory(row: ConceptMemory): LearnerConceptMemory {
+  return {
+    conceptId: row.concept_id,
+    misconceptions: list(row.misconceptions),
+    strengths: list(row.strengths),
+    escalationLevel: row.escalation_level || 'pump',
+    analogies: list(row.analogies),
+    openQuestions: list(row.open_questions),
+    personalExamples: list(row.personal_examples),
+    connectionsMade: list(row.connections_made),
+  };
 }
 
 // ============================================================================
@@ -93,99 +66,41 @@ export async function getLearnerConceptMemory(
 // ============================================================================
 
 /**
- * Update learner memory for a concept after scoring.
- * Misconceptions and strengths ACCUMULATE (deduplicated), not replace.
+ * Update the signed-in learner's memory of several concepts after a scoring,
+ * all of them or none. Misconceptions and strengths ACCUMULATE (deduplicated),
+ * not replace. Never throws: a scoring is not lost over its memory.
  */
+export async function updateLearnerConceptMemories(
+  data: MemoryData,
+  updates: ({ conceptId: string } & UpdateMemoryParams)[],
+): Promise<void> {
+  if (updates.length === 0) return;
+  try {
+    await data.tutorMemory.merge(
+      updates.map((u) => ({
+        concept_id: u.conceptId,
+        ...(u.misconceptions ? { misconceptions: u.misconceptions } : {}),
+        ...(u.strengths ? { strengths: u.strengths } : {}),
+        ...(u.escalationLevel ? { escalation_level: u.escalationLevel } : {}),
+        ...(u.analogies ? { analogies: u.analogies } : {}),
+        ...(u.openQuestions ? { open_questions: u.openQuestions } : {}),
+        ...(u.personalExamples ? { personal_examples: u.personalExamples } : {}),
+        ...(u.connectionsMade ? { connections_made: u.connectionsMade } : {}),
+      })),
+    );
+    log.info(`Updated memory for ${updates.length} concept(s): ${updates.map((u) => u.conceptId).join(', ')}`);
+  } catch (err) {
+    log.error('Failed to update learner memory:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** Update the signed-in learner's memory of one concept. Never throws. */
 export async function updateLearnerConceptMemory(
-  supabase: SupabaseClient,
-  userId: string,
+  data: MemoryData,
   conceptId: string,
   updates: UpdateMemoryParams,
 ): Promise<void> {
-  try {
-    // Fetch existing memory for this concept
-    const { data: existing } = await supabase
-      .from(TABLES.learnerConceptMemory)
-      .select('misconceptions, strengths, escalation_level, analogies, open_questions, personal_examples, connections_made')
-      .eq('user_id', userId)
-      .eq('concept_id', conceptId)
-      .single();
-
-    const existingMisconceptions: string[] = Array.isArray(existing?.misconceptions)
-      ? existing.misconceptions
-      : [];
-    const existingStrengths: string[] = Array.isArray(existing?.strengths)
-      ? existing.strengths
-      : [];
-    const existingAnalogies: string[] = Array.isArray(existing?.analogies)
-      ? existing.analogies
-      : [];
-    const existingOpenQuestions: string[] = Array.isArray(existing?.open_questions)
-      ? existing.open_questions
-      : [];
-    const existingPersonalExamples: string[] = Array.isArray(existing?.personal_examples)
-      ? existing.personal_examples
-      : [];
-    const existingConnectionsMade: string[] = Array.isArray(existing?.connections_made)
-      ? existing.connections_made
-      : [];
-
-    // Accumulate and deduplicate
-    const mergedMisconceptions = deduplicate([
-      ...existingMisconceptions,
-      ...(updates.misconceptions || []),
-    ]);
-    const mergedStrengths = deduplicate([
-      ...existingStrengths,
-      ...(updates.strengths || []),
-    ]);
-    const mergedAnalogies = deduplicate([
-      ...existingAnalogies,
-      ...(updates.analogies || []),
-    ]);
-    const mergedOpenQuestions = deduplicate([
-      ...existingOpenQuestions,
-      ...(updates.openQuestions || []),
-    ]);
-    const mergedPersonalExamples = deduplicate([
-      ...existingPersonalExamples,
-      ...(updates.personalExamples || []),
-    ]);
-    const mergedConnectionsMade = deduplicate([
-      ...existingConnectionsMade,
-      ...(updates.connectionsMade || []),
-    ]);
-
-    const { error } = await supabase
-      .from(TABLES.learnerConceptMemory)
-      .upsert(
-        {
-          user_id: userId,
-          concept_id: conceptId,
-          misconceptions: mergedMisconceptions,
-          strengths: mergedStrengths,
-          escalation_level: updates.escalationLevel ?? existing?.escalation_level ?? 'pump',
-          analogies: mergedAnalogies,
-          open_questions: mergedOpenQuestions,
-          personal_examples: mergedPersonalExamples,
-          connections_made: mergedConnectionsMade,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id,concept_id' },
-      );
-
-    if (error) {
-      log.error(`Failed to update learner memory for concept ${conceptId}:`, error.message);
-    } else {
-      log.info(
-        `Updated memory for concept ${conceptId}: ` +
-        `${mergedMisconceptions.length} misconceptions, ${mergedStrengths.length} strengths, ` +
-        `${mergedAnalogies.length} analogies, ${mergedOpenQuestions.length} open questions`,
-      );
-    }
-  } catch (err) {
-    log.error('Unexpected error updating learner memory:', err);
-  }
+  await updateLearnerConceptMemories(data, [{ conceptId, ...updates }]);
 }
 
 // ============================================================================
@@ -282,16 +197,3 @@ export function formatMemoryForPrompt(
   return text;
 }
 
-// ============================================================================
-// Helpers
-// ============================================================================
-
-function deduplicate(items: string[]): string[] {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    const normalized = item.toLowerCase().trim();
-    if (seen.has(normalized)) return false;
-    seen.add(normalized);
-    return true;
-  });
-}

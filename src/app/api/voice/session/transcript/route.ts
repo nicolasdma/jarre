@@ -9,16 +9,19 @@
  *
  * Auth model:
  * - Requires per-session write token issued by /api/voice/session/start
- * - Uses admin client to avoid per-chunk auth overhead in the hot path
+ * - Stores as the server, for the user the token names, to avoid per-chunk
+ *   auth overhead in the hot path. The store refuses a session that is not
+ *   that user's, and moves the session's `last_activity_at` with the rows:
+ *   that is what lets the next context request close a session the client
+ *   never ended (tab killed, crash).
  */
 
-import { NextResponse, after } from 'next/server';
+import { NextResponse } from 'next/server';
 import { badRequest, errorResponse, jsonOk } from '@/lib/api/errors';
-import { TABLES } from '@/lib/db/tables';
-import { createAdminClient } from '@/lib/supabase/server';
+import { dataForService } from '@/data';
 import { createLogger } from '@/lib/logger';
 import { verifyVoiceSessionWriteToken } from '@/lib/voice/session-write-token';
-import { isMissingSchema, storeTranscriptRows, type TranscriptRow } from '@/lib/voice/transcript-store';
+import { storeTranscriptRows, type TranscriptRow } from '@/lib/voice/transcript-store';
 
 const log = createLogger('VoiceTranscriptIngest');
 
@@ -124,30 +127,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       };
     });
 
-    const admin = createAdminClient();
     try {
-      await storeTranscriptRows(admin, rows);
+      await storeTranscriptRows(dataForService(), sessionId, tokenPayload.uid, rows);
     } catch (err) {
       log.error(`Failed transcript store sid=${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
       throw new Error('Failed to persist transcript events');
     }
-
-    // When anything last happened: lets the next context request close a
-    // session the client never ended (tab killed, crash). Best effort, so it
-    // is written after the response (`after`), not before it. Losing it
-    // (the function dies first) costs nothing until the session has had no
-    // other activity for STALE_SESSION_MS (15 min).
-    const touchedAt = new Date().toISOString();
-    after(async () => {
-      const { error: touchError } = await admin
-        .from(TABLES.voiceSessions)
-        .update({ last_activity_at: touchedAt })
-        .eq('id', sessionId)
-        .eq('user_id', tokenPayload.uid);
-      if (touchError && !isMissingSchema(touchError)) {
-        log.warn(`last_activity_at not updated sid=${sessionId}: ${touchError.message}`);
-      }
-    });
 
     return jsonOk({ ok: true, accepted: rows.length });
   } catch (error) {
