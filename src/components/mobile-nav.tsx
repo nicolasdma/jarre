@@ -18,6 +18,7 @@ interface MobileNavProps {
   totalXp: number;
   xpLevel: number;
   isAuthenticated: boolean;
+  /** Empty hides the button (open mode, src/lib/auth-mode.ts). */
   logoutLabel: string;
 }
 
@@ -149,7 +150,7 @@ export function MobileNav({ links, streakDays, totalXp, xpLevel, isAuthenticated
                   </div>
                   <div className="flex items-center gap-3 py-2 min-h-[44px]">
                     <ThemeToggle />
-                    <LogoutButton label={logoutLabel} />
+                    {logoutLabel && <LogoutButton label={logoutLabel} />}
                   </div>
                 </>
               )}

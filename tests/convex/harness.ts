@@ -46,6 +46,10 @@ export function bareConvex(): TestConvex {
   vi.stubEnv('JARRE_SERVICE_KEY', SERVICE_KEY);
   vi.stubEnv('ALLOWED_USER_IDS', `${OWNER.id},${GUEST.id}`);
   vi.stubEnv('JARRE_ALLOW_SIGNUP', '');
+  // Open mode is the default of the app, but nothing opens until a test configures the secret and the owner.
+  vi.stubEnv('JARRE_AUTH_MODE', '');
+  vi.stubEnv('JARRE_OPEN_SIGNIN_SECRET', '');
+  vi.stubEnv('JARRE_OWNER_ID', '');
   vi.stubEnv('CONVEX_CLOUD_URL', 'https://test.convex.cloud');
   // A cloud URL: convex/auth.ts refuses to load there without SITE_URL.
   vi.stubEnv('SITE_URL', 'http://localhost:3000');

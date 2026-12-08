@@ -54,6 +54,8 @@ function step(msg) {
 const previous = parseEnvFile(ENV_FILE);
 const email = previous.E2E_USER_EMAIL || `e2e-${randomBytes(4).toString('hex')}@jarre.test`;
 const serviceKey = (previous.JARRE_SERVICE_KEY ?? '').length >= 32 ? previous.JARRE_SERVICE_KEY : randomBytes(32).toString('hex');
+// Open mode: the secret the harness app presents to the local backend (convex/auth.ts `signInAsOwner`).
+const openSecret = (previous.JARRE_OPEN_SIGNIN_SECRET ?? '').length >= 32 ? previous.JARRE_OPEN_SIGNIN_SECRET : randomBytes(32).toString('hex');
 const appOrigin = `http://127.0.0.1:${APP_PORT}`;
 
 // 1. Backend -----------------------------------------------------------------
@@ -64,7 +66,7 @@ if (flag('--wipe')) {
 step(`Local Convex backend (${CONVEX_URL})`);
 assertLocalConvex(CONVEX_URL);
 // The allow-list gets the test user's id once it exists (below).
-await ensureBackend(backendEnv({ serviceKey, userId: previous.E2E_USER_ID || 'e2e-no-user-yet', appOrigin }));
+await ensureBackend(backendEnv({ serviceKey, openSecret, userId: previous.E2E_USER_ID || 'e2e-no-user-yet', appOrigin }));
 
 // 2. Test user ---------------------------------------------------------------
 step('Test user');
@@ -85,13 +87,15 @@ if (profile) {
   console.log('  test user created');
 }
 const userId = profile.id;
-setBackendEnv({ ALLOWED_USER_IDS: userId });
+// The test user is the only allowed account and the owner open mode signs in as.
+setBackendEnv({ ALLOWED_USER_IDS: userId, JARRE_OWNER_ID: userId });
 
 writeEnvFile(
   ENV_FILE,
   {
     NEXT_PUBLIC_CONVEX_URL: CONVEX_URL,
     JARRE_SERVICE_KEY: serviceKey,
+    JARRE_OPEN_SIGNIN_SECRET: openSecret,
     E2E_USER_EMAIL: email,
     E2E_USER_ID: userId,
     E2E_PROFILE_DOC_ID: profile._id,

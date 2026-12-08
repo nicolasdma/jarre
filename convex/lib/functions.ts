@@ -52,7 +52,7 @@ export async function requireUser(ctx: QueryCtx): Promise<SessionUser> {
 }
 
 /** Compare two secrets without stopping at the first different character. */
-function sameSecret(given: string, expected: string): boolean {
+export function sameSecret(given: string, expected: string): boolean {
   let diff = given.length ^ expected.length;
   for (let i = 0; i < expected.length; i++) {
     diff |= (given.charCodeAt(i % Math.max(given.length, 1)) || 0) ^ expected.charCodeAt(i);

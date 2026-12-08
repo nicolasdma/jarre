@@ -19,6 +19,7 @@ import type * as insights from "../insights.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_functions from "../lib/functions.js";
+import type * as lib_limits from "../lib/limits.js";
 import type * as lib_rows from "../lib/rows.js";
 import type * as migrate from "../migrate.js";
 import type * as model_concepts from "../model/concepts.js";
@@ -70,6 +71,7 @@ declare const fullApi: ApiFromModules<{
   "lib/access": typeof lib_access;
   "lib/errors": typeof lib_errors;
   "lib/functions": typeof lib_functions;
+  "lib/limits": typeof lib_limits;
   "lib/rows": typeof lib_rows;
   migrate: typeof migrate;
   "model/concepts": typeof model_concepts;
