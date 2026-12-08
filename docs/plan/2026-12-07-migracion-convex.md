@@ -597,6 +597,38 @@ Las lecturas no necesitan contrato: cualquier función de un frente puede leer c
 - Lo muerto de 1.9.
 - Chequeo final: `grep -ri supabase` sobre el repo devuelve solo este plan y el historial.
 
+### 3.9 Modo abierto: sin login, quien abre el link es el dueño
+
+Dueño, 2026-12-07: "no hagamos login te dije, dejémoslo libre con el link, no pasa nada por el momento". Un interruptor, `JARRE_AUTH_MODE` (`src/lib/auth-mode.ts`): sin definir o `open` es el modo abierto; `google` es el login de 3.x tal cual; cualquier otro valor se lee como `google`, así un error de tipeo cierra en vez de abrir. Va en Vercel y en Convex con el mismo valor.
+
+**Qué cambia y qué no.** El modelo por usuario queda intacto: ninguna regla de `userQuery`/`userMutation` cambió, y toda función sigue leyendo la identidad de la sesión. Lo único distinto es cómo aparece la sesión:
+
+1. Un pedido de página sin sesión llega al proxy (`src/auth/convex.ts`, `authProxy`). En modo abierto el servidor de Next llama a `auth.signInAsOwner({ secret })` de Convex con `JARRE_OPEN_SIGNIN_SECRET`.
+2. `convex/auth.ts` `signInAsOwner` falla salvo que el deployment esté en modo abierto y el secreto coincida (comparación en tiempo constante, 32 caracteres como mínimo). No recibe ningún usuario: abre la sesión del perfil cuyo `id` es `JARRE_OWNER_ID` del deployment, que además tiene que estar en la lista permitida. Termina en `_internal_dangerous_signIn` del componente de auth, la misma mutación en la que termina un login de Google.
+3. El proxy escribe las dos cookies de Convex Auth (`__convexAuthJWT`, `__convexAuthRefreshToken`, httpOnly) en la respuesta y sirve la página en ese mismo pedido. De ahí en más es una sesión común: se renueva sola, dura 30 días.
+
+Por qué así y no otra cosa (leído en `@convex-dev/auth` 2.1.0 instalado): `bindMethod`, lo que usa la librería para sus proveedores, está marcado `@internal` y no tiene tipos públicos; un proveedor de usuario y contraseña suma un componente y una tabla para guardar un secreto que ya es una variable. `_internal_dangerous_signIn` está en la API tipada del componente y ya la usan `tests/convex/harness.ts` y el arnés e2e.
+
+**Límites puestos a propósito.**
+
+- La sesión solo se abre en un GET o HEAD de una página: nunca en `/api/`, `/auth/`, `/_next/`, ni en un prefetch (`opensSession` en `src/auth/open-mode.ts`). Un POST de otro sitio sin cookies no actúa como el dueño, y un script que le pega a la API sin sesión recibe 401 como siempre.
+- El secreto vive solo en el servidor (variable sin `NEXT_PUBLIC_`, leída en el proxy) y nunca se escribe en un log. `signInAsOwner` no está en la lista de lo que `/auth/signin` reenvía desde el navegador.
+- Si falta el secreto, o Convex lo rechaza, la página contesta 503 en texto plano. No redirige a un login que no existe.
+- `/login` y `/signup` llevan al inicio (la regla de siempre: con sesión, esas rutas redirigen). No se muestra "Salir".
+- Sesiones: el componente guarda a lo sumo 100 por usuario y echa la menos usada. Un navegador sin cookies que recarga suma sesiones hasta ese tope y no más.
+
+**Lo que el modo abierto expone, sin vueltas.** Cualquiera que tenga la URL:
+
+- ve y edita todo lo del dueño: progreso, notas, anotaciones, recursos propios, transcripciones de voz, el email del perfil;
+- gasta sus claves de DeepSeek y Gemini hasta el tope diario por usuario (`src/lib/api/rate-limit.ts`: 3.000.000 de tokens, 150 sesiones de voz y 4 horas de voz por 24 horas, 60 pedidos de LLM por minuto). Los topes siguen valiendo porque todos son el mismo usuario: un extraño puede agotarle el día, no más que eso;
+- la cuenta invitada deja de existir como cuenta aparte: quien entra es el dueño.
+
+No hay nada que lo frene más que no conocer el link (`robots` y el login de Vercel no cuentan). Vuelve a cerrarse con `JARRE_AUTH_MODE=google` en Vercel y en Convex, las dos variables de Google reales y un redeploy; las sesiones abiertas se cortan borrando las filas de sesión del componente o esperando su vencimiento.
+
+**Las variables de Google en modo abierto.** El encargo pedía que `convex.config.ts` no las exija. Medido con convex 1.51.1: declararlas opcionales hace fallar el push con `Component authGoogle env var "CLIENT_ID" is required, but parent env var AUTH_GOOGLE_CLIENT_ID is optional`. Mientras el componente de Google esté montado tienen que existir. Quedan requeridas y, en modo abierto, `scripts/cutover.mjs` les pone el valor `unused-in-open-mode` si no están (nunca pisa un valor real). Nadie las lee en ese modo. Sacar el componente según el modo no se puede: la lista de componentes es estática.
+
+Tests: `tests/convex/auth.test.ts` (secreto mal, casi igual, ausente o corto; modo `google` o desconocido; no se puede nombrar otro usuario; sin dueño, sin perfil o fuera de la lista), `src/auth/__tests__/open-mode.test.ts`, `src/__tests__/proxy.test.ts`, y en e2e `auth.setup.ts` ("open mode: no session lands signed in as the owner").
+
 ## 4. Migración de datos
 
 ### 4.1 Estrategia: un solo corte
@@ -667,6 +699,83 @@ El día (ventana estimada: 1 hora, sin uso de Jarre):
 - **Después del paso 8**: volver a Supabase pierde lo escrito en Convex desde el corte. No se construye una exportación inversa: con un usuario y sin plazo, el camino ante un problema es arreglar hacia adelante. Por eso el recorrido de aceptación va antes de abrir.
 - **Supabase queda** tal cual, sin escrituras (ninguna versión desplegada lo llama), hasta que el dueño decida borrarlo. Las variables de Supabase se quitan de Vercel recién en la limpieza, una semana después del corte.
 - **Antes de borrarlo** (paso del dueño, necesita la contraseña de la base): `pg_dump` completo (incluye `auth` y las 35 tablas muertas), descarga de los dos buckets, y la carpeta del export. Todo a la carpeta de archivo que él elija.
+
+### 4.7 Runbook del corte (`scripts/cutover.mjs`)
+
+Un comando repetible hace 4.5 contra el deployment de **producción** del proyecto `jarre` de Convex (equipo `jarre`). No crea ni carga ningún secreto y no toca Vercel: lista nombres, nunca valores, y todo lo que imprime un proceso hijo pasa por un filtro que tapa los valores secretos que recibió. Pasos, en orden, cada uno frena la corrida si falla:
+
+| Paso | Qué hace |
+|---|---|
+| `project` | Resuelve el deployment de producción (`jarre:jarre:prod`), rechaza cualquier otro destino y el de la landing, y exige `--confirm-deployment <nombre>` antes de escribir |
+| `env` | Variables no secretas de Convex: `SITE_URL` (`https://jarre.vercel.app`, el único dominio de producción del proyecto de Vercel, leído el 2026-12-07 con el MCP de Vercel), `JARRE_AUTH_MODE`, `JARRE_OWNER_ID`, y los dos valores de relleno de Google (3.9) |
+| `secrets` | Mira por nombre que cada secreto esté en Convex, en Vercel y en el proceso. Si falta uno, sale con código 3 y la lista |
+| `deploy` | `npx convex deploy` (esquema y funciones) |
+| `export` | `scripts/migrate/export.ts`, solo lectura, a `~/jarre-cutover/export-<hora UTC>` |
+| `import` | Ensayo en seco y después `import.ts --write --cloud` |
+| `verify` | `verify.ts`, y que el perfil del dueño exista |
+| `vercel` | Imprime qué variables cambian en Vercel |
+
+`env` y `secrets` van antes de `deploy`, no después como en el encargo: Convex rechaza un push si falta una variable que `convex.config.ts` declara requerida. `--from <paso>` y `--only <paso>` retoman; `--from-export <carpeta>` reusa un export; `--prune` borra de Convex lo que el export no trae y solo se usa antes de que la app corra sobre Convex; `--dry-run` imprime sin llamar a nada. Códigos de salida: 0 hecho, 1 falló un paso, 2 uso o destino rechazado, 3 falta algo.
+
+Probado: `scripts/cutover.test.ts` (16 tests: argumentos, destino, secretos por nombre, filtro, lo que carga y lo que imprime), `--dry-run`, y contra un backend local descartable las tres llamadas al CLI que usa (`env set --from-file --force`, `env set NOMBRE` con el valor por stdin, `run --inline-query`). Contra `jarre:jarre:dev` solo se leyó la URL. **Nunca se corrió contra producción**: el primer uso real es del dueño.
+
+#### Secretos: los carga el dueño
+
+Cada comando genera el valor, lo carga y no lo muestra. Se pegan tal cual; corren desde el worktree de la rama `convex` (que tiene el CLI de Convex) y le hablan a Vercel por la carpeta del repo, que es la que está enlazada. `vercel env add` leyendo el valor por stdin es lo que documenta Vercel; no lo corrió ningún agente.
+
+0. Una sola vez, si el proyecto todavía no tiene deployment de producción:
+
+```
+cd ~/Desktop/_projects/jarre-wt/fase0 && npx convex deployment create --type prod --default
+```
+
+1. `JARRE_SERVICE_KEY` (Convex y Vercel, el mismo valor): lo que el servidor de Next presenta a las funciones de servicio.
+
+```
+( S="$(openssl rand -hex 32)"; cd ~/Desktop/_projects/jarre-wt/fase0 && printf %s "$S" | npx convex env set JARRE_SERVICE_KEY --deployment jarre:jarre:prod && printf %s "$S" | vercel env add JARRE_SERVICE_KEY production --sensitive --force --cwd ~/Desktop/_projects/jarre )
+```
+
+2. `JARRE_OPEN_SIGNIN_SECRET` (Convex y Vercel, el mismo valor): el del modo abierto (3.9).
+
+```
+( S="$(openssl rand -hex 32)"; cd ~/Desktop/_projects/jarre-wt/fase0 && printf %s "$S" | npx convex env set JARRE_OPEN_SIGNIN_SECRET --deployment jarre:jarre:prod && printf %s "$S" | vercel env add JARRE_OPEN_SIGNIN_SECRET production --sensitive --force --cwd ~/Desktop/_projects/jarre )
+```
+
+3. `VOICE_SESSION_TOKEN_SECRET` (solo Vercel): firma el token de escritura de voz, que hoy cae a `SUPABASE_SECRET_KEY`.
+
+```
+openssl rand -hex 32 | tr -d '\n' | vercel env add VOICE_SESSION_TOKEN_SECRET production --sensitive --force --cwd ~/Desktop/_projects/jarre
+```
+
+4. La clave de deploy de producción de Convex (para `deploy`, `import` y `verify`): queda en un archivo fuera del repo, sin imprimirse. La otra forma es el dashboard: Settings del deployment de producción, "Deploy Keys", y pegarla a mano en ese archivo como `CONVEX_DEPLOY_KEY=...`.
+
+```
+mkdir -p ~/jarre-cutover && chmod 700 ~/jarre-cutover && cd ~/Desktop/_projects/jarre-wt/fase0 && npx convex deployment token create cutover --deployment jarre:jarre:prod --save-env ~/jarre-cutover/deploy.env && chmod 600 ~/jarre-cutover/deploy.env
+```
+
+5. `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SECRET_KEY` (para `export`): ya están en `~/Desktop/_projects/jarre/.env.local`; no hay que crear nada.
+
+No hacen falta para el corte: `AUTH_GOOGLE_CLIENT_ID` y `AUTH_GOOGLE_CLIENT_SECRET` reales (solo si se vuelve a `google`), ni `CONVEX_DEPLOY_KEY` en Vercel (solo si el build de Vercel pasa a desplegar Convex). `DEEPSEEK_API_KEY`, `GEMINI_API_KEY` y `DEEPL_API_KEY` ya están en Vercel y no se tocan.
+
+#### El comando
+
+`<uuid>` es el `id` del dueño en `user_profiles` (el primero de `DEFAULT_ALLOWED_USER_IDS` en `src/lib/api/allow-list.ts`). La primera corrida muestra el nombre del deployment de producción y frena sin escribir nada; la segunda lleva ese nombre.
+
+```
+cd ~/Desktop/_projects/jarre-wt/fase0 && node --env-file=$HOME/Desktop/_projects/jarre/.env.local --env-file=$HOME/jarre-cutover/deploy.env scripts/cutover.mjs --owner-id <uuid>
+cd ~/Desktop/_projects/jarre-wt/fase0 && node --env-file=$HOME/Desktop/_projects/jarre/.env.local --env-file=$HOME/jarre-cutover/deploy.env scripts/cutover.mjs --owner-id <uuid> --confirm-deployment <nombre>
+```
+
+Sirve como ensayo (4.5, "antes del día", paso 2) y como corte: es el mismo comando. El día del corte, si el ensayo ya importó y en Supabase se borró algo desde entonces, `verify` lo marca; se repite con `--from export --prune`.
+
+#### Después, en Vercel (el dueño)
+
+1. `NEXT_PUBLIC_CONVEX_URL` de producción con la URL que imprime el último paso: `vercel env add NEXT_PUBLIC_CONVEX_URL production --value <URL> --force --cwd ~/Desktop/_projects/jarre`.
+2. `JARRE_AUTH_MODE` no hace falta: sin definir es `open`.
+3. Fusionar `convex` a `main` y hacer el push: ese deploy es el que toma las variables nuevas.
+4. Abrir `https://jarre.vercel.app` en una ventana privada: tiene que entrar sin login. Recorrido de 6.4.
+5. Borrar `~/jarre-cutover/deploy.env` cuando `verify` quedó en verde (y la clave `cutover` en el dashboard). La carpeta del export queda como parte del archivo de 4.6.
+6. Las variables de Supabase se quitan de Vercel en la limpieza, no ahora: la vuelta atrás las necesita.
 
 ## 5. Reparto del trabajo en paralelo
 
@@ -957,7 +1066,7 @@ Para la landing no se propone nada acá: su deployment no se toca. Si su tope de
 1. Crear el equipo y el proyecto de Convex y elegir el plan (decisión 1).
 2. Correr `rls_audit.sql` y `select * from pg_policies` en el editor SQL de Supabase y pasar la salida (fase 0).
 3. En Google Cloud, en el cliente OAuth que hoy usa Supabase: agregar como URI de redireccionamiento autorizado `<URL de HTTP actions del deployment>/oauth/google/callback` (en la nube `https://<nombre>.convex.site/oauth/google/callback`; en local `http://127.0.0.1:3221/oauth/google/callback`). En Convex: `npx convex env set AUTH_GOOGLE_CLIENT_ID <id>`, `AUTH_GOOGLE_CLIENT_SECRET <secreto>`, `SITE_URL <origen de la app>` (la sesión solo puede volver a ese origen).
-4. Cargar en Vercel: `CONVEX_DEPLOY_KEY` (producción y preview), `NEXT_PUBLIC_CONVEX_URL`, `JARRE_SERVICE_KEY`. En Convex: `JARRE_SERVICE_KEY`, `ALLOWED_USER_IDS`, `SITE_URL` (el origen de la app en producción). Sin `SITE_URL` un deployment en la nube no carga `convex/auth.ts`: el push falla con "SITE_URL is not set" en vez de caer en silencio a localhost; solo el backend local cae a `http://localhost:3000`. Las variables de Google no van en el corte: Jarre sale sin login (dueño, 2026-12-07).
+4. Cargar en Vercel: `CONVEX_DEPLOY_KEY` (producción y preview), `NEXT_PUBLIC_CONVEX_URL`, `JARRE_SERVICE_KEY`. En Convex: `JARRE_SERVICE_KEY`, `ALLOWED_USER_IDS`, `SITE_URL` (el origen de la app en producción). Sin `SITE_URL` un deployment en la nube no carga `convex/auth.ts`: el push falla con "SITE_URL is not set" en vez de caer en silencio a localhost; solo el backend local cae a `http://localhost:3000`. Las variables de Google no van en el corte: Jarre sale sin login (dueño, 2026-12-07). Cómo funciona eso y qué expone: 3.9. Los comandos exactos de cada secreto y el del corte: 4.7.
 5. Cada push.
 4b. Cargar en Vercel `VOICE_SESSION_TOKEN_SECRET` (al menos 32 caracteres): hoy la firma del token de escritura de voz cae a `SUPABASE_SECRET_KEY`, que se va.
 6. El día del corte: no usar Jarre durante la ventana, entrar con Google y hacer el recorrido de 6.4.
