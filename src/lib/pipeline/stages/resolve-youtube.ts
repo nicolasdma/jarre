@@ -61,7 +61,11 @@ export function extractYouTubeVideoId(url: string): string | null {
 const YT_DLP_COMMON_ARGS = ['--impersonate', 'chrome'];
 
 /**
- * Fetch video metadata (title, duration, chapters) using yt-dlp --dump-json.
+ * Fetch video metadata (title, duration, chapters) using yt-dlp.
+ *
+ * Only those three fields are printed: `--dump-json` writes every format and every
+ * auto-caption language, and for "Sandboxes 101" (rYzMXu1e3SE, 2026-12-09) it went
+ * past the 10 MB buffer and the pipeline failed at resolve.
  */
 async function fetchVideoMetadata(videoId: string): Promise<{
   title: string;
@@ -71,7 +75,14 @@ async function fetchVideoMetadata(videoId: string): Promise<{
   return new Promise((resolve, reject) => {
     execFile(
       'yt-dlp',
-      [...YT_DLP_COMMON_ARGS, '--dump-json', '--no-download', `https://www.youtube.com/watch?v=${videoId}`],
+      [
+        ...YT_DLP_COMMON_ARGS,
+        '--no-download',
+        '--no-warnings',
+        '--print',
+        '%(.{title,duration,chapters})j',
+        `https://www.youtube.com/watch?v=${videoId}`,
+      ],
       { timeout: 30_000, maxBuffer: 10 * 1024 * 1024 },
       (error, stdout, stderr) => {
         if (error) {
