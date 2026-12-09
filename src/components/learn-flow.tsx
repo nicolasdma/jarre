@@ -381,12 +381,18 @@ function StickyHeader({
           </Link>
           <button
             onClick={onTocOpen}
-            className="lg:hidden flex flex-col justify-center items-center w-8 h-8 gap-1.5 min-h-[44px] group"
-            aria-label="Table of contents"
+            className="lg:hidden flex items-center gap-2 min-h-[44px] group"
+            aria-label={language === 'es' ? 'Pasos y secciones' : 'Table of contents'}
           >
-            <span className="block w-5 h-px bg-j-text-tertiary group-hover:bg-j-text transition-all duration-200" />
-            <span className="block w-5 h-px bg-j-text-tertiary group-hover:bg-j-text transition-all duration-200" />
-            <span className="block w-5 h-px bg-j-text-tertiary group-hover:bg-j-text transition-all duration-200" />
+            {/* The word next to the three lines: on a phone this is the only way to the steps. */}
+            <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary group-hover:text-j-text transition-colors">
+              {language === 'es' ? 'Pasos' : 'Steps'}
+            </span>
+            <span className="flex w-5 flex-col gap-1.5">
+              <span className="block w-5 h-px bg-j-text-tertiary group-hover:bg-j-text transition-all duration-200" />
+              <span className="block w-5 h-px bg-j-text-tertiary group-hover:bg-j-text transition-all duration-200" />
+              <span className="block w-5 h-px bg-j-text-tertiary group-hover:bg-j-text transition-all duration-200" />
+            </span>
           </button>
         </div>
       </div>

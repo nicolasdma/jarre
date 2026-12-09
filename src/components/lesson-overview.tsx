@@ -61,7 +61,7 @@ export function LessonOverview({
         <header className="mb-10 space-y-3">
           <p className={LABEL}>{es ? 'Lección' : 'Lesson'}</p>
           <h1 className="text-2xl font-bold text-j-text">{title}</h1>
-          {overview.summary && <p className="text-sm leading-relaxed text-j-text-secondary">{overview.summary}</p>}
+          {overview.summary && <p className="text-sm leading-relaxed text-j-text-secondary" data-testid="lesson-summary">{overview.summary}</p>}
         </header>
       )}
 

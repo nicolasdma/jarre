@@ -89,7 +89,7 @@ async function tocEntry(page: Page, n: string): Promise<Locator> {
   const sidebar = page.locator('aside nav');
   let nav = sidebar;
   if (!(await sidebar.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: /^table of contents$/i }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /^(pasos y secciones|table of contents)$/i }).filter({ visible: true }).first().click();
     nav = page.locator('div.fixed.right-0 nav');
     await expect(nav).toBeVisible();
   }

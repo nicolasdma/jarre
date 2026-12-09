@@ -124,7 +124,7 @@ test('lesson v2: summary, reading, before-reading question, quiz, code tabs', as
     // The table of contents is a sidebar on desktop and a slide-over behind "Table of contents" on the phone
     // (the column also lists the other sections, but never the open one).
     const entry = page.getByRole('button', { name: new RegExp(`^${n}\\s?\\S`) }).filter({ visible: true }).first();
-    if (!(await entry.isVisible().catch(() => false))) await walk.tap(page.getByRole('button', { name: /^table of contents$/i }).filter({ visible: true }).first(), 'table of contents');
+    if (!(await entry.isVisible().catch(() => false))) await walk.tap(page.getByRole('button', { name: /^(pasos y secciones|table of contents)$/i }).filter({ visible: true }).first(), 'table of contents');
     await walk.tap(entry, `section ${n}`);
     await page.waitForTimeout(500);
   };
@@ -235,7 +235,7 @@ test('lesson v2: summary, reading, before-reading question, quiz, code tabs', as
     for (let i = 1; i <= 15; i++) {
       const n = String(i).padStart(2, '0');
       const b = page.getByRole('button', { name: new RegExp(`^${n}\\s?\\S`) }).filter({ visible: true }).first();
-      const toc = page.getByRole('button', { name: /^table of contents$/i }).filter({ visible: true }).first();
+      const toc = page.getByRole('button', { name: /^(pasos y secciones|table of contents)$/i }).filter({ visible: true }).first();
       if (!(await b.isVisible().catch(() => false)) && (await toc.isVisible().catch(() => false))) await walk.tap(toc, 'table of contents');
       if (!(await b.isVisible().catch(() => false))) break;
       await walk.tap(b, `section ${n}`);
