@@ -439,7 +439,7 @@ function JudgePanel({ answer }: { answer: RecallAnswer }) {
       )}
       {transcript && (
         <details className="text-sm text-j-text-secondary">
-          <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Lo que escuché</summary>
+          <summary className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Lo que escuché</summary>
           <p className="mt-2 leading-relaxed" lang="en">{transcript}</p>
         </details>
       )}

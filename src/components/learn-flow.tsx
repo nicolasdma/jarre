@@ -338,7 +338,7 @@ function StickyHeader({
                 )}
                 <button
                   onClick={() => onStepChange(step)}
-                  className={`font-mono text-[10px] tracking-[0.15em] uppercase transition-colors cursor-pointer ${
+                  className={`font-mono text-[10px] tracking-[0.15em] uppercase transition-colors ${
                     isActive
                       ? 'text-j-text font-medium'
                       : isPast
@@ -931,7 +931,7 @@ function LearnFlowInner({
                     onClick={() => navigateToSection(i)}
                     aria-label={`${i + 1}. ${section.sectionTitle}`}
                     aria-current={i === activeSection ? 'step' : undefined}
-                    className="flex-1 py-2.5 cursor-pointer hover:opacity-80"
+                    className="flex-1 py-2.5 hover:opacity-80"
                   >
                     {/* A 4px bar inside a 24px target. */}
                     <span

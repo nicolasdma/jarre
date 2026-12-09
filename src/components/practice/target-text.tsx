@@ -84,7 +84,7 @@ export function TargetText({ words, terms, colored, showRespelling = false, repl
         title={LOOK_TITLE[look]}
         onClick={(e) => onWord?.(i, e.currentTarget)}
         className={cn(
-          'inline cursor-pointer p-0 text-left align-baseline [font:inherit]',
+          'inline p-0 text-left align-baseline [font:inherit]',
           'hover:bg-j-bg-alt focus-visible:outline focus-visible:outline-1 focus-visible:outline-j-accent',
           activeIndex === i && 'bg-j-accent-light',
           STATE_CLASS[look],
@@ -110,7 +110,7 @@ export function TargetText({ words, terms, colored, showRespelling = false, repl
         aria-label={spelling}
         onClick={(e) => onWord?.(i, e.currentTarget)}
         className={cn(
-          'inline cursor-pointer p-0 text-left align-baseline [font:inherit]',
+          'inline p-0 text-left align-baseline [font:inherit]',
           'hover:bg-j-bg-alt focus-visible:outline focus-visible:outline-1 focus-visible:outline-j-accent',
           activeIndex === i && 'bg-j-accent-light',
           STATE_CLASS[look],

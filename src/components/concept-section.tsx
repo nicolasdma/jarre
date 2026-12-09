@@ -319,7 +319,7 @@ export const ConceptSection = memo(function ConceptSection({
       <button
         type="button"
         onClick={onActivate}
-        className="w-full text-left border-l-2 border-j-border pl-6 py-4 opacity-50 hover:opacity-80 hover:border-j-warm transition-all cursor-pointer"
+        className="w-full text-left border-l-2 border-j-border pl-6 py-4 opacity-50 hover:opacity-80 hover:border-j-warm transition-all"
       >
         <div className="flex items-center gap-3">
           <span className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
@@ -336,7 +336,7 @@ export const ConceptSection = memo(function ConceptSection({
       <button
         type="button"
         onClick={onActivate}
-        className="w-full text-left border-l-2 border-j-accent pl-6 py-4 hover:bg-j-bg-alt transition-all cursor-pointer"
+        className="w-full text-left border-l-2 border-j-accent pl-6 py-4 hover:bg-j-bg-alt transition-all"
       >
         <div className="flex items-center gap-3">
           <span className="font-mono text-[10px] tracking-[0.15em] text-j-accent uppercase">

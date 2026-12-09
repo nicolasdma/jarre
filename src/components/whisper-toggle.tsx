@@ -111,7 +111,7 @@ export function WhisperToggle({ language }: WhisperToggleProps) {
             <button
               type="button"
               onClick={() => setShowHelp(false)}
-              className="text-j-text-tertiary hover:text-j-text text-sm leading-none cursor-pointer"
+              className="text-j-text-tertiary hover:text-j-text text-sm leading-none"
               aria-label="Close"
             >
               x

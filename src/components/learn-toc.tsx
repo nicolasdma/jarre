@@ -88,7 +88,7 @@ export function LearnTOC({
               <li key={step}>
                 <button
                   onClick={() => handleStepClick(step)}
-                  className={`w-full text-left px-4 py-1.5 font-mono text-[11px] tracking-[0.1em] uppercase transition-colors cursor-pointer ${
+                  className={`w-full text-left px-4 py-1.5 font-mono text-[11px] tracking-[0.1em] uppercase transition-colors ${
                     isActive
                       ? 'text-j-accent font-medium bg-j-accent-light'
                       : isVisited
@@ -128,8 +128,8 @@ export function LearnTOC({
                       isActive
                         ? 'text-j-accent font-medium border-l-2 border-j-accent'
                         : isComplete
-                          ? 'text-j-text-secondary hover:text-j-text cursor-pointer'
-                          : 'text-j-text-tertiary hover:text-j-text-secondary cursor-pointer'
+                          ? 'text-j-text-secondary hover:text-j-text'
+                          : 'text-j-text-tertiary hover:text-j-text-secondary'
                     }`}
                   >
                     <span className="font-mono text-[10px] mr-1.5">

@@ -412,7 +412,7 @@ export function LibraryContent({
 
         {resolvedActivePhase === 'all' && supplementaryResources.length > 0 && (
           <details className="group mb-16 border border-j-border">
-            <summary className="cursor-pointer list-none">
+            <summary className="list-none">
               <div className="flex items-center gap-3 p-4 transition-colors hover:bg-j-bg-hover">
                 <span className="font-mono text-[10px] tracking-[0.2em] text-j-text-tertiary uppercase">
                   {language === 'es' ? 'Recursos Complementarios' : 'Supplementary Resources'}

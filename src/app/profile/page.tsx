@@ -153,7 +153,7 @@ export default async function ProfilePage() {
         {IS_MANAGED && (
           <section id="api-keys" className="mb-8">
             <details>
-              <summary className="font-mono text-[10px] tracking-[0.15em] uppercase bg-j-text text-j-bg-alt px-4 py-3 rounded-lg cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+              <summary className="font-mono text-[10px] tracking-[0.15em] uppercase bg-j-text text-j-bg-alt px-4 py-3 rounded-lg select-none list-none [&::-webkit-details-marker]:hidden">
                 {'>'} developer — api keys
               </summary>
               <div className="mt-3 border border-j-border rounded-xl p-6 bg-j-surface">

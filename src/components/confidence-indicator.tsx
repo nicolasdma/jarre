@@ -62,7 +62,7 @@ export function ConfidenceIndicator({
                   ? 'border-j-accent bg-j-accent-light text-j-accent'
                   : isLocked
                     ? 'border-j-border bg-j-bg-alt text-j-text-tertiary opacity-40'
-                    : 'border-j-border-input bg-[var(--j-bg)] text-j-text-secondary hover:border-j-accent cursor-pointer'
+                    : 'border-j-border-input bg-[var(--j-bg)] text-j-text-secondary hover:border-j-accent'
               }`}
             >
               {t(key, language)}
