@@ -20,6 +20,22 @@
  * is long enough to tell. Only `question` turns are scored; only keys that
  * exist reach the judgement.
  *
+ * Two more things B decides, both from production session 9a4af344
+ * (2026-12-09, 14/33 with three zeros nobody earned):
+ *
+ * - A turn that asks about the call itself ("any questions about the format
+ *   before we start?", "ready to begin?", "can you hear me?") is logistics,
+ *   whatever the reading called it (`isCallLogistics`).
+ * - A question whose answer did not reach the transcript is not scored: it is
+ *   `unheard`. That is an answer with no word left in the call's language
+ *   once fillers and other-language words are out ("É, isso." for 37 s of
+ *   English: the recognizer's language detection drifted,
+ *   src/lib/voice/transcript-language.ts), or a short line that says the
+ *   exchange broke ("I just told you. What's going on?"), which the reading
+ *   can also flag (`not_heard`, taken only for a short line: a long answer is
+ *   an answer, however bad). The interviewer asking the same thing again is
+ *   the same question (`repeats`), never a second one.
+ *
  * The judgement (report.ts) never sees the raw transcript: it reads the text
  * the candidate meant. That is what makes a recognition error never count as
  * a content error, by structure and not by a rule in a prompt.
@@ -32,6 +48,7 @@ import { z } from 'zod';
 import type { InterviewQuestion, InterviewSetup } from './personas';
 import { callVocabulary, normalizeTerm, vocabularyForPrompt, type VocabularyEntry } from './learner';
 import { phoneticKey, soundsAlike } from './sounds-alike';
+import { readLanguage } from '../voice/transcript-language';
 
 export const TURN_KINDS = [
   'question',
@@ -59,6 +76,79 @@ export const REPAIR_MAX_MEANT_WORDS = 5;
 export const REPAIR_MIN_KEY = 4;
 /** At most this many unclear spans per line: past it, a line would be mostly marks. */
 export const UNCLEAR_MAX_PER_LINE = 1;
+/**
+ * Longest answer (words) that can be set aside as "not heard" on what it says
+ * or on the reading's word: past it the candidate answered, and a bad answer
+ * is scored as one.
+ */
+export const NOT_HEARD_MAX_WORDS = 15;
+
+/** Sounds that are not words of an answer. "Yes" and "no" are answers and are not here. */
+const FILLERS = new Set(['eh', 'uh', 'um', 'er', 'ah', 'oh', 'mm', 'hmm', 'mhm', 'huh', 'erm', 'uhm', 'em', 'hm']);
+
+/**
+ * What a turn asks at its end when it is about the call and not about the
+ * candidate: questions on the format, the agenda or the time, whether to
+ * start, whether the line works. Narrow on purpose: "do you have any
+ * questions for me?" at the end of a call is not here.
+ */
+const CALL_LOGISTICS: readonly RegExp[] = [
+  // The interviewer offering questions ("do you have any questions…", "any questions…") about the call, in either order.
+  /\b(any|have|got)\b[^?]*\bquestions?\b[^?]*\b(format|agenda|structure|logistics|how (we|we'll|we will|this|the (call|interview|session|conversation|next|time))\b|the (plan|process) for (today|this)|before we (start|begin|jump|dive|get|kick|move))/i,
+  /\bbefore we (start|begin|jump in|dive in|get started|get going|kick off)\b[^?]*\b(any|have|got)\b[^?]*\b(questions?|anything)\b/i,
+  /\b(are you|you) ready to (start|begin|get started|jump in|dive in|go)\b/i,
+  /\b(shall|should|can) we (start|begin|get started|jump in|dive in)\b/i,
+  /\b(can|could|do) you (hear|see) me\b/i,
+  /\b(everything|all) (working|okay|ok|good|fine)\b[^?]*\b(connection|audio|sound|mic|microphone|video|on your end)\b/i,
+  /\b(is|how is|how's) your (connection|audio|sound|mic|microphone|video)\b/i,
+  /\bdoes that (format|plan|agenda|timing) (work|sound)\b/i,
+];
+
+/** The last sentence of a turn that asks something: what the turn asks of the candidate at its end. */
+function lastQuestion(text: string): string | null {
+  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
+  const asked = sentences.map((s) => s.trim()).filter((s) => s.endsWith('?'));
+  return asked.length ? asked[asked.length - 1] : null;
+}
+
+/** Whether the interviewer's turn ends asking about the call itself (format, timing, readiness, the line): logistics, never scored. */
+export function isCallLogistics(text: string): boolean {
+  const asked = lastQuestion(text);
+  return asked !== null && CALL_LOGISTICS.some((p) => p.test(asked));
+}
+
+/** What a candidate says when the exchange broke instead of answering. Read only on a short line (NOT_HEARD_MAX_WORDS). */
+const BROKEN_EXCHANGE: readonly RegExp[] = [
+  /^\W*(what|sorry|pardon|excuse me|come again|(sorry )?(can|could) you (repeat|say) (that|it|the question)( again)?( please)?|say (that |it )?again)\W*$/i,
+  /\bi (just|already) (told|said|answered|explained)\b/i,
+  /\bwhat('s| is) going on\b/i,
+  /\b(can|could|did|do) you hear me\b/i,
+  /\bdid you (hear|get) (me|that|what i said)\b/i,
+  /\bare you (still )?there\b/i,
+  /\bi (can't|cannot|couldn't|didn't) hear\b/i,
+];
+
+/** Words of an answer in the call's language, fillers out. */
+function answerWords(text: string, names: readonly string[]): string[] {
+  return (readLanguage(text, 'en', names).rest.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu) ?? []).filter((w) => !FILLERS.has(w));
+}
+
+/**
+ * Why an answer is not one that can be scored, or null when it is:
+ * `nothing` (no word of it is left in the call's language), `other_language`
+ * (the same, and what came back is another language), `broken` (a short line
+ * that says the exchange broke, or that the reading flagged as not an attempt
+ * to answer).
+ */
+export function unheardReason(answer: string, options: { names?: readonly string[]; flagged?: boolean } = {}): 'nothing' | 'other_language' | 'broken' | null {
+  const names = options.names ?? [];
+  const words = answerWords(answer, names);
+  if (words.length === 0) return readLanguage(answer, 'en', names).language ? 'other_language' : 'nothing';
+  if (words.length > NOT_HEARD_MAX_WORDS) return null;
+  // Words only, so a comma or a question mark in the middle does not hide the phrase.
+  const said = answer.replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return options.flagged || BROKEN_EXCHANGE.some((p) => p.test(said)) ? 'broken' : null;
+}
 
 /** Words that change what a sentence says: a repair that touches one is a content change. */
 const MEANING_WORDS = new Set([
@@ -115,7 +205,7 @@ export function buildCallReadingMessages(params: {
   const system = `You read the transcript of ${presentation ? 'a rehearsal of a short work presentation and the questions after it' : 'a job interview call'}, done in English by a Spanish speaker, with ${interviewer}, ${setup.persona.role}. You do two things: say what every interviewer turn was, and find where the speech recognizer wrote something other than what the candidate said. You do not judge the answers.
 
 Return JSON only:
-{"turns": [{"turn": <n>, "kind": "<kind>", "topic": "<2 to 6 English words>", "asks_for": "<one short English phrase, or empty>", "ask": "<the question as asked, short, English, or null>", "key": {"id": "<an id from KEY QUESTIONS>", "match": "same_question" | "same_topic"} | null, "answer_lines": [<L numbers of the candidate lines that answer this turn>], "confirmed": true | false | null}],
+{"turns": [{"turn": <n>, "kind": "<kind>", "topic": "<2 to 6 English words>", "asks_for": "<one short English phrase, or empty>", "ask": "<the question as asked, short, English, or null>", "key": {"id": "<an id from KEY QUESTIONS>", "match": "same_question" | "same_topic"} | null, "answer_lines": [<L numbers of the candidate lines that answer this turn>], "confirmed": true | false | null, "not_heard": true | false, "reask_of": <turn number> | null}],
  "repairs": [{"line": <L number>, "heard": "<words exactly as written in that line>", "meant": "<what the candidate said>", "why": "glossary" | "fact" | "rehearsed" | "context"}]}
 
 Turns. One entry per [T<n>] turn, in order, and no other. Kinds:
@@ -123,13 +213,15 @@ Turns. One entry per [T<n>] turn, in order, and no other. Kinds:
 - "statement_expects_confirmation": the turn tells the candidate something and expects them to agree or confirm it before going on (a condition, a date, an amount, a requirement), whether or not it is phrased as a question.
 - "statement_informs": the turn tells the candidate something and expects nothing back but listening (the company, the role, the process, an answer to the candidate's question), or only acknowledges ("Okay", "Got it").
 - "small_talk": talk that is not about the job (greetings, how they are, how their day is going, the weather, where they are).
-- "logistics": practical arrangements of the call or the next steps (who joins, how long, scheduling, sending something) said without a question to answer with content.
+- "logistics": practical arrangements of the call or the next steps (who joins, how long, scheduling, sending something), and every question about the call itself: whether the candidate has questions about the format, the agenda or how the time will be spent, "any questions before we start?", whether they are ready to begin, whether they can hear or the connection works. Those ask for no content about the candidate or the job: they are "logistics", never "question", also when the turn first introduces the interviewer and the call at length.
 - "closing": the end of the call (next steps said as a goodbye, thanks, farewell).
 When one turn does several things, the kind is what it asks of the candidate at its end: a turn that informs at length and ends with a question is "question".
 "ask": for a "question", what it asks, in one short English sentence; null for the other kinds.
 "key": for a "question" only. "same_question" when it asks what a key question asks, even in other words; "same_topic" when it is about the topic of a key question but asks something narrower or different; null when no key question is close.${talk ? ` The first question, the one that asks for the talk, is "${talk.id}" with "same_question".` : ''}
 "answer_lines": the CANDIDATE lines that answer this turn (an answer can go on after a short "mm-hm" from the interviewer); [] when nobody answered.
 "confirmed": for "statement_expects_confirmation", true when the candidate agreed or confirmed, false when not; null for the other kinds.
+"not_heard": for a "question", true when the candidate's lines for it are not an attempt to answer because the exchange broke: nothing intelligible, only fillers, words in another language than English (the recognizer lost the answer), or the candidate saying they already answered, asking what is going on or whether they are heard. false whenever they tried to answer, however short, weak, wrong or off the point: that is an answer.
+"reask_of": for a "question", the number of the earlier turn whose question this turn asks AGAIN (the same thing repeated or put in other words because the interviewer got no answer to it); null otherwise. A new, narrower or different question is not a re-ask, also when it follows an apology.
 
 Repairs. The transcript is speech recognition of someone speaking a second language: names and short phrases come out as other words (a project name as a common word that sounds like it, "Vanguard" for "the guard"). Before anything, reconstruct what the candidate meant. A repair:
 - is a few words: at most ${REPAIR_MAX_HEARD_WORDS} heard and ${REPAIR_MAX_MEANT_WORDS} meant; "heard" copied exactly from that CANDIDATE line;
@@ -166,6 +258,8 @@ const RawReadingSchema = z.object({
         key: z.object({ id: z.string(), match: z.string() }).nullish(),
         answer_lines: z.array(z.coerce.number().int().min(0)).default([]),
         confirmed: z.boolean().nullish(),
+        not_heard: z.boolean().nullish(),
+        reask_of: z.coerce.number().int().min(1).nullish(),
       }),
     )
     .default([]),
@@ -223,8 +317,18 @@ export interface SettledTurn {
   key: { question: InterviewQuestion; match: KeyMatch } | null;
   /** Candidate lines that answer this turn. */
   answer_lines: number[];
-  /** Scored in the report: a question with an answer. */
+  /** Scored in the report: a question with an answer that reached the transcript. */
   scored: boolean;
+  /**
+   * A question whose answer did not reach the transcript, and why (null: it
+   * was heard, or the turn is not a question with an answer). Never scored.
+   */
+  unheard: 'nothing' | 'other_language' | 'broken' | null;
+  /**
+   * The earlier unheard question this turn asks again (its turn number, the
+   * first ask of the chain): the same question, not a second one.
+   */
+  repeats: number | null;
   /** A statement that expected a yes: whether the candidate gave it (null for other kinds). */
   confirmed: boolean | null;
   /** Words of the answer, as meant. */
@@ -261,6 +365,8 @@ export interface CallReading {
   rejected: { line: number; heard: string; meant: string; reason: RepairRejection }[];
   /** Per transcript line: the candidate's text as meant (repairs applied, unclear spans marked); the interviewer's as is. */
   meant: string[];
+  /** Candidate lines (transcript indexes) with words that came back in another language than the call's. */
+  drift: number[];
 }
 
 function wordCount(text: string): number {
@@ -365,6 +471,7 @@ export function settleReading(
   const parsed = RawReadingSchema.safeParse(raw);
   const reading: RawReading = parsed.success ? parsed.data : { turns: [], repairs: [] };
   const vocabulary = callVocabulary(setup);
+  const names = vocabulary.map((v) => v.term);
   const questions = new Map(keyQuestions(setup).map((q) => [q.id, q]));
 
   // Repairs.
@@ -422,7 +529,9 @@ export function settleReading(
   const taken = new Set<number>();
   const settled: SettledTurn[] = turns.map(({ turn, line, entry }, i) => {
     const label = byTurn.get(turn);
-    const kind = label && (TURN_KINDS as readonly string[]).includes(label.kind) ? (label.kind as TurnKind) : null;
+    const labeled = label && (TURN_KINDS as readonly string[]).includes(label.kind) ? (label.kind as TurnKind) : null;
+    // A question about the call itself is logistics, whatever the reading called it.
+    const kind = labeled === 'question' && isCallLogistics(entry.text) ? 'logistics' : labeled;
     const nextLine = turns[i + 1]?.line ?? transcript.length;
     const isAnswer = (n: number) => transcript[n]?.role === 'user' && n > line && !taken.has(n);
     let answer = (label?.answer_lines ?? []).filter(isAnswer);
@@ -436,6 +545,7 @@ export function settleReading(
     const match = label?.key && (KEY_MATCHES as readonly string[]).includes(label.key.match) ? (label.key.match as KeyMatch) : null;
     const key = kind === 'question' && question && match ? { question, match } : null;
     const answerLines = answer.map((n) => transcript[n]);
+    const unheard = kind === 'question' && answer.length > 0 ? unheardReason(answer.map((n) => meant[n]).join(' '), { names, flagged: label?.not_heard === true }) : null;
     return {
       turn,
       line,
@@ -448,14 +558,31 @@ export function settleReading(
       ask: label?.ask?.trim() || entry.text,
       key,
       answer_lines: answer,
-      scored: kind !== null && SCORED_KINDS.includes(kind) && answer.length > 0,
+      scored: kind !== null && SCORED_KINDS.includes(kind) && answer.length > 0 && unheard === null,
+      unheard,
+      repeats: null,
       confirmed: kind === 'statement_expects_confirmation' ? (label?.confirmed ?? null) : null,
       words: answer.reduce((n, a) => n + wordCount(meant[a]), 0),
       seconds: answerSeconds(answerLines),
     };
   });
 
-  return { turns: settled, repairs, unclear, rejected, meant };
+  // The same question asked again after an answer that was not heard is one question. The
+  // reading says which turn it repeats; it stands only for a question right after an unheard
+  // one that does not match another key question (a narrower follow-up after an apology is new).
+  settled.forEach((t, i) => {
+    const previous = settled[i - 1];
+    if (t.kind !== 'question' || !previous || previous.unheard === null) return;
+    const root = previous.repeats ?? previous.turn;
+    const sameKey = (t.key?.question.id ?? null) === (previous.key?.question.id ?? null);
+    const claimed = byTurn.get(t.turn)?.reask_of;
+    const saysSo = claimed === previous.turn || claimed === root;
+    if (sameKey && (saysSo || t.key !== null)) t.repeats = root;
+  });
+
+  const drift = transcript.flatMap((l, i) => (l.role === 'user' && readLanguage(meant[i], 'en', names).language ? [i] : []));
+
+  return { turns: settled, repairs, unclear, rejected, meant, drift };
 }
 
 /** The lesson sections the matched keys test, whole: nothing else of the lesson reaches the judgement. */

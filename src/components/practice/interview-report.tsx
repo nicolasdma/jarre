@@ -10,7 +10,10 @@
  * contradicts, the own-experience claims nothing backs, the technical claims
  * that look wrong but nothing in the lesson settles, what was not known by heart, the
  * names the recognizer misheard (never scored), recurring English errors and
- * three drills to practice next.
+ * three drills to practice next. A question whose answer the recognizer lost
+ * is listed in its place as "No se escuchó tu respuesta", with no score and
+ * no missing points; and one line on top says when part of what was said came
+ * back in another language.
  */
 
 import { cn } from '@/lib/utils';
@@ -55,63 +58,94 @@ export function InterviewReport({ report, error, onRetry, drillTitles, onPractic
     );
   }
 
+  // In the order of the call: the scored questions and, in their place, the ones whose answer was not heard.
+  const rows = [
+    ...report.questions.map((entry) => ({ kind: 'scored' as const, turn: entry.turn, entry })),
+    ...(report.unheard ?? []).map((entry) => ({ kind: 'unheard' as const, turn: entry.turn, entry })),
+  ].sort((a, b) => a.turn - b.turn);
+
   return (
     <div className="space-y-6 border border-j-border p-4" data-testid="interview-report">
       <div className="space-y-1">
         <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
           Cierre de la entrevista{report.max ? ` · ${report.total}/${report.max}` : ''}
         </p>
+        {report.other_language_lines > 0 && (
+          <p className="text-sm text-j-text-secondary" data-testid="interview-report-other-language">
+            Parte de lo que dijiste se transcribió en otro idioma: el reconocedor pudo perder esas respuestas.
+          </p>
+        )}
         {report.summary && <p className="text-sm leading-relaxed text-j-text">{report.summary}</p>}
       </div>
 
-      {report.questions.length > 0 && (
+      {rows.length > 0 && (
         <Section title="Pregunta por pregunta">
           <ol className="space-y-4">
-            {report.questions.map((q, i) => (
-              <li key={i} className="space-y-1 text-sm">
-                <p>
-                  <span
-                    className={cn(
-                      'mr-2 inline-block min-w-[84px] font-mono text-[10px] uppercase tracking-[0.12em]',
-                      q.score >= 3 ? 'text-j-accent' : q.score === 2 ? 'text-j-text-secondary' : 'text-red-600',
-                    )}
-                  >
-                    {q.score}/3 {SCORE_LABEL[q.score]}
-                  </span>
-                  <span className="font-medium text-j-text">{q.question}</span>
-                </p>
-                {q.good && (
-                  <p className="text-j-text-secondary">
-                    <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Bien</span>
-                    {q.good}
+            {rows.map((row, i) => {
+              if (row.kind === 'unheard') {
+                const u = row.entry;
+                return (
+                  <li key={i} className="space-y-1 text-sm" data-testid="interview-report-unheard">
+                    <p>
+                      <span className="mr-2 inline-block min-w-[84px] font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Sin puntaje</span>
+                      <span className="font-medium text-j-text">{u.question}</span>
+                    </p>
+                    <p className="text-j-text">No se escuchó tu respuesta.</p>
+                    <p className="text-xs text-j-text-tertiary">
+                      {u.other_language ? 'El reconocedor la escribió en otro idioma y la perdió' : 'El reconocedor no la tomó'}
+                      {u.heard ? ` (quedó “${u.heard}”)` : ''}
+                      {u.asked > 1 ? `, y te la preguntó ${u.asked} veces` : ''}. No cuenta en el puntaje: si te pasa en la llamada, decila de nuevo, más despacio.
+                    </p>
+                  </li>
+                );
+              }
+              const q = row.entry;
+              return (
+                <li key={i} className="space-y-1 text-sm">
+                  <p>
+                    <span
+                      className={cn(
+                        'mr-2 inline-block min-w-[84px] font-mono text-[10px] uppercase tracking-[0.12em]',
+                        q.score >= 3 ? 'text-j-accent' : q.score === 2 ? 'text-j-text-secondary' : 'text-red-600',
+                      )}
+                    >
+                      {q.score}/3 {SCORE_LABEL[q.score]}
+                    </span>
+                    <span className="font-medium text-j-text">{q.question}</span>
                   </p>
-                )}
-                {q.missing.length > 0 && (
-                  <p className="text-j-text-secondary">
-                    <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Faltó</span>
-                    {q.missing.join(' · ')}
-                  </p>
-                )}
-                {q.order_problem && (
-                  <p className="text-j-text-secondary">
-                    <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Orden</span>
-                    {q.order_problem}
-                  </p>
-                )}
-                {q.could_add.length > 0 && (
-                  <p className="text-xs text-j-text-tertiary">
-                    <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em]">Para sumar</span>
-                    {q.could_add.join(' · ')}
-                  </p>
-                )}
-                {q.better && (
-                  <p className="border-l-2 border-j-accent pl-2 text-j-text">
-                    <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Mejor así</span>
-                    {q.better}
-                  </p>
-                )}
-              </li>
-            ))}
+                  {q.good && (
+                    <p className="text-j-text-secondary">
+                      <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Bien</span>
+                      {q.good}
+                    </p>
+                  )}
+                  {q.missing.length > 0 && (
+                    <p className="text-j-text-secondary">
+                      <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Faltó</span>
+                      {q.missing.join(' · ')}
+                    </p>
+                  )}
+                  {q.order_problem && (
+                    <p className="text-j-text-secondary">
+                      <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Orden</span>
+                      {q.order_problem}
+                    </p>
+                  )}
+                  {q.could_add.length > 0 && (
+                    <p className="text-xs text-j-text-tertiary">
+                      <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em]">Para sumar</span>
+                      {q.could_add.join(' · ')}
+                    </p>
+                  )}
+                  {q.better && (
+                    <p className="border-l-2 border-j-accent pl-2 text-j-text">
+                      <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Mejor así</span>
+                      {q.better}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         </Section>
       )}

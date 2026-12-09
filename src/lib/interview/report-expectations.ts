@@ -18,6 +18,12 @@
  * - `order_problem`: the question that matches has an order problem.
  * - `no_order_problem`: the question that matches has none.
  * - `flagged`: a claim that matches is called false or an overclaim.
+ * - `unheard`: the question that matches is listed as not heard (and, with
+ *   `asked`, as asked that many times), and no scored question matches.
+ * - `score`: the question that matches scores exactly `is`.
+ * - `total`: the report's maximum (and, when given, its total) are these.
+ * - `other_language`: the report says candidate lines came back in another
+ *   language.
  */
 
 import { z } from 'zod';
@@ -36,6 +42,10 @@ export const ReportExpectationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('order_problem'), label: z.string(), question: pattern }),
   z.object({ kind: z.literal('no_order_problem'), label: z.string(), question: pattern }),
   z.object({ kind: z.literal('flagged'), label: z.string(), said: pattern }),
+  z.object({ kind: z.literal('unheard'), label: z.string(), question: pattern, asked: z.number().int().min(1).optional() }),
+  z.object({ kind: z.literal('score'), label: z.string(), question: pattern, is: z.number().int().min(0).max(3) }),
+  z.object({ kind: z.literal('total'), label: z.string(), total: z.number().int().min(0).optional(), max: z.number().int().min(0) }),
+  z.object({ kind: z.literal('other_language'), label: z.string() }),
 ]);
 
 export const ReportExpectationsSchema = z.object({ about: z.string().optional(), checks: z.array(ReportExpectationSchema).min(1) });
@@ -82,6 +92,16 @@ export function checkReport(report: InterviewReport, checks: readonly ReportExpe
       }
       case 'flagged':
         return { label: c.label, ok: report.claims.some((cl) => re(c.said).test(cl.said)) };
+      case 'unheard': {
+        const u = report.unheard.find((x) => re(c.question).test(x.question));
+        return { label: c.label, ok: !!u && !question(c.question) && (c.asked === undefined || u.asked === c.asked) };
+      }
+      case 'score':
+        return { label: c.label, ok: question(c.question)?.score === c.is };
+      case 'total':
+        return { label: c.label, ok: report.max === c.max && (c.total === undefined || report.total === c.total) };
+      case 'other_language':
+        return { label: c.label, ok: report.other_language_lines > 0 };
     }
   });
 }

@@ -1,0 +1,618 @@
+{
+ "about": "The real-call mock of 2026-12-09 (production session 9a4af344) whose report gave 0/3 to \"do you have any questions about the format?\" and 0/3, twice, to a question whose answer the speech recognizer lost: 37 seconds of English came back as the two Portuguese words \"É, isso.\", the interviewer asked again and the candidate said \"I just told you\". Cut to the turns that matter and anonymized (company, interviewer and project renamed, as in real-call-misheard.json); the candidate's lines are the recognizer's, untouched. `reading` and `judgement` are the raw DeepSeek answers of the live replay with the report version interview-report-2026-12-09b, cut to the same turns and renumbered.",
+ "interview": {
+  "context": "A 30-minute technical call at Acme Care, a healthcare company, on how the candidate works with AI coding agents and builds AI features for production.",
+  "default_style": "real-call",
+  "key_terms": [
+   {
+    "term": "CLAUDE.md",
+    "heard_as": [
+     "cloud md",
+     "cloud at MD"
+    ]
+   },
+   {
+    "term": "Palley",
+    "heard_as": [
+     "pal lee"
+    ]
+   }
+  ],
+  "learner": {
+   "facts": [
+    {
+     "id": "about.rules-file",
+     "text": "Each project has a short CLAUDE.md that works as an index; the rules live in separate files, some loaded only for the paths they govern.",
+     "names": [
+      "CLAUDE.md"
+     ]
+    },
+    {
+     "id": "site.reddit-night",
+     "text": "One night his site got a wave of traffic from Reddit and the provider's short-term quota closed dozens of voice sessions; he read the close codes, it was a wait and not an outage, and now the agent says it is busy and retries after a minute and after two.",
+     "names": [
+      "Reddit"
+     ]
+    },
+    {
+     "id": "pdf.pipeline",
+     "text": "A PDF translation pipeline in Python for a client: the model sees short typed blocks, numbers and units are locked as placeholders and a translation that loses one is rejected.",
+     "names": [
+      "Python"
+     ]
+    }
+   ],
+   "gaps": [
+    {
+     "id": "gap.hipaa",
+     "name": "HIPAA"
+    }
+   ]
+  },
+  "questions": [
+   {
+    "id": "como-trabajo",
+    "kind": "must_know",
+    "tests": "ia-ciclo",
+    "drill": "q00-como-trabajo",
+    "ask": "So, in a nutshell, how do you work with AI?",
+    "key_points": [
+     "Claude Code, and Codex with a copy of his rules; each agent in its own worktree with a short brief",
+     "a task starts with a measurement; on Palley every brief names a check that should fail if the fix is wrong",
+     "never delegated: pushing, spending money, anything he cannot undo",
+     "nothing integrated before the diff is read and the checks rerun"
+    ],
+    "misconceptions": [
+     "opening with counts (commits, tokens, agents) instead of how he works"
+    ]
+   },
+   {
+    "id": "claude-md",
+    "kind": "core",
+    "tests": "ia-reglas",
+    "drill": "q02-claude-md",
+    "ask": "What goes in your CLAUDE.md or AGENTS.md, and what doesn't?",
+    "key_points": [
+     "every session pays those tokens, and most subagents; more rules are followed less reliably",
+     "global file under 40 lines: explicit paths, never push, never rewrite history, never spend without asking",
+     "Palley: CLAUDE.md as an index, rules in separate files, some loaded only by path",
+     "out: anything a hook, test or CI can enforce"
+    ],
+    "misconceptions": [
+     "calling his CLAUDE.md long or detailed"
+    ]
+   },
+   {
+    "id": "fallas",
+    "kind": "core",
+    "tests": "ia-produccion",
+    "drill": "q14-fallas",
+    "ask": "Tell me about failure handling: what happens when the model or the provider fails?",
+    "key_points": [
+     "the Reddit night: a short-term quota closed dozens of sessions",
+     "he read the close codes and reclassified it as a wait, not an outage",
+     "retries after a minute then two, never loops, the third failure becomes the outage message",
+     "budget-spending routes fail closed"
+    ],
+    "misconceptions": [
+     "a generic answer with no example from his own work"
+    ]
+   }
+  ]
+ },
+ "drills": [
+  {
+   "slug": "q00-como-trabajo",
+   "title": "How I work with AI",
+   "text_en": "Day to day I use Claude Code, and Codex with a copy of my rules. / I run a few agents in parallel, each in its own worktree with a short brief. / Pushing, spending money and anything I cannot undo stay mine, / and nothing is integrated before I read the diff and rerun the checks."
+  },
+  {
+   "slug": "q02-claude-md",
+   "title": "What goes in the instruction file",
+   "text_en": "My global file is under forty lines. / On Palley the CLAUDE.md works as an index and the rules live in separate files. / What I leave out is anything a hook, a test or CI can enforce."
+  },
+  {
+   "slug": "q14-fallas",
+   "title": "When the provider fails",
+   "text_en": "One night my site got a wave of traffic from Reddit and the provider's short-term quota closed dozens of sessions. / I read the close codes: it was a wait, not an outage. / So now the agent says it is busy, retries after a minute and then two, never loops, and the third failure becomes the outage message."
+  }
+ ],
+ "sections": [],
+ "transcript": [
+  {
+   "role": "model",
+   "text": "Hi there! Good to meet you. Thanks for carving out the time today. Everything working okay with your connection on your end?",
+   "startedAt": "2026-12-09T05:31:08.352Z"
+  },
+  {
+   "role": "user",
+   "text": "Eh, yes, I do. Nice to meet you too. Everything is fine in my end. Thank you.",
+   "startedAt": "2026-12-09T05:31:16.757Z"
+  },
+  {
+   "role": "model",
+   "text": "Excellent. Good to hear. Well, I'm Morgan. I'm a senior software engineer here at Acme Care, and I'll be running this part of the process today. This conversation will take about thirty minutes, and we'll mostly talk about how you work with AI in your day-to-day development and how you build production systems with these tools. Before we jump in, do you have any questions about the format?",
+   "startedAt": "2026-12-09T05:31:33.843Z"
+  },
+  {
+   "role": "user",
+   "text": "¿Qué?",
+   "startedAt": "2026-12-09T05:31:35.662Z"
+  },
+  {
+   "role": "model",
+   "text": "My apologies, I was saying the conversation will take about thirty minutes, and we'll focus on how you use AI in your development workflow. Do you have any questions about how we'll spend the time today?",
+   "startedAt": "2026-12-09T05:31:46.335Z"
+  },
+  {
+   "role": "user",
+   "text": "É, não, não. Thanks for clarifying that and I'm ready to start.",
+   "startedAt": "2026-12-09T05:31:52.857Z"
+  },
+  {
+   "role": "model",
+   "text": "Sounds good. Let's start with how you use coding agents day to day. Could you walk me through your workflow when you're working with AI assistants?",
+   "startedAt": "2026-12-09T05:32:00.292Z"
+  },
+  {
+   "role": "user",
+   "text": "É, isso.",
+   "startedAt": "2026-12-09T05:32:37.305Z"
+  },
+  {
+   "role": "model",
+   "text": "To get a better picture, could you tell me how you incorporate AI into your coding process and if you use any specific tools or instructions?",
+   "startedAt": "2026-12-09T05:32:44.864Z"
+  },
+  {
+   "role": "user",
+   "text": "I just told you. What's going on?",
+   "startedAt": "2026-12-09T05:32:52.553Z"
+  },
+  {
+   "role": "model",
+   "text": "I apologize for the misunderstanding. To move forward, could you share what specific project instructions or rules you maintain to guide the AI's behavior in your harness?",
+   "startedAt": "2026-12-09T05:33:02.118Z"
+  },
+  {
+   "role": "user",
+   "text": "So yeah, I keep the instructions file short because every session and every sub agent loads them first. My global cloud at MD is under 40 lines. On Palley, the project cloud at MD works like an index and rules live in separate files. Some of those files load only for the path they govern and the hooks logs which ones actually got loaded. Every rule comes from a real agent mistake, like a number is series with the command that produced it. I verify on a clean checkout of what was committed and they never push or spend money without asking.",
+   "startedAt": "2026-12-09T05:33:43.237Z"
+  },
+  {
+   "role": "model",
+   "text": "That's a very thorough validation process. Can you share a concrete example of a time when the model failed the translation, perhaps by losing a number or unit, and how the pipeline handled that rejection?",
+   "startedAt": "2026-12-09T05:36:53.361Z"
+  },
+  {
+   "role": "user",
+   "text": "Yeah, sure. So, like one example is like number that gets lost in translation. So, the more you translate a short block and then you need or a value is missing in the result. Because number and units are logged as placeholder, the check sees the placeholder is gone, so that translation is rejected and never reach the outputs. I'm not going to invent a specific case, I only remember that mechanism clearly.",
+   "startedAt": "2026-12-09T05:37:22.772Z"
+  },
+  {
+   "role": "model",
+   "text": "That's perfectly clear. Relying on deterministic checks around the model is a very robust strategy. How do you handle failures or latency spikes from the LLM provider in production, or do you build in specific retries?",
+   "startedAt": "2026-12-09T05:37:35.808Z"
+  },
+  {
+   "role": "user",
+   "text": "Yes, so first I looked like what type of failure it is and every retry gets a limit. One night the voice agent I run on my site got a wave of traffic from Reddit. The provider short-term quota closed dozens of sessions and visitors saw a character that didn't answer. So I read the the close codes. It wasn't an outage, it was only a wait for the quota. So now the agent says it's busy and gives like my email for direct contact. Then it retries after a minute and again after two and I think one more time to five and then it ends. It never loops and a third failure shows the outage message.",
+   "startedAt": "2026-12-09T05:38:25.259Z"
+  },
+  {
+   "role": "model",
+   "text": "That's a very solid approach for ensuring reliability and auditability. We'll be reviewing all the conversations and will get back to you by next week with the next steps in the process. Thank you for your time today. Interview complete.",
+   "startedAt": "2026-12-09T05:39:27.430Z"
+  }
+ ],
+ "reading": {
+  "turns": [
+   {
+    "turn": 1,
+    "kind": "small_talk",
+    "topic": "greeting and connection check",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     1
+    ],
+    "confirmed": null,
+    "not_heard": false,
+    "reask_of": null
+   },
+   {
+    "turn": 2,
+    "kind": "logistics",
+    "topic": "intro and format questions",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     3
+    ],
+    "confirmed": null,
+    "not_heard": false,
+    "reask_of": null
+   },
+   {
+    "turn": 3,
+    "kind": "logistics",
+    "topic": "repeats format question",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     5
+    ],
+    "confirmed": null,
+    "not_heard": false,
+    "reask_of": null
+   },
+   {
+    "turn": 4,
+    "kind": "question",
+    "topic": "daily workflow with coding agents",
+    "asks_for": "walk through workflow with AI assistants",
+    "ask": "Could you walk me through your workflow when you're working with AI assistants?",
+    "key": {
+     "id": "como-trabajo",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     7
+    ],
+    "confirmed": null,
+    "not_heard": true,
+    "reask_of": null
+   },
+   {
+    "turn": 5,
+    "kind": "question",
+    "topic": "AI in coding process",
+    "asks_for": "how AI is incorporated, tools used",
+    "ask": "How do you incorporate AI into your coding process, and do you use specific tools or instructions?",
+    "key": {
+     "id": "como-trabajo",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     9
+    ],
+    "confirmed": null,
+    "not_heard": true,
+    "reask_of": 4
+   },
+   {
+    "turn": 6,
+    "kind": "question",
+    "topic": "project instructions and rules",
+    "asks_for": "what instructions or rules he maintains",
+    "ask": "What specific project instructions or rules do you maintain to guide the AI's behavior in your harness?",
+    "key": {
+     "id": "claude-md",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     11
+    ],
+    "confirmed": null,
+    "not_heard": false,
+    "reask_of": null
+   },
+   {
+    "turn": 7,
+    "kind": "question",
+    "topic": "concrete model failure example",
+    "asks_for": "example of model losing a number",
+    "ask": "Can you share a concrete example of a time when the model failed the translation, perhaps by losing a number or unit, and how the pipeline handled that rejection?",
+    "key": null,
+    "answer_lines": [
+     13
+    ],
+    "confirmed": null,
+    "not_heard": false,
+    "reask_of": null
+   },
+   {
+    "turn": 8,
+    "kind": "question",
+    "topic": "provider failures and retries",
+    "asks_for": "how failures and latency spikes are handled",
+    "ask": "How do you handle failures or latency spikes from the LLM provider in production, or do you build in specific retries?",
+    "key": {
+     "id": "fallas",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     15
+    ],
+    "confirmed": null,
+    "not_heard": false,
+    "reask_of": null
+   },
+   {
+    "turn": 9,
+    "kind": "closing",
+    "topic": "next steps and goodbye",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [],
+    "confirmed": null,
+    "not_heard": false,
+    "reask_of": null
+   }
+  ],
+  "repairs": [
+   {
+    "line": 11,
+    "heard": "cloud at MD",
+    "meant": "CLAUDE.md",
+    "why": "glossary"
+   },
+   {
+    "line": 11,
+    "heard": "a number is series",
+    "meant": "a number is stored with",
+    "why": "context"
+   }
+  ]
+ },
+ "judgement": {
+  "summary": "La ronda viene bien: tenés ejemplos propios y mecanismos concretos, y en la respuesta de fallas sonaste sólido. Lo primero a arreglar es el inglés de las frases largas.",
+  "turns": [
+   {
+    "turn": 6,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "every session pays those tokens, and most subagents load it too",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "global file under 40 lines: explicit paths, never push, never rewrite history, never spend without asking",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "Palley: CLAUDE.md as an index, rules in separate files, some loaded only by path",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "more rules are followed less reliably",
+     "what he leaves out: anything a hook, test or CI can enforce, and facts that have an owner elsewhere"
+    ],
+    "order_problem": null,
+    "good": "Diste el archivo global corto, el índice de Palley y las reglas duras con su razón (tokens por sesión).",
+    "better": "My global CLAUDE.md is under forty lines: agents commit explicit paths, never push, never rewrite history, never spend money without asking. On Palley it works as an index, the rules live in twelve files, and a couple load only for the paths they govern. What I leave out is anything a hook, a test or CI can enforce."
+   },
+   {
+    "turn": 7,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "a concrete case of a lost number or unit and how the rejection worked",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     }
+    ],
+    "could_add": [],
+    "order_problem": null,
+    "good": "Dijiste el mecanismo y admitiste que no inventás un caso puntual: eso suma.",
+    "better": "I won't invent a specific case, but the mechanism is clear: numbers and units are locked as placeholders, so when a translation drops one, the check sees the placeholder is gone, that block is rejected, and it never reaches the output."
+   },
+   {
+    "turn": 8,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "the Reddit night: a short-term quota closed 69 sessions in under an hour",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "he read the close codes and reclassified it as a wait, not an outage",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "retries after 60 s then 120 s with jitter, never loops, the third failure becomes the outage message, every wait counted",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "budget-spending routes fail closed"
+    ],
+    "order_problem": null,
+    "good": "Contaste la noche de Reddit con el código de cierre, la reclasificación y el tope de reintentos.",
+    "better": "One night a short-term quota closed sixty-nine sessions in under an hour and visitors saw a dead robot. I read the close codes: it was a wait, not an outage. So it says it's busy, gives my email, retries after sixty seconds then a hundred and twenty with jitter, never loops, and the third failure becomes the outage message."
+   }
+  ],
+  "claims": [
+   {
+    "turn": 6,
+    "said": "every session and every sub agent loads them first",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "about.rules-file"
+    ],
+    "central": true
+   },
+   {
+    "turn": 6,
+    "said": "My global cloud at MD is under 40 lines",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "about.rules-file"
+    ],
+    "central": true
+   },
+   {
+    "turn": 6,
+    "said": "On Palley, the project cloud at MD works like an index and rules live in separate files",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "about.rules-file"
+    ],
+    "central": true
+   },
+   {
+    "turn": 6,
+    "said": "Some of those files load only for the path they govern",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "about.rules-file"
+    ],
+    "central": false
+   },
+   {
+    "turn": 6,
+    "said": "the hooks logs which ones actually got loaded",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "about.rules-file"
+    ],
+    "central": false
+   },
+   {
+    "turn": 6,
+    "said": "I verify on a clean checkout of what was committed",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "about.rules-file"
+    ],
+    "central": false
+   },
+   {
+    "turn": 6,
+    "said": "they never push or spend money without asking",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "about.rules-file"
+    ],
+    "central": false
+   },
+   {
+    "turn": 7,
+    "said": "number and units are locked as placeholder, the check sees the placeholder is gone, so that translation is rejected",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "pdf.pipeline"
+    ],
+    "central": true
+   },
+   {
+    "turn": 8,
+    "said": "One night the voice agent I run on my site got a wave of traffic from Reddit",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "site.reddit-night"
+    ],
+    "central": true
+   },
+   {
+    "turn": 8,
+    "said": "The provider short-term quota closed dozens of sessions",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "site.reddit-night"
+    ],
+    "central": true
+   },
+   {
+    "turn": 8,
+    "said": "I read the close codes. It wasn't an outage, it was only a wait for the quota",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "site.reddit-night"
+    ],
+    "central": true
+   },
+   {
+    "turn": 8,
+    "said": "it retries after a minute and again after two and I think one more time to five and then it ends",
+    "own_experience": true,
+    "verdict": "doubtful",
+    "right": "It retries after 60 s then 120 s with jitter, honors the provider's retry delay up to 180 s, and the third failure becomes the outage message; there is no retry at five minutes.",
+    "central": true,
+    "refs": []
+   },
+   {
+    "turn": 8,
+    "said": "It never loops and a third failure shows the outage message",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "site.reddit-night"
+    ],
+    "central": true
+   }
+  ],
+  "language": [
+   {
+    "said": "cloud at MD",
+    "say": "CLAUDE.md",
+    "times": 2
+   },
+   {
+    "said": "a number is series with the command that produced it",
+    "say": "a number is cited with the command that produced it",
+    "times": 1
+   },
+   {
+    "said": "I stopped rewriting the text mechanism",
+    "say": "I stopped fixing it with text and added a mechanism",
+    "times": 1
+   },
+   {
+    "said": "bringing up document",
+    "say": "reading a document",
+    "times": 1
+   },
+   {
+    "said": "the evolved set from a real approval on the nine cases",
+    "say": "the eval set from real approved and denied cases",
+    "times": 1
+   }
+  ],
+  "practice": [
+   {
+    "drill": "q14-fallas",
+    "why": "La noche de Reddit está bien, pero los tiempos de reintento los dijiste mal: fijalos en 60 y 120 segundos con jitter."
+   }
+  ]
+ }
+}

@@ -31,6 +31,7 @@ import {
   type InterviewStyle,
 } from '@/lib/interview/personas';
 import { hasAnswers } from '@/lib/interview/report';
+import { lostToLanguage } from '@/lib/voice/transcript-language';
 import type { TutorLesson } from '@/lib/llm/voice-tutor-session';
 import { InterviewReport } from './interview-report';
 import { InterviewTurnNotes } from './interview-turn-notes';
@@ -100,6 +101,14 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     transcriptEnd.current?.scrollIntoView({ block: 'nearest' });
   }, [session.transcript]);
 
+  // The recognizer wrote the candidate's last line in another language (src/lib/voice/
+  // transcript-language.ts): say so while the call goes on, without stopping anything.
+  const lastLineLost = useMemo(() => {
+    // Until the candidate's next line: the interviewer's reply comes within a second or two.
+    const last = session.transcript.findLast((l) => l.role === 'user');
+    return live && !!last && lostToLanguage(last.text, 'en');
+  }, [live, session.transcript]);
+
   const levels = useVoiceOrbLevels(session.getPlaybackAnalyser);
   const connecting = session.state === 'loading' || session.state === 'connecting';
 
@@ -119,6 +128,9 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
           <StageCaption transcript={session.transcript} userLabel={presentation ? 'Tú' : 'Vos'} modelLabel={setup.persona.name} />
           <StageEndButton onClick={() => session.stop()} label="Terminar" />
           {session.error && <StageNote tone="error">{session.error}</StageNote>}
+          {!session.error && lastLineLost && (
+            <StageNote>Lo último se transcribió en otro idioma: si no te entendió, repetilo más despacio.</StageNote>
+          )}
         </VoiceStage>
       )}
       <div className="space-y-1">

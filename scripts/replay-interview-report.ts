@@ -89,7 +89,7 @@ async function main() {
   console.log(`Lesson ${lesson.id}: ${setup.style}, ${setup.persona.name}, depth ${setup.depth}; ${setup.learner.facts.length} facts, ${setup.learner.gaps.length} gaps, ${setup.keyTerms.length} glossary terms; ${transcript.length} lines`);
   if (!args.live && !args.from) {
     const reading = buildCallReadingMessages({ setup, drills, transcript });
-    const empty = { turns: [], repairs: [], unclear: [], rejected: [], meant: transcript.map((l) => l.text) };
+    const empty = { turns: [], repairs: [], unclear: [], rejected: [], meant: transcript.map((l) => l.text), drift: [] };
     const judgement = buildJudgementMessages({ setup, reading: empty, drills, sections: [] });
     const size = (m: { system: string; user: string }) => m.system.length + m.user.length;
     console.log(`Reading prompt: ${size(reading)} characters; judgement prompt before the turns and sections: ${size(judgement)}. Nothing was called: add --live to run it (two DeepSeek calls).`);
@@ -135,6 +135,8 @@ async function main() {
     if (q.order_problem) console.log(`  orden: ${q.order_problem}`);
     if (q.could_add.length) console.log(`  para sumar: ${q.could_add.join(' · ')}`);
   }
+  for (const u of report.unheard) console.log(`\n[no se escuchó] T${u.turn} ${u.question} (oído: "${u.heard}"${u.asked > 1 ? `, preguntada ${u.asked} veces` : ''})`);
+  if (report.other_language_lines) console.log(`\notro idioma: ${report.other_language_lines} líneas del candidato`);
   for (const c of report.claims) console.log(`\n${c.verdict}: ${c.said} → ${c.right} [${c.refs.join(', ')}]`);
   if (report.unverified.length) console.log(`\nsin verificar: ${report.unverified.map((u) => u.said).join(' | ')}`);
   if (report.to_check.length) console.log(`\nrevisá esto: ${report.to_check.map((u) => `${u.said} → ${u.right}`).join(' | ')}`);

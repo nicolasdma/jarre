@@ -35,7 +35,11 @@
  *   to it); "say it clearly" comes from the accepted
  *   recognition repairs, so what is there is never also scored; a language
  *   note that quotes a repaired span or words never said is dropped; practice
- *   drills are only the lesson's.
+ *   drills are only the lesson's. A question whose answer did not reach the
+ *   transcript (call-reading.ts `unheard`) is never judged or scored: it is
+ *   listed as not heard, once per question however many times it was asked,
+ *   out of the total and the maximum; and the report says when candidate
+ *   lines came back in another language than the call's.
  *
  * It replaces a one-step report that scored every answer against the full
  * answer key (2026-12-08: a 30-second answer capped at 2/3, small talk scored,
@@ -47,9 +51,10 @@ import { z } from 'zod';
 import type { InterviewSetup } from './personas';
 import { callVocabulary, learnerForPrompt, learnerIds, normalizeTerm, saysForbidden, type LearnerFact } from './learner';
 import type { CallReading, ReadingDrill, SettledTurn } from './call-reading';
+import { readLanguage } from '../voice/transcript-language';
 
 /** Version of the report's two prompts, stored with every report. */
-export const INTERVIEW_REPORT_VERSION = 'interview-report-2026-12-09';
+export const INTERVIEW_REPORT_VERSION = 'interview-report-2026-12-09b';
 
 export interface ReportSection {
   title: string;
@@ -95,6 +100,19 @@ function hasPlainWords(haystack: string, needle: string): boolean {
 function gapsAsked(turn: SettledTurn, setup: InterviewSetup): string[] {
   const asked = plain(turn.text);
   return setup.learner.gaps.map((g) => g.name).filter((name) => hasPlainWords(asked, plain(name)));
+}
+
+/**
+ * The questions whose answer never reached the transcript, one per question:
+ * the first ask of each chain of unheard turns, unless a later ask of the
+ * same question was heard (then it is scored there, and nothing was lost).
+ */
+export function unheardQuestions(reading: CallReading): (SettledTurn & { asked: number })[] {
+  const rootOf = (t: SettledTurn) => t.repeats ?? t.turn;
+  const answered = new Set(reading.turns.filter((t) => t.scored).map(rootOf));
+  return reading.turns
+    .filter((t) => t.unheard && t.repeats === null && !answered.has(t.turn))
+    .map((t) => ({ ...t, asked: reading.turns.filter((o) => o.unheard && rootOf(o) === t.turn).length }));
 }
 
 // ---------------------------------------------------------------------------
@@ -143,6 +161,7 @@ export function buildJudgementMessages(params: {
   const spanish = presentation ? 'neutral Latin American Spanish (tú, never vos)' : 'rioplatense Spanish (vos)';
   const drillText = new Map(drills.map((d) => [d.slug, d.text_en.replace(/ \/ /g, ' ')]));
   const scored = reading.turns.filter((t) => t.scored);
+  const notHeard = unheardQuestions(reading);
   const learner = learnerForPrompt(setup.learner, { neverSay: true });
 
   const system = `You judge the answers of ${presentation ? 'a rehearsal of a short work presentation and the questions after it' : 'a mock job interview'} that a Spanish speaker just did in English, to prepare the real one. You are demanding and fair: an error you leave out is repeated on the real call, and a fault you invent teaches the wrong thing.
@@ -188,6 +207,9 @@ What the candidate says about their own work is true: they know their work bette
     learner || 'ABOUT THE CANDIDATE: no facts were given, so no claim about their own experience can be contradicted.',
     drills.length ? `DRILLS (slug: title):\n${drills.map((d) => `- ${d.slug}: ${d.title}`).join('\n')}` : '',
     sections.length ? `LESSON (the sections the matched questions test, id in brackets):\n${sections.map((s) => `### [${sectionRef(s.concept_id ?? '')}] ${s.title}\n${s.content}`).join('\n\n')}` : '',
+    notHeard.length
+      ? `NOT HEARD: ${notHeard.length === 1 ? 'one question' : `${notHeard.length} questions`} of this call got no usable answer because the speech recognizer lost what the candidate said (${notHeard.map((t) => `"${t.ask}"`).join('; ')}). They are not below and are not the candidate's fault: never say, in the summary or anywhere, that the candidate did not answer them or dodged.`
+      : '',
     `TURNS TO JUDGE:\n${scored.map((t) => turnForPrompt(t, reading, drillText, setup)).join('\n\n')}`,
   ]
     .filter(Boolean)
@@ -283,6 +305,17 @@ export const InterviewReportSchema = z.object({
       better: z.string(),
     }),
   ),
+  /**
+   * Questions whose answer did not reach the transcript: never scored, out of
+   * `total` and `max`. `heard`: what the recognizer wrote instead; `asked`:
+   * how many times the interviewer asked it; `other_language`: what came back
+   * was another language than the call's.
+   */
+  unheard: z
+    .array(z.object({ turn: z.number().int(), question: z.string(), heard: z.string(), asked: z.number().int().min(1), other_language: z.boolean() }))
+    .default([]),
+  /** Candidate lines that came back with words in another language than the call's (0: none). */
+  other_language_lines: z.number().int().min(0).default(0),
   /** Claims that a fact, a gap or the key contradicts, or that go further than a fact: always with the ids that say so. */
   claims: z.array(
     z.object({ turn: z.number().int(), said: z.string(), verdict: z.enum(['contradicted', 'overclaim']), right: z.string(), refs: z.array(z.string()) }),
@@ -574,6 +607,7 @@ export function settleReport(params: {
   for (const j of judgement.turns) if (!judgedByTurn.has(j.turn)) judgedByTurn.set(j.turn, j);
   const claims = settleClaims(judgement.claims, scored, reading, setup, sections);
   const names = nameBook(setup);
+  const callNames = callVocabulary(setup).map((v) => v.term);
 
   const questions: InterviewReport['questions'] = scored.map((t) => {
     const raw = judgedByTurn.get(t.turn);
@@ -603,7 +637,8 @@ export function settleReport(params: {
   const meantText = normalizeTerm(scored.flatMap((t) => t.answer_lines.map((n) => reading.meant[n])).join(' '));
   const language = judgement.language
     .map((l) => ({ said: l.said.trim(), say: l.say.trim(), times: l.times }))
-    .filter((l) => l.said && l.say && meantText.includes(normalizeTerm(l.said)) && !touchesRepair(l.said, reading));
+    // Words the recognizer wrote in another language are its drift, not the candidate's English.
+    .filter((l) => l.said && l.say && meantText.includes(normalizeTerm(l.said)) && !touchesRepair(l.said, reading) && !readLanguage(l.said, 'en', callNames).language);
 
   const seen = new Set<string>();
   const practice = judgement.practice
@@ -626,6 +661,14 @@ export function settleReport(params: {
     total: questions.reduce((n, q) => n + q.score, 0),
     max: questions.length * 3,
     questions,
+    unheard: unheardQuestions(reading).map((t) => ({
+      turn: t.turn,
+      question: t.ask,
+      heard: t.answer_lines.map((n) => reading.meant[n]).join(' ').trim(),
+      asked: t.asked,
+      other_language: reading.turns.some((o) => (o.repeats ?? o.turn) === t.turn && o.unheard === 'other_language'),
+    })),
+    other_language_lines: reading.drift.length,
     claims: claims
       .filter((c) => c.verdict === 'contradicted' || c.verdict === 'overclaim')
       .map(({ turn, said, verdict, right, refs }) => ({ turn, said, verdict, right, refs })),

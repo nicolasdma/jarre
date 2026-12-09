@@ -380,3 +380,61 @@ Límites que quedan: el modelo sigue decidiendo si una afirmación es propia o t
 
 Tests sin red: `report-own-claims.test.ts` sobre `fixtures/real-call-own-claims.json` (la llamada del 2026-12-09, recortada y anonimizada). Chequeos del caso: `esperado-reporte-2026-12-09.json` junto a la lección (tipos nuevos `credited`, `low`, `no_order_problem`).
 
+## 14. La respuesta que el reconocedor perdió (2026-12-09, noche)
+
+Sesión `9a4af344-1d3d-4770-a6b5-11a15aa5a1fb` (misma lección, llamada real, 508 s, 14/33 en producción con la versión `interview-report-2026-12-09`). Tres ceros que nadie se ganó: "Do you have any questions about the format?" (0/3) y, dos veces, la pregunta del flujo de trabajo, cuya respuesta no llegó a la transcripción.
+
+### 14.1 Qué pasó con la respuesta
+
+Lo que quedó guardado (`voice_sessions.client_diag` y `voice_transcripts`):
+
+- El entrevistador terminó de preguntar a los 60,8 s (`turn_complete`). El primer fragmento de transcripción del candidato llegó a los 97,8 s (`input_first`) y fue todo lo que hubo: "É, isso.". Treinta y siete segundos de respuesta en inglés quedaron en dos palabras en portugués; el entrevistador volvió a preguntar y el candidato dijo "I just told you. What's going on?".
+- No fue el micrófono ni el corte de turno: `micNoSignalMs` 0, `micUnheard` 0, `micVoiceMs` 169.584, 5.065 fragmentos de audio enviados, y las respuestas siguientes (de 30 a 57 s) se transcribieron enteras con la misma ventana `patient` de 1.700 ms.
+- La transcripción venía cambiando de idioma desde antes: "¿Qué?" (35 s), "É, não, não. Thanks for clarifying…" (53 s), y después "¿Eh? So, yes…". En la sesión anterior (`9f9931b9`) hay tres líneas así ("É,", "É, sure…", "É, só basicamente…").
+- La sesión corría con `inputAudioTranscription: {}`, que según la referencia es detección automática de idioma: "languageCodes … If omitted or empty, defaults to automatic language detection" (https://ai.google.dev/api/live#AudioTranscriptionConfig).
+
+Lo que no se puede probar con lo guardado: el audio no se guarda, así que no hay forma de saber si el modelo (que oye el audio, no la transcripción) entendió algo de esa respuesta. Su repregunta ("To get a better picture, could you tell me how you incorporate AI…") es la de alguien que no recibió contenido.
+
+Reproducido con `scripts/probe-live-input-language.ts` (texto en inglés leído por una voz en castellano de `say`, como micrófono, contra `gemini-3.8-live`; cuatro sesiones por brazo, dos líneas por sesión; `docs/research/voice-probe/input-language-2026-12-09-a.json` y `-b.json`):
+
+| Brazo | Líneas con otro idioma | Línea corta que perdió su cola |
+|---|---|---|
+| `auto` (`{}`, lo que corría) | 5 de 8 | 2 de 4: "Eh, no, no. Thanks for clarifying that and I'm ready to start." volvió como "¿Eh? No, no." y como "¿Qué no no?" |
+| `hint` (`languageCodes: ['en-US']`, con API key) | 0 de 8 | 0 de 4 |
+| `token` (lo mismo por el token efímero, el camino de producción) | 1 de 8 ("¿Qué? So yes, and keep…", el resto en inglés) | 0 de 4 |
+
+El mecanismo es ese: una muletilla que suena a castellano o portugués al principio de la línea cambia el idioma del reconocedor, y el inglés que sigue se pierde o se escribe mal. La pista lo baja mucho y no lo elimina. La voz de `say` es más cerrada que la de una persona y la sonda no llegó a perder una respuesta larga entera como en producción: reproduce el cambio de idioma y la pérdida de la cola, no los 37 s.
+
+### 14.2 El idioma de entrada
+
+La API acepta hoy una pista de idioma para la transcripción de entrada: `inputAudioTranscription.languageCodes` (BCP-47), y además `customVocabulary` (misma referencia; guía en https://ai.google.dev/gemini-api/docs/live-api/capabilities). `speechConfig.languageCode` existe en 3.8 pero es de la voz de salida. `@google/genai` lo tipa desde la 3.x; la 1.41 instalada tipa `AudioTranscriptionConfig` vacío y manda el objeto tal cual, así que no hizo falta subir el SDK (un salto de versión mayor, y `package-lock.json` tenía cambios de otro).
+
+- `src/lib/voice/live-language.ts`: una sesión en inglés que no es bilingüe manda `languageCodes: ['en-US']`; una en castellano o bilingüe sigue en detección automática. Una sola función arma el objeto para el token (`live-token.ts`, que bloquea ese campo) y para el socket (`gemini-live.ts`), así no pueden diferir; la página manda `inputLanguage` con cada pedido de token.
+- Es una pista, no un candado: la referencia no promete más. Por eso lo que sigue (14.3 y 14.4) no depende de que alcance.
+- `customVocabulary` no se manda todavía: el token bloquea la configuración de transcripción, así que los nombres de la llamada tendrían que viajar al pedido del token, y no está medido. `transcription-hints-watch.test.ts` lo recuerda el día que se suba el SDK.
+
+### 14.3 El reporte
+
+| # | Lo que pasó | Causa en el código | Regla nueva |
+|---|---|---|---|
+| 1 | "Do you have any questions about the format?" con 0/3, y su repetición con 2/3 | La lectura la etiquetó `question`: la regla "el tipo es lo que el turno pide al final" y una definición de `logistics` que excluía todo lo dicho como pregunta | Una pregunta sobre la llamada misma (formato, agenda, tiempo, "any questions before we start?", si está listo, si se oye) es `logistics`. En el prompt, y en código: `isCallLogistics` lee la última oración que pregunta y gana sobre lo que diga la lectura. Angosto a propósito: "do you have any questions for me?" no entra |
+| 2 | 0/3 con cinco puntos "faltó" para "É, isso.", y otro 0/3 para "I just told you. What's going on?" | Todo turno `question` con alguna línea de respuesta se puntuaba, hubiera o no una respuesta en ella | `unheardReason`: sin ninguna palabra en inglés una vez sacadas las muletillas y las palabras en otro idioma (`nothing`, `other_language`), o una línea corta (hasta 15 palabras) que dice que la conversación se rompió o que la lectura marca como "no es un intento de responder" (`broken`). Una respuesta de más de 15 palabras nunca se descarta: una mala respuesta se puntúa como mala. "No.", "Postgres." y "I don't know." son respuestas |
+| 3 | La misma pregunta contada dos veces | Cada turno del entrevistador era una pregunta nueva | La pregunta repetida justo después de una no escuchada es la misma (`repeats`): por la misma clave, o porque la lectura lo dice y las claves no difieren. Una pregunta nueva y más angosta después de la disculpa (otra clave) es otra pregunta, diga lo que diga la lectura. Si la segunda vez sí hubo respuesta, se puntúa ahí y no se lista nada como perdido |
+
+El reporte lleva `unheard` (una entrada por pregunta: lo que escribió el reconocedor, cuántas veces se preguntó, si volvió en otro idioma), fuera de `total` y `max`, y `other_language_lines`. El juicio no ve esos turnos y se le dice que no son culpa del candidato (en producción el resumen abría con "dos turnos seguidos sin respuesta real"). Una nota de inglés que cita palabras en otro idioma se descarta: son del reconocedor.
+
+En pantalla: "No se escuchó tu respuesta" en el lugar de la pregunta, sin puntaje ni "faltó", con lo que quedó escrito; y arriba "Parte de lo que dijiste se transcribió en otro idioma: el reconocedor pudo perder esas respuestas".
+
+### 14.4 En la llamada
+
+`src/lib/voice/transcript-language.ts` (sin modelo: signos y letras que el inglés no escribe, palabras de función del castellano y el portugués que no son palabras del inglés, otros alfabetos; los nombres de la llamada con tilde no cuentan). Cuando la última línea del candidato quedó casi toda en otro idioma, el simulacro muestra una nota chica debajo del estado ("Lo último se transcribió en otro idioma: si no te entendió, repetilo más despacio") hasta su línea siguiente. No frena nada.
+
+### 14.5 Resultado
+
+Sobre la misma llamada, una corrida en vivo (53.036 tokens, `.tmp/interview-replay/2026-12-09-9a4af344-after`): 12/21. Sin puntaje las dos preguntas de formato; la del flujo de trabajo como no escuchada, una vez por sus dos pedidos; el ejemplo del número perdido y la de fallas del proveedor siguen en 3/3. La de autorización previa quedó en 2/3 en esa corrida y no por este cambio: la lectura la emparejó como la misma pregunta de una clave `must_know` (en producción, como el mismo tema) y a la respuesta le faltó un ítem de la respuesta canónica ("that's the shape of my PDF pipeline").
+
+Las dos corridas guardadas de antes, cerradas otra vez con `--from`: 9/15 y 11/21, iguales, con sus chequeos en verde y ninguna pregunta descartada.
+
+Tests sin red: `report-lost-answer.test.ts` sobre `fixtures/real-call-lost-answer.json` (la llamada recortada y anonimizada, con las respuestas crudas de la corrida en vivo), también con la lectura que tuvo producción (formato como pregunta, nada marcado), donde decide solo el código; `transcript-language.test.ts`, `live-language.test.ts`. Chequeos del caso: `esperado-reporte-2026-12-09b.json` junto a la lección (tipos nuevos `unheard`, `score`, `total`, `other_language`).
+
+Límites que quedan: la pista de idioma no garantiza nada (si el reconocedor igual pierde una respuesta, el reporte la deja fuera en vez de puntuarla, pero la llamada ya la perdió); una respuesta perdida a medias, con algo de inglés en pie, se puntúa por lo que quedó; "no es un intento de responder" lo decide el modelo dentro del tope de 15 palabras; el detector de idioma solo conoce el inglés como idioma de la llamada.

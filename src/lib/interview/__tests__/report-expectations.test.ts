@@ -19,6 +19,8 @@ const report: InterviewReport = {
   language: [],
   practice: [],
   unconfirmed: [],
+  unheard: [{ turn: 2, question: 'Could you walk me through your workflow?', heard: 'É, isso.', asked: 2, other_language: true }],
+  other_language_lines: 2,
 };
 
 describe('report expectations', () => {
@@ -47,6 +49,37 @@ describe('report expectations', () => {
       ['h', false],
       ['i', false],
     ]);
+  });
+
+  it('checks what was not heard, exact scores, the total and the other-language line', () => {
+    const { checks } = ReportExpectationsSchema.parse({
+      checks: [
+        { kind: 'unheard', label: 'a', question: 'workflow', asked: 2 },
+        { kind: 'unheard', label: 'b', question: 'workflow', asked: 1 },
+        { kind: 'unheard', label: 'c', question: 'hooks' },
+        { kind: 'score', label: 'd', question: 'verify', is: 3 },
+        { kind: 'score', label: 'e', question: 'hooks', is: 3 },
+        { kind: 'score', label: 'f', question: 'never asked', is: 0 },
+        { kind: 'total', label: 'g', max: 9, total: 5 },
+        { kind: 'total', label: 'h', max: 12 },
+        { kind: 'other_language', label: 'i' },
+      ],
+    });
+    expect(checkReport(report, checks).map((c) => [c.label, c.ok])).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', false],
+      ['d', true],
+      ['e', false],
+      ['f', false],
+      ['g', true],
+      ['h', false],
+      ['i', true],
+    ]);
+    // Listed as not heard and also scored is not "not heard".
+    const both = { ...report, unheard: [{ ...report.unheard[0], question: 'Which hooks do you use?' }] };
+    expect(checkReport(both, [{ kind: 'unheard', label: 'x', question: 'hooks' }])[0].ok).toBe(false);
+    expect(checkReport({ ...report, other_language_lines: 0 }, [{ kind: 'other_language', label: 'y' }])[0].ok).toBe(false);
   });
 
   it('fails "heard only" when the misheard word reached what was scored', () => {
