@@ -36,6 +36,7 @@ import type { TutorLesson } from '@/lib/llm/voice-tutor-session';
 import { InterviewReport } from './interview-report';
 import { InterviewTurnNotes } from './interview-turn-notes';
 import { useInterviewClosing } from './use-interview-closing';
+import { countAnswers, interviewEarlyCloseNote } from '@/lib/interview/early-close';
 
 interface InterviewModeProps {
   resourceId: string;
@@ -76,7 +77,19 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     resourceTitle,
     interview,
     voiceName: setup.persona.voice,
+    // The interviewer's "interview complete" counts only once the depth's questions are answered or the
+    // candidate asked to stop (src/lib/interview/early-close.ts); Terminar always ends it.
+    endGate: ({ lastLearnerText }) =>
+      presentation
+        ? null
+        : interviewEarlyCloseNote({
+            answers: countAnswers(transcriptRef.current),
+            questions: INTERVIEW_DEPTHS[setup.depth].questions,
+            lastCandidateText: lastLearnerText,
+          }),
   });
+  const transcriptRef = useRef(session.transcript);
+  transcriptRef.current = session.transcript;
 
   const drillTitles = useMemo(
     () => new Map((lesson.drills ?? []).filter((d) => d.slug).map((d) => [d.slug as string, d.title])),
