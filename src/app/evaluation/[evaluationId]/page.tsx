@@ -97,7 +97,7 @@ export default async function EvaluationDetailPage({ params }: PageProps) {
     return (
       <div className="min-h-screen bg-stone-50">
         <Header />
-        <main className="mx-auto max-w-4xl px-6 py-8">
+        <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8">
           <p className="mb-4 text-red-600">{t('evalDetail.notFound', lang)}</p>
           <Link href="/library" className="text-blue-600 hover:underline">
             {t('resource.backToLibrary', lang)}
@@ -136,7 +136,7 @@ export default async function EvaluationDetailPage({ params }: PageProps) {
     <div className="min-h-screen bg-stone-50">
       <Header currentPage="library" />
 
-      <main className="mx-auto max-w-4xl px-6 py-8">
+      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8">
         {/* Header Card */}
         <div className="mb-6 rounded-lg border border-stone-200 bg-white p-6">
           <div className="flex items-start justify-between">

@@ -6,7 +6,7 @@ export default function NotFound() {
     <div className="min-h-screen bg-j-bg">
       <Header />
 
-      <main className="mx-auto max-w-6xl px-8 py-16 text-center">
+      <main className="mx-auto max-w-6xl px-4 sm:px-8 py-10 sm:py-16 text-center">
         <p className="text-8xl font-light text-j-text mb-4">404</p>
         <p className="font-mono text-[10px] tracking-[0.2em] text-j-text-tertiary uppercase mb-8">
           Página no encontrada

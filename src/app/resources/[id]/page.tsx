@@ -34,7 +34,7 @@ export default async function UserResourcePage({ params }: { params: Promise<{ i
     return (
       <div className="min-h-screen bg-j-bg">
         <Header currentPage="library" />
-        <main className="mx-auto max-w-4xl px-8 py-12">
+        <main className="mx-auto max-w-4xl px-4 sm:px-8 py-8 sm:py-12">
           <Link
             href="/library"
             className="inline-flex items-center gap-2 text-sm text-j-text-tertiary hover:text-j-text transition-colors mb-8"
@@ -96,7 +96,7 @@ export default async function UserResourcePage({ params }: { params: Promise<{ i
     <div className="min-h-screen bg-j-bg">
       <Header currentPage="library" />
 
-      <main className="mx-auto max-w-4xl px-8 py-12">
+      <main className="mx-auto max-w-4xl px-4 sm:px-8 py-8 sm:py-12">
         {/* Back link */}
         <Link
           href="/library"
