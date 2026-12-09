@@ -14,6 +14,7 @@
 import type { Row } from '../types';
 import type { ConceptMemory, LessonEvidence } from './tutorMemory';
 import type { XPResult } from '../../types';
+import type { SessionTraceInput } from '@/lib/voice/session-trace';
 
 export type VoiceSession = Row<'voice_sessions'>;
 export type TranscriptLine = Row<'voice_transcripts'>;
@@ -178,4 +179,10 @@ export interface VoicePort {
    * sessions whose digest should run now.
    */
   recover(user_id: string, now?: number): Promise<{ closed: string[]; digest: string[] }>;
+  /**
+   * One session whole, by id, for the owner's command line
+   * (scripts/print-voice-session.ts): the row with the client's diagnostics,
+   * the transcript in order and the interview reports. Fails `not_found`.
+   */
+  sessionTrace(session_id: string): Promise<SessionTraceInput>;
 }

@@ -674,6 +674,48 @@ export const digestInput = serviceQuery({
   },
 });
 
+/**
+ * One session whole, for the owner's command line (scripts/print-voice-session.ts
+ * and src/lib/voice/session-trace.ts): the row with what the client saw
+ * (`client_diag`), the transcript in order and, for an interview mock, its
+ * reports with their readings. Service only: it reads by id, for no user.
+ */
+export const sessionTrace = serviceQuery({
+  args: { session_id: v.string() },
+  handler: async (ctx, { session_id }) => {
+    const stored = await getRow(ctx, 'voice_sessions', session_id);
+    if (!stored) fail('not_found', `voice session ${session_id}`);
+    const reports = await ctx.db
+      .query('interview_reports')
+      .withIndex('by_session', (q) => q.eq('session_id', session_id))
+      .collect();
+    return {
+      session: {
+        id: stored.id,
+        user_id: stored.user_id,
+        session_type: stored.session_type,
+        resource_id: stored.resource_id,
+        started_at: stored.started_at,
+        ended_at: stored.ended_at,
+        duration_seconds: stored.duration_seconds,
+        turn_count: stored.turn_count,
+        client_diag: stored.client_diag as unknown,
+      },
+      transcripts: (await transcriptOf(ctx, session_id)).map(({ role, text, timestamp, client_seq }) => ({ role, text, timestamp, client_seq })),
+      reports: reports.map(({ created_at, style, persona_id, depth, prompt_version, model, reading, report }) => ({
+        created_at,
+        style,
+        persona_id,
+        depth,
+        prompt_version,
+        model,
+        reading: reading as unknown,
+        report: report as unknown,
+      })),
+    };
+  },
+});
+
 /** Store the prose summary of a session, the tutor's memory of it. */
 export const saveSummary = serviceMutation({
   args: { session_id: v.string(), user_id: v.string(), summary: v.string() },

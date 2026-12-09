@@ -487,6 +487,25 @@ describe('interview reports', () => {
     expect(await errorCode(guest.mutation(api.voice.saveInterviewReport, report(id)))).toBe('not_found');
     expect(await errorCode(anonymous.mutation(api.voice.saveInterviewReport, report(id)))).toBe('unauthenticated');
   });
+
+  it('sessionTrace: the session with what the client saw, its transcript in order and its reports, for the service only', async () => {
+    const { t, owner } = await setup();
+    const id = await startSession(owner, { session_type: 'practice' as const, section_id: null, resource_id: LESSON });
+    await t.mutation(api.voice.appendTranscript, { ...service, session_id: id, user_id: OWNER.id, rows: [line(2, 'model'), line(1)] });
+    await owner.mutation(api.voice.saveInterviewReport, report(id));
+    const diag = { counters: { persona: 'expert', depth: 1 }, events: [{ k: 'end_refused', t: 1000, answers: 2, questions: 6 }], usage: {} };
+    await t.mutation(api.voice.finalize, { ...service, session_id: id, user_id: OWNER.id, diag });
+
+    const trace = await t.query(api.voice.sessionTrace, { ...service, session_id: id });
+    expect(trace.session).toMatchObject({ id, user_id: OWNER.id, session_type: 'practice', resource_id: LESSON, turn_count: 2, client_diag: diag });
+    expect(typeof trace.session.ended_at).toBe('string');
+    expect(trace.transcripts.map((r) => r.text)).toEqual(['line 1', 'line 2']);
+    expect(trace.reports).toHaveLength(1);
+    expect(trace.reports[0]).toMatchObject({ style: 'real-call', persona_id: 'expert', depth: 1, report: { total: 0, max: 0 } });
+
+    expect(await errorCode(t.query(api.voice.sessionTrace, { ...service, session_id: 'nope' }))).toBe('not_found');
+    expect(await errorCode(t.query(api.voice.sessionTrace, { service_key: 'wrong', session_id: id }))).toBe('forbidden');
+  });
 });
 
 describe('scoring a session', () => {
