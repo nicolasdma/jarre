@@ -445,7 +445,7 @@ export function SentenceMode({
                     title={s}
                     aria-label={`Frase ${i + 1}${skippedHere(i) ? ', salteada' : ''}`}
                     aria-current={i === index}
-                    className="block w-full py-2"
+                    className="block w-full py-2 transition-opacity hover:opacity-70 disabled:hover:opacity-100"
                   >
                     {/* The bar stays 8px; the button around it is a 24px target. */}
                     <span

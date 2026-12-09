@@ -251,7 +251,7 @@ export function ComplexityCheck({ resourceId, checkId, check, prompt, onAnswered
             onClick={reveal}
             disabled={!ready}
             title={ready ? undefined : 'Elegí cada parte primero'}
-            className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent disabled:opacity-50"
+            className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent transition-colors hover:bg-j-accent-hover disabled:opacity-50"
           >
             Ver respuesta
           </button>

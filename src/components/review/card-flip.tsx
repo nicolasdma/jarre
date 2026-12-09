@@ -25,7 +25,7 @@ interface CardFlipProps {
 export function CardFlip({ front, back, isFlipped, onFlip }: CardFlipProps) {
   return (
     <div
-      className="relative w-full cursor-pointer"
+      className="relative w-full cursor-pointer transition-opacity hover:opacity-90"
       style={{ perspective: 1200 }}
       onClick={onFlip}
     >

@@ -213,7 +213,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
           <button
             type="button"
             onClick={() => void session.start()}
-            className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent"
+            className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent transition-colors hover:bg-j-accent-hover"
           >
             {presentation
               ? session.state === 'done' ? 'Otro simulacro' : 'Empezar simulacro'

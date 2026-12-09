@@ -90,7 +90,7 @@ export function CodeExercise({ resourceId, problem, exercise, solved, onSolved }
       </div>
 
       <details className="border border-j-border px-3 py-2" open={exercise.level === 'blank'}>
-        <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">El enunciado</summary>
+        <summary className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">El enunciado</summary>
         <div className="pt-3">
           <ProblemStatement problem={problem} />
         </div>
@@ -103,7 +103,7 @@ export function CodeExercise({ resourceId, problem, exercise, solved, onSolved }
           type="button"
           onClick={() => void run(true)}
           disabled={running}
-          className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent disabled:opacity-60"
+          className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent transition-colors hover:bg-j-accent-hover disabled:opacity-60"
         >
           Probar <span className="normal-case opacity-70">(⌘↵)</span>
         </button>

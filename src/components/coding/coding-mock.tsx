@@ -693,7 +693,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
           <LanguageChoice language={language} offered={offered} onPick={pickLanguage} pythonStatus={pythonStatus} />
         </fieldset>
 
-        <label className="flex cursor-pointer items-start gap-2 text-sm text-j-text-secondary">
+        <label className="flex items-start gap-2 text-sm text-j-text-secondary">
           <input
             type="checkbox"
             checked={pad.adaptiveTurns}
@@ -723,7 +723,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
           <button
             type="button"
             onClick={start}
-            className="min-h-[44px] bg-j-accent px-5 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent"
+            className="min-h-[44px] bg-j-accent px-5 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent transition-colors hover:bg-j-accent-hover"
           >
             Empezar simulacro
           </button>
@@ -779,7 +779,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
               setCurrent(null);
               setOutput(null);
             }}
-            className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent"
+            className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent transition-colors hover:bg-j-accent-hover"
           >
             Otro simulacro
           </button>
@@ -811,19 +811,19 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
         )}
         {output && <RunOutput result={output.result} running={false} label={output.label} language={language} />}
         <details className="border border-j-border px-3 py-2">
-          <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
+          <summary className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
             Tu código final{current.facts.language ? ` · ${current.facts.language}` : ''}
           </summary>
           <pre className="mt-2 overflow-x-auto bg-j-bg-alt p-3 font-mono text-xs leading-relaxed text-j-text">{current.finalCode}</pre>
         </details>
         <details className="border border-j-border px-3 py-2">
-          <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Solución de referencia</summary>
+          <summary className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Solución de referencia</summary>
           <div className="mt-2">
             <SolutionPanel problem={shownProblem} />
           </div>
         </details>
         <details className="border border-j-border px-3 py-2">
-          <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Transcripción</summary>
+          <summary className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Transcripción</summary>
           <Transcript lines={current.transcript} interviewer={config.interviewer.name} />
         </details>
       </div>
@@ -933,7 +933,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
               type="button"
               onClick={() => void run('run')}
               disabled={running}
-              className="min-h-[40px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent disabled:opacity-60"
+              className="min-h-[40px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent transition-colors hover:bg-j-accent-hover disabled:opacity-60"
             >
               Correr <span className="normal-case opacity-70">(⌘↵)</span>
             </button>
@@ -950,7 +950,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
           <RunOutput result={output?.result ?? null} running={running} label={output?.label} language={language} />
           {voice.transcript.length > 0 && (
             <details className="border border-j-border px-3 py-2">
-              <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Transcripción en vivo</summary>
+              <summary className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Transcripción en vivo</summary>
               <Transcript lines={voice.transcript} interviewer={config.interviewer.name} />
             </details>
           )}
@@ -1053,7 +1053,7 @@ function PhaseGuide({ phaseIndex, minutes }: { phaseIndex: number; minutes: numb
       </ol>
       {stuck_drills.length > 0 && (
         <details className="border border-j-border px-3 py-2">
-          <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.15em] text-j-warm">Si te trabás</summary>
+          <summary className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-warm">Si te trabás</summary>
           <div className="mt-2 space-y-3">
             {stuck_drills.map((slug) => (
               <div key={slug}>
@@ -1158,7 +1158,7 @@ function PadToolbar({
           ))}
         </select>
       </label>
-      <label className="flex min-h-[32px] cursor-pointer items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
+      <label className="flex min-h-[32px] items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
         <input type="checkbox" checked={autocomplete} onChange={(e) => onAutocomplete(e.target.checked)} className="accent-[var(--j-accent)]" />
         Autocompletar
       </label>

@@ -91,6 +91,11 @@ const markdownComponents = {
   strong: ({ children }: { children?: React.ReactNode }) => (
     <strong className="text-j-text font-medium">{children}</strong>
   ),
+  a: ({ children, href }: { children?: React.ReactNode; href?: string }) => (
+    <a href={href} className="text-j-accent underline underline-offset-2 transition-colors hover:text-j-accent-hover">
+      {children}
+    </a>
+  ),
   em: ({ children }: { children?: React.ReactNode }) => {
     const text = String(children);
     // Hide figure caption text — it's rendered as <figcaption> by the img component
@@ -277,7 +282,7 @@ function InterleavedContent({
                   <button
                     type="button"
                     onClick={() => videoSeek.seekTo(segmentVideo.startSeconds)}
-                    className="shrink-0 font-mono text-xs text-j-text-tertiary hover:text-j-warm cursor-pointer transition-colors"
+                    className="shrink-0 font-mono text-xs text-j-text-tertiary hover:text-j-warm transition-colors"
                     title={segmentVideo.label ?? `Jump to ${formatTime(segmentVideo.startSeconds)}`}
                   >
                     ▸ {formatTime(segmentVideo.startSeconds)}

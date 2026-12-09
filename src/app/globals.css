@@ -434,4 +434,23 @@ mark.jarre-highlight-active {
   label:has(:disabled) {
     cursor: default;
   }
+
+  /*
+   * Keyboard focus, once for the whole app: the accent ring on anything that
+   * can be clicked. Only `:focus-visible`, so a mouse click or a tap never
+   * shows it. Text fields keep their own focus border.
+   */
+  :where(
+      a,
+      button,
+      summary,
+      select,
+      input:where([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+      [role='button'],
+      [role='tab'],
+      [tabindex]:not([tabindex='-1'])
+    ):focus-visible {
+    outline: 2px solid var(--j-accent);
+    outline-offset: 2px;
+  }
 }
