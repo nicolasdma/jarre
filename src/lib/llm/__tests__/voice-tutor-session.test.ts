@@ -49,7 +49,9 @@ describe('interview session', () => {
     expect(language).toBe('en');
     expect(instruction).toContain(`You play ${setup.persona.name}`);
     expect(instruction).toContain(setup.persona.pushback);
-    expect(instruction).toContain('up to two follow-ups');
+    // Level 3 has a floor (2026-12-09: "up to two" allowed none, and it asked one in eleven questions).
+    expect(instruction).toContain('one or two follow-ups');
+    expect(instruction).not.toContain('up to two follow-ups');
     expect(instruction).toContain('Not Centrobill specifically.');
     expect(instruction).toContain('interview complete');
   });
@@ -332,6 +334,17 @@ describe('real-call interview', () => {
     expect(guided).toContain('it is not false for not being here');
     // The general index stays with the report: the live instruction carries only the lesson's facts.
     expect(guided).not.toContain('stack.harbor');
+  });
+
+  it('the guided interviewer follows the private notes of the agenda and never says them; the real call has none', () => {
+    const guided = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'guided', depth: 3 }), random: () => 0 }).instruction;
+    expect(guided).toContain('# Your private notes');
+    expect(guided).toContain("[Interviewer's private note");
+    expect(guided).toContain('Never read them aloud, never mention them');
+    // A vague answer is still the interviewer's own call, note or no note.
+    expect(guided).toContain('(a) always comes first');
+    const real = buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'real-call', depth: 3 }) }).instruction;
+    expect(real).not.toContain('private note');
   });
 
   it('reports which curveballs it drew, so a stored session says what its prompt carried', () => {

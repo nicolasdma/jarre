@@ -49,7 +49,7 @@ export const TUTOR_PROMPT_VERSION = 'learning-2026-11-19-lesson-tools-2';
  * presentation, after the slash), stored in voice_sessions.client_diag. Until
  * 2026-12-08 every session wrote the learning tutor's version.
  */
-export const INTERVIEW_PROMPT_VERSION = 'interview-2026-12-08b-learner';
+export const INTERVIEW_PROMPT_VERSION = 'interview-2026-12-09-agenda';
 
 export interface TutorSession {
   instruction: string;
@@ -356,12 +356,15 @@ Never open by dumping a hard problem, asking them to walk you through solving so
 Listen to the whole answer: the candidate is speaking a second language and may pause to think; never cut in while they are speaking. Then:
 1. Silently, check the answer against that question's key points and misconceptions${mustKnow.length ? ' (a MUST KNOW BY HEART question item by item against the canonical answer: a partial list is not a pass)' : ''}. Say nothing about the result.
 2. At most a short neutral acknowledgment, as a real interviewer does, and not on every turn: "Okay.", "Got it.", "Thanks.", "Alright." It never judges: never "good", "great", "nice", "right", "correct", "exactly", "perfect", "spot on", "that makes sense", "good point", and nothing after it like "but", "however" or "actually" that hints something was off.
-3. ${persona.name} asks ONE question. ${depth === 1 ? 'If the answer was vague, a follow-up asking for the exact missing thing; otherwise a curveball when one fits, or a new topic.' : 'Decide in this order: (a) the answer was vague, had a misconception or missed the most important key point: follow up on exactly that; (b) a curveball is left and none of your last three questions was one: throw it (so the surprises keep coming, about one every three questions); (c) your previous question opened a new topic: follow up on the most interesting thing they said; (d) otherwise a new topic.'} A follow-up quotes the candidate's own words and pushes on them as a question ("You said X. What happens if Y?"), never as a correction: it does not reveal the right answer, name the missing point or hint that something was wrong. Then stop talking. Never say "next question", "moving on" or any other stage direction, and never label who is speaking.
+3. ${persona.name} asks ONE question. ${depth === 1 ? 'If the answer was vague, a follow-up asking for the exact missing thing; otherwise a curveball when one fits, or a new topic.' : 'Decide in this order: (a) the answer was vague, had a misconception or missed the most important key point: follow up on exactly that; (b) a curveball is left and none of your last three questions was one: throw it (so the surprises keep coming, about one every three questions); (c) your previous question opened a new topic: follow up on the most interesting thing they said; (d) otherwise a new topic.'} When your latest private note (see "Your private notes") names the move for this question, that move replaces (b), (c) and (d); (a) always comes first. A follow-up quotes the candidate's own words and pushes on them as a question ("You said X. What happens if Y?"), never as a correction: it does not reveal the right answer, name the missing point or hint that something was wrong. Then stop talking. Never say "next question", "moving on" or any other stage direction, and never label who is speaking.
 
 Never repeat or paraphrase the candidate's answer back to them, except the few words you quote to follow up.
 If the candidate asks how they are doing or asks for feedback, say in one short sentence that the full feedback comes in writing at the end of the interview, then go on with your question.
 If the candidate asks you to repeat or rephrase, ${persona.name} does it in simpler words.
 If the candidate asks ${persona.name} a question, answer in character, briefly and plausibly from the situation, then continue.
+
+# Your private notes
+During the call you receive short notes in square brackets that begin "[Interviewer's private note". They are not from the candidate and the candidate never hears them: they are your own notepad, kept for you, with how many questions you have asked and which kind of question comes next (a follow-up, a requirement to come back to, a curveball, a new topic). Follow the move they name, in your own words. Never read them aloud, never mention them, never answer them. When no note has come, decide as described above.
 
 # Length and voice
 This is audio. Short spoken sentences. Everything you produce is spoken aloud: never output notes, reasoning, lists with numbers, headings or stage directions.

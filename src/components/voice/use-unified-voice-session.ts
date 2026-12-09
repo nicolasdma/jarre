@@ -164,6 +164,8 @@ export interface UseUnifiedVoiceSessionParams {
   onReconnected?: () => void;
   /** Whoever owns the session's clock may refuse the tutor's closing words (use-voice-session.ts, `endGate`). */
   endGate?: (context: { elapsedS: number; lastLearnerText: string | null }) => EndGateAnswer;
+  /** The tutor's turn ended on the server (its audio may still be playing): the quiet moment for a context note. */
+  onModelTurnComplete?: () => void;
   /** Short facts about the setup (persona, style, depth), stored with the session's diagnostics. Never conversation text. */
   diagFacts?: Record<string, string | number | boolean>;
   /** How long a pause ends the learner's turn; default by mode (`patient` for the interview). */
@@ -321,6 +323,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     onReconnected,
     endGate,
     diagFacts,
+    onModelTurnComplete,
     turnTaking,
     voiceName,
     playbackTempo,
@@ -623,6 +626,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     endPolicy: mode === 'interview' ? 'interview' : mode === 'learning' ? 'learning' : 'default',
     endGate,
     onReconnected,
+    onModelTurnComplete,
   });
 
   // Keep sendToolResponse ref in sync

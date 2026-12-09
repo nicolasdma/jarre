@@ -195,3 +195,15 @@ describe('interview agenda', () => {
     expect(cfg.topics[0].terms).toEqual(expect.arrayContaining(['isolate', 'tenants', 'postgres', 'security']));
   });
 });
+
+describe('the note and the prompt speak of the same thing', () => {
+  it('every note opens with the words the guided prompt tells the interviewer to expect', async () => {
+    const { buildInterviewSession } = await import('../../llm/voice-tutor-session');
+    const setup = resolveInterviewSetup({ learner: { facts: [], gaps: [{ id: 'gap.aws', name: 'AWS' }] } }, { depth: 3, style: 'guided' });
+    const { instruction } = buildInterviewSession({ lesson: { title: 'Job', sections: [{ title: 'Role', content: 'A full-stack role.' }] }, setup, random: () => 0 });
+    const move = planMove(agendaConfig(setup), [asks('Tell me about you?')], []);
+    const head = (move?.note ?? '').split(' · ')[0];
+    expect(head).toBe("[Interviewer's private note");
+    expect(instruction).toContain(head);
+  });
+});

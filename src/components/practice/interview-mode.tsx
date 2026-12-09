@@ -17,7 +17,7 @@
  * `interview` block); the prompt is buildInterviewSession.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useUnifiedVoiceSession } from '@/components/voice/use-unified-voice-session';
 import { useVoiceOrbLevels } from '@/components/ai-orb';
@@ -37,6 +37,7 @@ import { InterviewReport } from './interview-report';
 import { InterviewTurnNotes } from './interview-turn-notes';
 import { useInterviewClosing } from './use-interview-closing';
 import { countAnswers, interviewEarlyCloseNote } from '@/lib/interview/early-close';
+import { AGENDA_VERSION, agendaConfig, moveDiag, planMove, type PlannedMove } from '@/lib/interview/agenda';
 
 interface InterviewModeProps {
   resourceId: string;
@@ -70,15 +71,24 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
   const interview = useMemo(() => ({ lesson, setup }), [lesson, setup]);
   const presentation = setup.mode === 'presentation';
 
+  // The guided interview runs on an agenda (src/lib/interview/agenda.ts): the page counts what the
+  // voice model cannot count and tells it which kind of question comes next. The real call and the
+  // presentation do not have one yet.
+  const agenda = useMemo(() => (presentation || realCall ? null : agendaConfig(setup)), [presentation, realCall, setup]);
+  const plannedRef = useRef<PlannedMove[]>([]);
+  const [interviewerTurns, setInterviewerTurns] = useState(0);
+  const onModelTurnComplete = useCallback(() => setInterviewerTurns((n) => n + 1), []);
+
   // What was chosen for this call, kept with the session's diagnostics (voice_sessions.client_diag).
   const diagFacts = useMemo(
-    () => ({ persona: setup.persona.id, style: setup.style, depth: setup.depth, interviewMode: setup.mode }),
-    [setup.persona.id, setup.style, setup.depth, setup.mode],
+    () => ({ persona: setup.persona.id, style: setup.style, depth: setup.depth, interviewMode: setup.mode, ...(agenda ? { agenda: AGENDA_VERSION } : {}) }),
+    [setup.persona.id, setup.style, setup.depth, setup.mode, agenda],
   );
 
   const session = useUnifiedVoiceSession({
     mode: 'interview',
     diagFacts,
+    onModelTurnComplete,
     language: 'en',
     resourceId,
     resourceTitle,
@@ -129,12 +139,30 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     return live && !!last && lostToLanguage(last.text, 'en');
   }, [live, session.transcript]);
 
+  // The interviewer just finished a turn: its audio is still playing and the candidate has not started,
+  // which is the quiet moment for the note with the next move (docs/research/2026-12-09-entrevistador-y-
+  // trazabilidad.md, 3.4). Read after the render, so the transcript has the turn's last words. A note
+  // is never sent late: when the candidate is already answering, planMove returns nothing.
+  const { sendText, sessionId, markDiag } = session;
+  useEffect(() => {
+    plannedRef.current = [];
+  }, [sessionId]);
+  useEffect(() => {
+    if (!agenda || !live || interviewerTurns === 0) return;
+    const move = planMove(agenda, transcriptRef.current, plannedRef.current);
+    if (!move) return;
+    plannedRef.current = [...plannedRef.current, move];
+    sendText(move.note);
+    markDiag('agenda_move', moveDiag(move));
+    // Only a finished interviewer turn plans: the other values are read as they are at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interviewerTurns]);
+
   // Each line the recognizer lost stays on the session's timeline, once per line.
   const lostLineCount = useMemo(
     () => session.transcript.filter((l) => l.role === 'user' && lostToLanguage(l.text, 'en')).length,
     [session.transcript],
   );
-  const markDiag = session.markDiag;
   const lostMarked = useRef(0);
   useEffect(() => {
     if (!live) {
