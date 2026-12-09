@@ -318,6 +318,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [result, setResult] = useState<UnifiedSessionResult | null>(null);
   const [systemInstruction, setSystemInstruction] = useState<string | null>(null);
+  const [promptVersion, setPromptVersion] = useState<string | undefined>(undefined);
   const [initialMessage, setInitialMessage] = useState<string | undefined>(undefined);
   const [fetchedConceptIds, setFetchedConceptIds] = useState<string[]>([]);
 
@@ -587,6 +588,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     // For learning mode, don't override — let useVoiceSession build the prompt
     // (buildLearningSession) from the whole lesson, same as VoicePanel inline.
     systemInstructionOverride: mode === 'learning' ? undefined : (systemInstruction || 'pending'),
+    promptVersion,
     sessionType: sessionTypeForMode(mode),
     resourceId,
     initialMessage,
@@ -639,6 +641,8 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     instruction: string;
     initialMsg: string | undefined;
     conceptIds: string[];
+    /** Which prompt it is, when the builder versions it. */
+    promptVersion?: string;
   }> => {
     let learnerMemory: LearnerConceptMemory[] = [];
     let summary: string | undefined;
@@ -761,7 +765,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
       case 'interview': {
         if (!interview) throw new Error('interview setup required for interview mode');
         const session = 'session' in interview ? interview.session : buildInterviewSession(interview);
-        return { instruction: session.instruction, initialMsg: session.opener, conceptIds: [] };
+        return { instruction: session.instruction, initialMsg: session.opener, conceptIds: [], promptVersion: session.promptVersion };
       }
     }
 
@@ -816,10 +820,11 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     postProcessStartedRef.current = false;
 
     try {
-      const { instruction, initialMsg, conceptIds: cIds } = await fetchContextAndBuildPrompt();
+      const { instruction, initialMsg, conceptIds: cIds, promptVersion: version } = await fetchContextAndBuildPrompt();
       if (controller.signal.aborted) return;
 
       setSystemInstruction(instruction);
+      setPromptVersion(version);
       setInitialMessage(initialMsg);
       setFetchedConceptIds(cIds);
 

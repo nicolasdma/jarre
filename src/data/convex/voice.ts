@@ -26,6 +26,9 @@ export function voiceAdapter({ user, service }: AdapterContext): VoicePort {
     setPracticeResult: async (session_id, practice_result) => {
       await user.mutation(api.voice.setPracticeResult, { session_id, practice_result });
     },
+    saveInterviewReport: async (report) => {
+      await user.mutation(api.voice.saveInterviewReport, report);
+    },
     scoringInput: (session_id, options) =>
       user.query(api.voice.scoringInput, {
         session_id,

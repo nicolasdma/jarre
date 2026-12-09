@@ -463,6 +463,32 @@ describe('practice results', () => {
   });
 });
 
+describe('interview reports', () => {
+  const report = (session_id: string) => ({
+    session_id,
+    resource_id: LESSON,
+    style: 'real-call',
+    persona_id: 'expert',
+    depth: 1,
+    prompt_version: 'interview-report-test',
+    model: 'deepseek-chat',
+    reading: { turns: [{ turn: 1, kind: 'small_talk' }], repairs: [] },
+    report: { total: 0, max: 0 },
+  });
+
+  it('keeps a report with its reading, on the user\'s own session only', async () => {
+    const { t, owner, guest, anonymous } = await setup();
+    const id = await startSession(owner, { session_type: 'practice' as const, section_id: null, resource_id: LESSON });
+    const { id: reportId } = await owner.mutation(api.voice.saveInterviewReport, report(id));
+    const stored = await t.run((ctx) => ctx.db.query('interview_reports').withIndex('by_session', (q) => q.eq('session_id', id)).collect());
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ id: reportId, user_id: OWNER.id, style: 'real-call', reading: { turns: [{ turn: 1, kind: 'small_talk' }], repairs: [] } });
+    expect(typeof stored[0].created_at).toBe('string');
+    expect(await errorCode(guest.mutation(api.voice.saveInterviewReport, report(id)))).toBe('not_found');
+    expect(await errorCode(anonymous.mutation(api.voice.saveInterviewReport, report(id)))).toBe('unauthenticated');
+  });
+});
+
 describe('scoring a session', () => {
   it('scoringInput: the session, its turns and the concepts its resource teaches', async () => {
     const { t, owner, anonymous, outsider } = await setup();

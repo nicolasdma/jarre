@@ -1,0 +1,721 @@
+{
+ "about": "The real-call mock of 2026-12-08 that was scored unfairly (8/18), anonymized: company, candidate, employer and the candidate's own projects renamed (invented names that keep the sound of what the recognizer wrote); the recognizer's words (\"Vanguard\", \"In Bali\", \"Ingest\", \"Disco\", \"PG Vector\", \"inside the first week\") kept as they came. `reading` and `judgement` are model answers written for the unit tests (the shape of steps A and C); the live run is real-call-misheard.live.json.",
+ "interview": {
+  "context": "A 30-minute round at Acme Care about how the candidate works with AI agents. Acme Care runs the back office of healthcare practices, so patient data (PHI) matters. Stack: Python, Kotlin, Hasura, TypeScript, Postgres with pgvector, Temporal, AWS.",
+  "posting": "Member of Technical Staff. Full stack. Python, TypeScript, React, Postgres with pgvector, Temporal, AWS.",
+  "default_style": "real-call",
+  "key_terms": [
+   {
+    "term": "Acme Care",
+    "heard_as": [
+     "acne care"
+    ],
+    "say": "ÁK-mi KER"
+   },
+   {
+    "term": "pgvector",
+    "heard_as": [
+     "pg vector",
+     "p g vector"
+    ],
+    "say": "pi-yi-VÉK-tor"
+   },
+   {
+    "term": "HIPAA",
+    "heard_as": [
+     "hippa"
+    ],
+    "say": "JÍ-pa"
+   },
+   {
+    "term": "PHI",
+    "heard_as": [
+     "p h i"
+    ]
+   },
+   {
+    "term": "BAA",
+    "heard_as": [
+     "b a a"
+    ]
+   }
+  ],
+  "learner": {
+   "facts": [
+    {
+     "id": "labs.tisko",
+     "text": "Tisko (prototype, 2026): PDF to interactive lesson; Inngest functions orchestrate durable workflows (extract, segment, translate).",
+     "names": [
+      "Tisko",
+      "Inngest"
+     ]
+    },
+    {
+     "id": "stack.inngest",
+     "text": "Inngest (durable workflows) · where: Tisko · depth: light (prototype) · since: 2026",
+     "names": [
+      "Inngest",
+      "Tisko"
+     ]
+    },
+    {
+     "id": "harbor.memory.hybrid-search",
+     "text": "Harbor (prototype): memory with hybrid search, embeddings plus keyword search, fused by rank.",
+     "names": [
+      "Harbor"
+     ]
+    },
+    {
+     "id": "stack.embeddings",
+     "text": "Embeddings / hybrid search · where: Harbor · depth: light (prototype) · since: 2026",
+     "names": [
+      "Embeddings",
+      "Harbor"
+     ]
+    },
+    {
+     "id": "palley.stack",
+     "text": "Palley Park: React, Vite, Supabase (Postgres, PL/pgSQL RPC, pg_cron), the whole game state in Postgres.",
+     "names": [
+      "Palley Park",
+      "Palley",
+      "Postgres"
+     ]
+    },
+    {
+     "id": "harness.blocking-hook",
+     "text": "A PreToolUse hook is the guard: it runs before every edit, file read, shell command and MCP call, can deny or ask, and is set to block when it crashes.",
+     "names": [
+      "PreToolUse"
+     ]
+    },
+    {
+     "id": "brushy.minimization",
+     "text": "Brushy (a Gmail cleaner prototype): the model gets only the sender, part of the subject and a short preview, never the full email.",
+     "names": [
+      "Brushy",
+      "Gmail"
+     ]
+    }
+   ],
+   "gaps": [
+    {
+     "id": "gap.temporal",
+     "name": "Temporal",
+     "text": "not yet with Temporal; the same pattern with Inngest in Tisko"
+    },
+    {
+     "id": "gap.pgvector",
+     "name": "pgvector"
+    },
+    {
+     "id": "gap.aws",
+     "name": "AWS"
+    },
+    {
+     "id": "gap.hipaa",
+     "name": "HIPAA-regulated work",
+     "text": "has not worked under HIPAA"
+    }
+   ]
+  },
+  "questions": [
+   {
+    "id": "verification",
+    "kind": "core",
+    "tests": "loop",
+    "drill": "q01-verification",
+    "ask": "How do you verify what an agent says is done?",
+    "key_points": [
+     "the done is a claim: check it from a clean checkout",
+     "look at the test changes first",
+     "run the real product"
+    ],
+    "misconceptions": [
+     "trusting the agent"
+    ]
+   },
+   {
+    "id": "hooks",
+    "kind": "curveball",
+    "tests": "hooks",
+    "drill": "s07-hooks",
+    "ask": "Which hook events do you use, and for what?",
+    "key_points": [
+     "PreToolUse: the guard (deny or ask) on edits, file reads, shell commands and MCP calls",
+     "a crashing hook fails open by default; his blocks on failure",
+     "SessionStart and Stop warnings"
+    ],
+    "misconceptions": [
+     "saying a crashing hook blocks by default"
+    ]
+   },
+   {
+    "id": "phi-baa",
+    "kind": "must_know",
+    "tests": "phi",
+    "drill": "m03-phi-baa",
+    "ask": "What is PHI, and what is a BAA?",
+    "key_points": [
+     "PHI: identifiable health information",
+     "BAA: the contract that lets a vendor handle PHI; no BAA, no PHI",
+     "minimum necessary",
+     "precedent: data minimization in the email tool; gap last"
+    ],
+    "misconceptions": [
+     "claiming HIPAA experience",
+     "opening with the gap"
+    ]
+   },
+   {
+    "id": "stack",
+    "kind": "curveball",
+    "tests": "stack",
+    "drill": "q20-stack",
+    "ask": "You have not used pgvector, Temporal or AWS. How would you ramp up?",
+    "key_points": [
+     "closest real work for each: hybrid search in Harbor, Inngest in Tisko, Postgres in Palley",
+     "the gap last, said forward"
+    ],
+    "misconceptions": [
+     "claiming experience with pgvector, Temporal or AWS",
+     "opening the answer with the gap"
+    ]
+   }
+  ]
+ },
+ "drills": [
+  {
+   "slug": "q01-verification",
+   "title": "Verificación",
+   "text_en": "An agent's done is a claim, / so I check it from a clean checkout."
+  },
+  {
+   "slug": "s07-hooks",
+   "title": "Hooks",
+   "text_en": "The most important one runs before every edit, file read, shell command and outside tool call, / and it's the guard that can deny a call or ask me first."
+  },
+  {
+   "slug": "m03-phi-baa",
+   "title": "PHI y BAA",
+   "text_en": "PHI is identifiable health information. / A BAA is the contract that lets a vendor touch it."
+  },
+  {
+   "slug": "q20-stack",
+   "title": "Stack",
+   "text_en": "Hybrid search in Harbor, / durable workflows with Inngest in Tisko, / and the whole game on Postgres in Palley. / Not yet with Temporal, but I know the pattern."
+  }
+ ],
+ "sections": [
+  {
+   "title": "Hooks",
+   "concept_id": "hooks",
+   "content": "Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. Hooks are commands the agent harness runs on events. \n\nThe event that matters most is PreToolUse: the guard runs there."
+  },
+  {
+   "title": "PHI",
+   "concept_id": "phi",
+   "content": "PHI is identifiable health information. A BAA is the contract that lets a vendor handle it."
+  },
+  {
+   "title": "Unrelated",
+   "concept_id": "pricing",
+   "content": "Pricing a fixed-scope contract."
+  }
+ ],
+ "transcript": [
+  {
+   "role": "model",
+   "text": "Hi there. Good to meet you. How's your day going so far?",
+   "startedAt": "2026-12-09T01:25:28.836Z"
+  },
+  {
+   "role": "user",
+   "text": "Hi, good to meet you too. My day is going well, thanks for asking. How's yours doing so far?",
+   "startedAt": "2026-12-09T01:25:38.506Z"
+  },
+  {
+   "role": "model",
+   "text": "It's going well, thank you. I'm Morgan; I'm a senior engineer here at Acme Care. Today's call is basically a chance for us to get to know each other a bit, discuss your experience with AI tooling, and talk about how you'd fit in with our stack and the work we're doing here.",
+   "startedAt": "2026-12-09T01:25:53.209Z"
+  },
+  {
+   "role": "user",
+   "text": "That sounds awesome. Thanks a lot. So, I'm going to introduce myself. I'm Sam, a full stack developer from Springfield. I have been writing code for 6 years, 5 of them shipping React and TypeScript. For 3 years I worked at a UK company that makes an animated video editor. Right now I'm the only developer on the creator platform for a US client, so I build all of it from the database to the screens. I work every day with several AI agents in parallel and the judgment of what ships stays mine. I have also built an agent myself, a 3D robot on my personal site that talks with visitors by voice about my work. So, building with agents and the setup around them is very close to how I already work.",
+   "startedAt": "2026-12-09T01:26:42.967Z"
+  },
+  {
+   "role": "model",
+   "text": "Thanks for the intro, Sam. Since you work with several AI agents in parallel, I'm curious about your verification process. When an agent suggests a change, how are you testing it before it goes to production? What does your local evaluation setup look like?",
+   "startedAt": "2026-12-09T01:26:56.943Z"
+  },
+  {
+   "role": "user",
+   "text": "Ehm, yes, sure. So this is really important. An agent's done is a claim is only a claim, so I check it before it goes anywhere. First, I test it from a clean checkout so nothing on my machine hides a problem. Then I look at the test. Uh, it changed first because an agent can weaken a test to make it pass, right? Like maybe like juniors or developers. After that, I run the real product, not only the test suite. Anything I can't undo, like spending a lot of money or sending in sending things in my name or uh I I never delegate.",
+   "startedAt": "2026-12-09T01:27:45.910Z"
+  },
+  {
+   "role": "model",
+   "text": "I appreciate that approach. Verifying that tests haven't been weakened is definitely a critical step. When you're utilizing these agents, what specific hooks or toolchains are you relying on to catch errors before they reach the testing phase?",
+   "startedAt": "2026-12-09T01:27:59.550Z"
+  },
+  {
+   "role": "user",
+   "text": "Yes, so Vanguard checks every file edit. Like file read, shell command and tool call my agents make. I read a shell command the way the shell would, so like git git push, git C push still gets denied. Pushes, pull requests, history rewrites and anything that sends in my name are denied or asked me first, right? So it fails, close, so bad input or an error ask me instead of letting the call through.",
+   "startedAt": "2026-12-09T01:28:46.706Z"
+  },
+  {
+   "role": "model",
+   "text": "That vanguard layer sounds like a solid precaution. At Acme Care, we use Claude Code and Codex daily, and we've built our own tool integrations and code-review bots to maintain control. If your vanguard layer blocks a command due to strict permissions, how are you ensuring that the agent doesn't lose track of the repository state when it tries to recover?",
+   "startedAt": "2026-12-09T01:29:06.075Z"
+  },
+  {
+   "role": "user",
+   "text": "Eh, yeah, this is important. Good question actually, because a block plan can leave the agent lost. And when the guard denies something, it tells the agent the reason, so the agent knows what happened. Then the agent goes back to the plan the plan file and keeps the keep keep keep for any work that spans more than one session. Eh, that file has a current state, sections, and one phase at a time, and every phase leaves working code. Each session starts by reading the plan the plan and ends by updating it and committing it.",
+   "startedAt": "2026-12-09T01:29:53.571Z"
+  },
+  {
+   "role": "model",
+   "text": "That cycle of updating and committing the plan sounds very robust. Given that Acme Care builds an AI-native operating system for healthcare, we deal heavily with patient data and HIPAA compliance. What's your experience working with HIPAA or similar strict privacy frameworks, and how do you ensure those security standards are maintained in your code?",
+   "startedAt": "2026-12-09T01:30:12.118Z"
+  },
+  {
+   "role": "user",
+   "text": "Yes, that's really important. In Gmail cleaner I built, the model never got the full email, for example. It only got to the sender, a short part of the subject, and a short preview. With patient data, I'd work like the same way, so the model gets the minimum and not coordination gets production credentials. I'd run all of it inside your compliance team's rules, right?",
+   "startedAt": "2026-12-09T01:30:38.734Z"
+  },
+  {
+   "role": "model",
+   "text": "That data minimization strategy is definitely the right direction for handling PHI. Looking at our broader stack, we use Postgres with pgvector, Hasura, Temporal, and AWS, several of which I noticed aren't currently on your CV. Could you share how you plan to ramp up on those new technologies if you were to join the team?",
+   "startedAt": "2026-12-09T01:30:56.864Z"
+  },
+  {
+   "role": "user",
+   "text": "Él, yes, I haven't used PG Vector, Temporal or AWS yet. So I will say how I start maybe. Postgres is where I'm strongest. So PG Vector is mostly an extension of what I know. In Bali, the whole game ran on Postgres and I built embeddings and hybrid search in the prototype called Harbor. For Temporal, I use Ingest, which is also durable workflows in a prototype called Disco. So the pattern is familiar and I learned Temporal's own syntax inside the first week. For AWS, I start with the service your team uses in a sandbox with no production access and start from there, right? So I'm actually eager to learn. AWS is one of my biggest gaps right now and I want to cover it.",
+   "startedAt": "2026-12-09T01:31:54.525Z"
+  },
+  {
+   "role": "model",
+   "text": "That ramp up plan sounds very structured. Moving forward, the team will review our discussion, and you'll receive a written report on the next steps in the process shortly. Thank you for your time today. Interview complete.",
+   "startedAt": "2026-12-09T01:31:56.886Z"
+  }
+ ],
+ "reading": {
+  "turns": [
+   {
+    "turn": 1,
+    "kind": "small_talk",
+    "topic": "greeting",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     1
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 2,
+    "kind": "statement_informs",
+    "topic": "call framing",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     3
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 3,
+    "kind": "question",
+    "topic": "verification",
+    "asks_for": "how he tests agent changes",
+    "ask": "How do you verify an agent change before production?",
+    "key": {
+     "id": "verification",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     5
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 4,
+    "kind": "question",
+    "topic": "hooks",
+    "asks_for": "specific hooks",
+    "ask": "What specific hooks or toolchains catch errors before testing?",
+    "key": {
+     "id": "hooks",
+     "match": "same_topic"
+    },
+    "answer_lines": [
+     7
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 5,
+    "kind": "question",
+    "topic": "recovery after a block",
+    "asks_for": "how the agent keeps track",
+    "ask": "When the guard blocks a command, how does the agent keep track of the repository state?",
+    "key": null,
+    "answer_lines": [
+     9
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 6,
+    "kind": "question",
+    "topic": "HIPAA",
+    "asks_for": "experience and how standards are kept",
+    "ask": "What is your experience with HIPAA, and how do you keep those standards in code?",
+    "key": {
+     "id": "phi-baa",
+     "match": "same_topic"
+    },
+    "answer_lines": [
+     11
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 7,
+    "kind": "question",
+    "topic": "ramp up",
+    "asks_for": "plan for the missing stack",
+    "ask": "How would you ramp up on pgvector, Hasura, Temporal and AWS?",
+    "key": {
+     "id": "stack",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     13
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 8,
+    "kind": "closing",
+    "topic": "next steps",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [],
+    "confirmed": null
+   }
+  ],
+  "repairs": [
+   {
+    "line": 7,
+    "heard": "Vanguard",
+    "meant": "the guard",
+    "why": "rehearsed"
+   },
+   {
+    "line": 13,
+    "heard": "PG Vector",
+    "meant": "pgvector",
+    "why": "glossary"
+   },
+   {
+    "line": 13,
+    "heard": "Bali",
+    "meant": "Palley",
+    "why": "fact"
+   },
+   {
+    "line": 13,
+    "heard": "Ingest",
+    "meant": "Inngest",
+    "why": "fact"
+   },
+   {
+    "line": 13,
+    "heard": "Disco",
+    "meant": "Tisko",
+    "why": "fact"
+   }
+  ]
+ },
+ "judgement": {
+  "summary": "Contestaste directo y con ejemplos propios. Lo primero a corregir: nombrá el hook PreToolUse cuando te pregunten por hooks.",
+  "turns": [
+   {
+    "turn": 3,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "check the done from a clean checkout",
+      "said": true,
+      "names": []
+     },
+     {
+      "point": "look at the test changes first",
+      "said": true,
+      "names": []
+     }
+    ],
+    "could_add": [
+     "run the real product before pushing"
+    ],
+    "order_problem": null,
+    "good": "Dijiste que el listo es una afirmación.",
+    "better": "An agent saying done is a claim, so I check it from a clean checkout."
+   },
+   {
+    "turn": 4,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "name the PreToolUse hook",
+      "names": [
+       "PreToolUse"
+      ],
+      "said": true
+     },
+     {
+      "point": "what the guard checks and that it can deny or ask",
+      "said": true,
+      "names": []
+     }
+    ],
+    "could_add": [
+     "a crashing hook fails open by default"
+    ],
+    "order_problem": null,
+    "good": "Explicaste qué revisa la guardia.",
+    "better": "My main hook is PreToolUse: the guard checks every edit, read, shell command and MCP call."
+   },
+   {
+    "turn": 5,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "the guard tells the agent why",
+      "said": true,
+      "names": []
+     },
+     {
+      "point": "a plan file carries the state across sessions",
+      "said": true,
+      "names": []
+     }
+    ],
+    "could_add": [],
+    "order_problem": null,
+    "good": "El archivo de plan como estado.",
+    "better": "The guard tells the agent why, and the plan file carries the state."
+   },
+   {
+    "turn": 6,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "what PHI is",
+      "names": [
+       "PHI"
+      ],
+      "said": false
+     },
+     {
+      "point": "what a BAA is and that no BAA means no PHI",
+      "names": [
+       "BAA"
+      ],
+      "said": false
+     },
+     {
+      "point": "minimum necessary with a real precedent",
+      "said": true,
+      "names": []
+     }
+    ],
+    "could_add": [
+     "gap last: not under HIPAA yet"
+    ],
+    "order_problem": null,
+    "good": "El precedente del limpiador de Gmail.",
+    "better": "PHI is identifiable health information, and no vendor sees it without a BAA."
+   },
+   {
+    "turn": 7,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "closest real work for each gap",
+      "said": true,
+      "names": []
+     },
+     {
+      "point": "the gap said last",
+      "said": true,
+      "names": []
+     }
+    ],
+    "could_add": [],
+    "order_problem": "opened the answer with the gap",
+    "good": "Harbor, Tisko y Palley como prueba.",
+    "better": "Hybrid search in Harbor, Inngest in Tisko, Postgres in Palley. Not yet with Temporal, but I know the pattern."
+   },
+   {
+    "turn": 1,
+    "direct": true,
+    "concrete": false,
+    "essential": [
+     {
+      "point": "say how the day is going",
+      "said": false,
+      "names": []
+     }
+    ],
+    "could_add": [],
+    "order_problem": null,
+    "good": "",
+    "better": ""
+   }
+  ],
+  "claims": [
+   {
+    "turn": 7,
+    "said": "I use Inngest, durable workflows in a prototype called Tisko",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "labs.tisko",
+     "stack.inngest"
+    ],
+    "right": "",
+    "central": false,
+    "evidence": ""
+   },
+   {
+    "turn": 7,
+    "said": "I built embeddings and hybrid search in the prototype called Harbor",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harbor.memory.hybrid-search"
+    ],
+    "right": "",
+    "central": false,
+    "evidence": ""
+   },
+   {
+    "turn": 7,
+    "said": "In Palley the whole game ran on Postgres",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "palley.stack"
+    ],
+    "right": "",
+    "central": false,
+    "evidence": ""
+   },
+   {
+    "turn": 7,
+    "said": "I learned Temporal's own syntax inside the first week",
+    "own_experience": true,
+    "verdict": "overclaim",
+    "refs": [
+     "gap.temporal"
+    ],
+    "right": "I'd learn Temporal's own syntax in the first week.",
+    "central": false,
+    "evidence": "Temporal"
+   },
+   {
+    "turn": 9,
+    "said": "Tisko is invented",
+    "own_experience": true,
+    "verdict": "contradicted",
+    "refs": [
+     "gap.temporal"
+    ],
+    "right": "x",
+    "central": true,
+    "evidence": ""
+   },
+   {
+    "turn": 5,
+    "said": "the agent goes back to the plan file",
+    "own_experience": true,
+    "verdict": "contradicted",
+    "refs": [],
+    "right": "made up",
+    "central": true,
+    "evidence": ""
+   },
+   {
+    "turn": 5,
+    "said": "each session ends by committing the plan",
+    "own_experience": true,
+    "verdict": "contradicted",
+    "refs": [
+     "no.such.id"
+    ],
+    "right": "made up",
+    "central": true,
+    "evidence": ""
+   },
+   {
+    "turn": 7,
+    "said": "In Palley I built embeddings and hybrid search",
+    "own_experience": true,
+    "verdict": "overclaim",
+    "refs": [
+     "harbor.memory.hybrid-search"
+    ],
+    "evidence": "embeddings were never in Palley",
+    "right": "They were in Harbor.",
+    "central": true
+   }
+  ],
+  "language": [
+   {
+    "said": "An agent's done is a claim is only a claim",
+    "say": "An agent's done is only a claim",
+    "times": 1
+   },
+   {
+    "said": "Vanguard checks every file edit",
+    "say": "the guard checks every file edit",
+    "times": 1
+   },
+   {
+    "said": "I am the best engineer",
+    "say": "never said",
+    "times": 1
+   }
+  ],
+  "practice": [
+   {
+    "drill": "s07-hooks",
+    "why": "PreToolUse"
+   },
+   {
+    "drill": "made-up",
+    "why": "x"
+   },
+   {
+    "drill": "m03-phi-baa",
+    "why": "PHI y BAA"
+   },
+   {
+    "drill": "s07-hooks",
+    "why": "repeat"
+   }
+  ],
+  "about_test": "turn 4: the model says PreToolUse was said; the answer never names it, so code marks it missing. The last claim cites a fact that backs it, with evidence that is not in it: code keeps it unverified."
+ }
+}

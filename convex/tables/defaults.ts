@@ -401,6 +401,10 @@ export const TABLE_DEFAULTS = {
     seconds: 0,
     sessions: 0,
   },
+  interview_reports: {
+    id: 'uuid',
+    created_at: 'now',
+  },
 } as const satisfies Record<string, Record<string, ColumnDefault>>;
 
 /** Tables whose `updated_at` a Postgres trigger set on every UPDATE (plan 1.3). */

@@ -114,6 +114,9 @@ export interface DigestInput {
   transcripts: (Turn & { client_seq: number | null })[];
 }
 
+/** An interview mock's report as stored (src/app/api/interview/report). */
+export type InterviewReportToStore = Omit<Row<'interview_reports'>, 'id' | 'user_id' | 'created_at'>;
+
 export interface VoicePort {
   // ---- The signed-in user ----
 
@@ -140,6 +143,8 @@ export interface VoicePort {
   practiceResult(resource_id: string): Promise<Pick<VoiceSession, 'practice_result' | 'ended_at'> | null>;
   /** Store a practice's result on its session. Fails `not_found` if it is not the user's. */
   setPracticeResult(session_id: string, practice_result: unknown): Promise<void>;
+  /** Keep an interview mock's written report with its reading. Fails `not_found` if the session is not the user's. */
+  saveInterviewReport(report: InterviewReportToStore): Promise<void>;
   /** What scoring a session reads, in one round. */
   scoringInput(session_id: string, options?: { concept_id?: string }): Promise<ScoringInput>;
   /**

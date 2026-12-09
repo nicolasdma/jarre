@@ -84,6 +84,28 @@ export const voiceDailyFields = {
   sessions: v.number(),
 };
 
+/**
+ * The written report of an interview mock (POST /api/interview/report), kept so
+ * a report can be audited and run again: the reading of the call (step A after
+ * code, src/lib/interview/call-reading.ts) and the report (step D,
+ * src/lib/interview/report.ts), with the choices the report was made under.
+ * New with the Convex backend: it has no Postgres row.
+ */
+export const interviewReportsFields = {
+  id: v.string(),
+  user_id: v.string(),
+  session_id: v.string(),
+  resource_id: v.string(),
+  style: v.string(),
+  persona_id: v.string(),
+  depth: v.number(),
+  prompt_version: v.string(),
+  model: v.string(),
+  reading: v.any(),
+  report: v.any(),
+  created_at: v.string(),
+};
+
 export const voiceTables = {
   voice_sessions: defineTable(voiceSessionsFields)
     // The domain key (plan 3.3): the id every reference, URL and client state carries.
@@ -129,6 +151,11 @@ export const voiceTables = {
     .index('by_session', ['session_id'])
     // ON DELETE SET NULL from resource_sections; convex/model/content.ts
     .index('by_section', ['section_id']),
+  interview_reports: defineTable(interviewReportsFields)
+    // The domain key (plan 3.3).
+    .index('by_id_key', ['id'])
+    // convex/voice.ts saveInterviewReport (the reports of a session)
+    .index('by_session', ['session_id', 'created_at']),
   voice_daily: defineTable(voiceDailyFields)
     // src/lib/api/rate-limit.ts, src/app/api/billing/status (was a sum over voice_sessions)
     .index('by_user_day', ['user_id', 'day']),

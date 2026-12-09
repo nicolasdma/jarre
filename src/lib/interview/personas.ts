@@ -17,7 +17,8 @@
  */
 
 import { z } from 'zod';
-import { KeyTermEntrySchema, keyTermName } from '../practice/key-terms';
+import { KeyTermEntrySchema, toKeyTerm, type KeyTerm } from '../practice/key-terms';
+import { EMPTY_LEARNER, LearnerSchema, type Learner } from './learner';
 import { CodingConfigSchema } from '../coding/format';
 import { LIVE_VOICES } from '../voice/live-models';
 
@@ -81,7 +82,11 @@ export const InterviewConfigSchema = z.object({
    * questions (price, Upwork, NDA) that make no sense after a talk.
    */
   mode: z.enum(['interview', 'presentation']).default('interview'),
-  /** The situation the mock rehearses (English): the company, the role, the call. */
+  /**
+   * The situation the mock rehearses (English): the company, the role, the
+   * call. It describes the situation, not the learner: what the learner has
+   * done or not lives in `learner`.
+   */
   context: z.string().min(1).optional(),
   /**
    * The job posting as the company published it (English): role, stack,
@@ -96,11 +101,20 @@ export const InterviewConfigSchema = z.object({
   default_persona: z.string().optional(),
   personas: z.array(InterviewPersonaSchema).default([]),
   /**
-   * Names and terms the candidate must say so a native listener recognizes them.
-   * A bare string, or an object with the recognizer's sound-alikes and a
-   * respelling for the drill practice (src/lib/practice/key-terms.ts).
+   * The lesson's glossary: names and terms the candidate must say so a native
+   * listener recognizes them. A bare string, or an object with what a speech
+   * recognizer writes instead (`heard_as`) and a respelling for the drill
+   * practice (src/lib/practice/key-terms.ts). The report reads `heard_as` to
+   * tell a misheard name from a wrong answer.
    */
   key_terms: z.array(KeyTermEntrySchema).default([]),
+  /**
+   * What is true about the learner and what they have not done
+   * (src/lib/interview/learner.ts). The interviewer draws on it and the report
+   * checks claims against it; without it nothing the learner says about their
+   * own experience can be called false.
+   */
+  learner: LearnerSchema.optional(),
   /** The lesson's question bank; a curveball with a default's id overrides it. */
   questions: z.array(InterviewQuestionSchema).default([]),
   /**
@@ -171,7 +185,10 @@ export interface InterviewSetup {
   questions: InterviewQuestion[];
   /** Every curveball available (lesson first, then the defaults). */
   curveballs: InterviewQuestion[];
-  keyTerms: string[];
+  /** The glossary, with the recognizer's sound-alikes. */
+  keyTerms: KeyTerm[];
+  /** Facts and gaps of the learner; empty when the lesson has none. */
+  learner: Learner;
   /** How many curveballs this interview throws (depth and toughness). */
   curveballCount: number;
 }
@@ -473,7 +490,8 @@ export function resolveInterviewSetup(
     personas,
     questions: config.questions.filter((q) => q.kind !== 'curveball'),
     curveballs,
-    keyTerms: config.key_terms.map(keyTermName),
+    keyTerms: config.key_terms.map(toKeyTerm),
+    learner: config.learner ?? EMPTY_LEARNER,
     curveballCount: Math.min(curveballCountFor(depth, persona), presentation ? curveballs.length : Infinity),
   };
 }

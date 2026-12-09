@@ -61,6 +61,7 @@ export const ACCESS_FAMILY = {
   user_profiles: 'A',
   user_resources: 'A',
   voice_sessions: 'A',
+  interview_reports: 'A',
   xp_events: 'A',
   // B: own through the parent
   evaluation_questions: 'B',

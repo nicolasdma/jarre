@@ -1,25 +1,25 @@
 'use client';
 
 /**
- * The written closing of an interview mock (POST /api/interview/report), the
- * only feedback of the mock: the interviewer never evaluates on the call. On
- * top a short summary; then, per question, what was right, what was missing
- * against the key points and how to say it better; then the misconceptions,
- * what was not known by heart, key terms that came out wrong, recurring
- * English errors and three drills to practice next.
+ * The written closing of an interview mock (POST /api/interview/report, through
+ * useInterviewClosing), the only feedback of the mock: the interviewer never
+ * evaluates on the call. On top the summary and the total over the questions
+ * that were scored (small talk, logistics and statements never are); then, per
+ * question, what was right, the essential points missing, what would add, and
+ * how to say it better; then the claims a fact, a gap, the key or the lesson
+ * contradicts, the own-experience claims nothing backs, the technical claims
+ * that look wrong but nothing in the lesson settles, what was not known by heart, the
+ * names the recognizer misheard (never scored), recurring English errors and
+ * three drills to practice next.
  */
 
-import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import type { InterviewReport as Report, ReportTranscriptLine } from '@/lib/interview/report';
+import type { InterviewReport as Report } from '@/lib/interview/report';
 
 interface InterviewReportProps {
-  resourceId: string;
-  personaId: string;
-  depth: number;
-  /** The interview style (INTERVIEW_STYLES); the report reads its own setup from it. */
-  style: string;
-  transcript: ReportTranscriptLine[];
+  report: Report | null;
+  error: string | null;
+  onRetry: () => void;
   /** Drill titles by slug, for the practice links. */
   drillTitles: Map<string, string>;
   onPracticeDrill: (slug: string) => void;
@@ -36,40 +36,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function InterviewReport({ resourceId, personaId, depth, style, transcript, drillTitles, onPracticeDrill }: InterviewReportProps) {
-  const [report, setReport] = useState<Report | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setError(null);
-    fetch('/api/interview/report', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // Only role and text: the report route takes nothing else per line.
-      body: JSON.stringify({ resourceId, personaId, depth, style, transcript: transcript.map(({ role, text }) => ({ role, text })) }),
-    })
-      .then(async (r) => {
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data.error || 'No se pudo armar el reporte');
-        if (!cancelled) setReport(data.report as Report);
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // The transcript is final once the interview is done; re-run only on retry.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
-
+export function InterviewReport({ report, error, onRetry, drillTitles, onPracticeDrill }: InterviewReportProps) {
   if (error) {
     return (
       <div className="space-y-2 border border-j-border p-4" data-testid="interview-report">
         <p className="text-sm text-red-600">{error}</p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-[44px] font-mono text-[11px] uppercase tracking-[0.15em] text-j-accent">
+        <button type="button" onClick={onRetry} className="min-h-[44px] font-mono text-[11px] uppercase tracking-[0.15em] text-j-accent">
           Reintentar
         </button>
       </div>
@@ -83,14 +55,11 @@ export function InterviewReport({ resourceId, personaId, depth, style, transcrip
     );
   }
 
-  const total = report.questions.length ? report.questions.reduce((a, q) => a + q.score, 0) : 0;
-  const max = report.questions.length * 3;
-
   return (
     <div className="space-y-6 border border-j-border p-4" data-testid="interview-report">
       <div className="space-y-1">
         <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
-          Cierre de la entrevista{max ? ` · ${total}/${max}` : ''}
+          Cierre de la entrevista{report.max ? ` · ${report.total}/${report.max}` : ''}
         </p>
         {report.summary && <p className="text-sm leading-relaxed text-j-text">{report.summary}</p>}
       </div>
@@ -121,6 +90,18 @@ export function InterviewReport({ resourceId, personaId, depth, style, transcrip
                   <p className="text-j-text-secondary">
                     <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Faltó</span>
                     {q.missing.join(' · ')}
+                  </p>
+                )}
+                {q.order_problem && (
+                  <p className="text-j-text-secondary">
+                    <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em] text-j-text-tertiary">Orden</span>
+                    {q.order_problem}
+                  </p>
+                )}
+                {q.could_add.length > 0 && (
+                  <p className="text-xs text-j-text-tertiary">
+                    <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.12em]">Para sumar</span>
+                    {q.could_add.join(' · ')}
                   </p>
                 )}
                 {q.better && (
@@ -154,14 +135,50 @@ export function InterviewReport({ resourceId, personaId, depth, style, transcrip
         </Section>
       )}
 
-      {report.misconceptions.length > 0 && (
+      {report.claims.length > 0 && (
         <Section title="Conceptos a corregir">
           <ul className="space-y-2 text-sm">
-            {report.misconceptions.map((m, i) => (
+            {report.claims.map((c, i) => (
               <li key={i}>
-                <span className="text-j-text-secondary line-through decoration-j-text-tertiary">{m.said}</span>
-                <span className="block text-j-text">{m.right}</span>
+                <span className="text-j-text-secondary line-through decoration-j-text-tertiary">{c.said}</span>
+                <span className="block text-j-text">{c.right}</span>
+                {c.verdict === 'overclaim' && <span className="block text-xs text-j-text-tertiary">Va más lejos de lo que hiciste</span>}
               </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {report.unverified.length > 0 && (
+        <Section title="No lo pude verificar">
+          <p className="text-xs text-j-text-tertiary">Nada de lo que la lección sabe de vos lo respalda ni lo contradice: asegurate de poder sostenerlo con un caso.</p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-j-text-secondary">
+            {report.unverified.map((u, i) => (
+              <li key={i}>{u.said}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {report.to_check.length > 0 && (
+        <Section title="Revisá esto">
+          <p className="text-xs text-j-text-tertiary">Afirmaciones técnicas que parecen equivocadas pero que la lección no alcanza a confirmar. No bajan el puntaje.</p>
+          <ul className="space-y-2 text-sm">
+            {report.to_check.map((c, i) => (
+              <li key={i}>
+                <span className="text-j-text-secondary">{c.said}</span>
+                {c.right && <span className="block text-j-text">{c.right}</span>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {report.unconfirmed.length > 0 && (
+        <Section title="Esperaba que confirmaras">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-j-text-secondary">
+            {report.unconfirmed.map((u) => (
+              <li key={u.turn}>{u.said}</li>
             ))}
           </ul>
         </Section>
@@ -189,7 +206,15 @@ export function InterviewReport({ resourceId, personaId, depth, style, transcrip
           <ul className="space-y-1 text-sm">
             {report.terms.map((t, i) => (
               <li key={`t${i}`} className="text-j-text">
-                Decí claro <strong>{t.say}</strong> <span className="text-j-text-secondary">(se escuchó “{t.heard}”)</span>
+                {t.say ? (
+                  <>
+                    Decí claro <strong>{t.say}</strong> <span className="text-j-text-secondary">(se escuchó “{t.heard}”)</span>
+                  </>
+                ) : (
+                  <>
+                    No se entendió <span className="text-j-text-secondary">“{t.heard}”</span>
+                  </>
+                )}
               </li>
             ))}
             {report.language.map((l, i) => (

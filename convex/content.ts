@@ -408,8 +408,8 @@ export const copilotCatalog = userQuery({
 });
 
 /**
- * What the interview routes read from a lesson (report, coding-report,
- * turn-notes): its interview block and, when asked, its drills (by priority)
+ * What the interview routes read from a lesson (report and coding-report):
+ * its interview block and, when asked, its drills (by priority)
  * and its sections (by sort_order). Null when unreadable.
  */
 export const interview = userQuery({
@@ -430,7 +430,7 @@ export const interview = userQuery({
     return {
       interview: body?.interview ?? null,
       drills: drillRows.map((d) => ({ slug: d.slug, title: d.title, text_en: d.text_en })),
-      sections: sectionRows.map((s) => ({ section_title: s.section_title, content_markdown: s.content_markdown })),
+      sections: sectionRows.map((s) => ({ section_title: s.section_title, content_markdown: s.content_markdown, concept_id: s.concept_id })),
     };
   },
 });

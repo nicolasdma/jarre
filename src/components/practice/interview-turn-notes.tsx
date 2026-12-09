@@ -1,29 +1,30 @@
 'use client';
 
 /**
- * After a real-call interview mock: what each interviewer turn was (POST
- * /api/interview/turn-notes) and a button that downloads the call as JSON
- * (the turn notes with their times and the whole transcript;
+ * After a real-call interview mock: what each interviewer turn was (the
+ * reading of the call that the report makes, so the labels arrive with it:
+ * useInterviewClosing) and a button that downloads the call as JSON (the turn
+ * notes with their times and the whole transcript;
  * src/lib/interview/turn-notes.ts). The download works also when the labels
- * fail: the file then says why and keeps the timed transcript.
+ * fail or there is no report: the file then says why and keeps the timed
+ * transcript.
  */
 
-import { useEffect, useState } from 'react';
 import type { InterviewSetup } from '@/lib/interview/personas';
-import {
-  buildTurnNotesExport,
-  turnNotesFileName,
-  type TimedTranscriptLine,
-  type TurnKind,
-  type TurnNote,
-} from '@/lib/interview/turn-notes';
+import type { TimedTranscriptLine, TurnKind } from '@/lib/interview/call-reading';
+import { buildTurnNotesExport, turnNotesFileName, type TurnNote } from '@/lib/interview/turn-notes';
 
 interface InterviewTurnNotesProps {
   resourceId: string;
   resourceTitle: string;
   sessionId: string | null;
   setup: InterviewSetup;
-  transcript: TimedTranscriptLine[];
+  transcript: readonly TimedTranscriptLine[];
+  /** Null while the reading runs, or when there is none (`error` says why). */
+  notes: TurnNote[] | null;
+  error: string | null;
+  /** Null when no reading is coming (a call without answers has no report). */
+  onRetry: (() => void) | null;
 }
 
 const KIND_LABEL: Record<TurnKind, string> = {
@@ -35,34 +36,7 @@ const KIND_LABEL: Record<TurnKind, string> = {
   closing: 'Cierre',
 };
 
-export function InterviewTurnNotes({ resourceId, resourceTitle, sessionId, setup, transcript }: InterviewTurnNotesProps) {
-  const [notes, setNotes] = useState<TurnNote[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    setError(null);
-    fetch('/api/interview/turn-notes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resourceId, personaId: setup.persona.id, depth: setup.depth, style: setup.style, transcript }),
-    })
-      .then(async (r) => {
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data.error || 'No se pudieron etiquetar los turnos');
-        if (!cancelled) setNotes(data.notes as TurnNote[]);
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // The transcript is final once the interview is done; re-run only on retry.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
-
+export function InterviewTurnNotes({ resourceId, resourceTitle, sessionId, setup, transcript, notes, error, onRetry }: InterviewTurnNotesProps) {
   const download = () => {
     const file = buildTurnNotesExport({
       setup,
@@ -98,9 +72,11 @@ export function InterviewTurnNotes({ resourceId, resourceTitle, sessionId, setup
       {error ? (
         <div className="space-y-1 text-sm">
           <p className="text-red-600">{error}. El JSON igual trae la transcripción con sus horas.</p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-[44px] font-mono text-[11px] uppercase tracking-[0.15em] text-j-accent">
-            Reintentar
-          </button>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="min-h-[44px] font-mono text-[11px] uppercase tracking-[0.15em] text-j-accent">
+              Reintentar
+            </button>
+          )}
         </div>
       ) : !notes ? (
         <p className="text-sm text-j-text-secondary" aria-live="polite">Etiquetando cada turno…</p>

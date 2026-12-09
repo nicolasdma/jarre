@@ -24,6 +24,18 @@ describe('lesson format', () => {
     expect(lesson.phase).toBe('1');
   });
 
+  it('carries the learner facts and gaps in the interview block, and refuses them inconsistent', () => {
+    const learner = {
+      facts: [{ id: 'side.tisko', text: 'Tisko: Inngest durable workflows.', names: ['Tisko', 'Inngest'], source: 'base:side.tisko' }],
+      gaps: [{ id: 'gap.temporal', name: 'Temporal', text: 'Not yet with Temporal, but I know the pattern.' }],
+    };
+    const ok = LessonSchema.parse({ ...sample, interview: { learner, key_terms: [{ term: 'Inngest', heard_as: ['ingest'] }] } });
+    expect(ok.interview?.learner?.facts[0].names).toEqual(['Tisko', 'Inngest']);
+    expect(ok.interview?.learner?.facts[0].scope).toBe('lesson');
+    const repeated = { ...learner, gaps: [{ id: 'side.tisko', name: 'Temporal' }] };
+    expect(LessonSchema.safeParse({ ...sample, interview: { learner: repeated } }).success).toBe(false);
+  });
+
   it('rejects an mc quiz whose correct index is out of range', () => {
     const bad = structuredClone(sample) as { concepts: { quizzes: { correct: number }[] }[] };
     bad.concepts[0].quizzes[0].correct = 9;

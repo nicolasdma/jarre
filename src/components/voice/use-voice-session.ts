@@ -11,7 +11,7 @@ import {
 } from '@/lib/voice/gemini-live';
 import { canResume, handoverAsksReply, planGoAway, reconnectLayer, resumeFailed } from '@/lib/voice/reconnect-plan';
 import { postLiveEvent, type LiveEvent } from '@/lib/voice/live-events';
-import { buildLearningSession, TUTOR_PROMPT_VERSION } from '@/lib/llm/voice-tutor-session';
+import { buildLearningSession } from '@/lib/llm/voice-tutor-session';
 import { DEFAULT_LIVE_VOICE, resolveVoiceLiveModel, TURN_TAKING, type LiveVoice, type TurnTaking } from '@/lib/voice/live-models';
 import { formatMemoryForPrompt, type LearnerConceptMemory } from '@/lib/learner-memory';
 import { addMicFacts, MicActivity, type MicFacts, type MicHealth } from '@/lib/voice/mic-activity';
@@ -118,6 +118,8 @@ interface UseVoiceSessionParams {
   onSessionComplete?: () => void;
   /** Override the system instruction (used by eval sessions) */
   systemInstructionOverride?: string;
+  /** Which prompt the override is (TutorSession.promptVersion), stored in voice_sessions.client_diag. */
+  promptVersion?: string;
   /** Session type for backend tracking */
   sessionType?: 'teaching' | 'evaluation' | 'practice' | 'exploration' | 'freeform' | 'debate';
   /** Resource ID for evaluation sessions */
@@ -293,6 +295,7 @@ export function useVoiceSession({
   language,
   onSessionComplete,
   systemInstructionOverride,
+  promptVersion,
   sessionType = 'teaching',
   resourceId,
   initialMessage,
@@ -413,8 +416,8 @@ export function useVoiceSession({
   const prefetchSectionIdRef = useRef<string | null>(null);
 
   // Track params in ref so callbacks don't go stale
-  const paramsRef = useRef({ sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete });
-  paramsRef.current = { sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete };
+  const paramsRef = useRef({ sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, promptVersion, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete });
+  paramsRef.current = { sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, promptVersion, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete };
 
   const onReconnectedRef = useRef(onReconnected);
   onReconnectedRef.current = onReconnected;
@@ -1089,9 +1092,11 @@ export function useVoiceSession({
       // 2. Build system instruction (use override if provided, otherwise build from section content)
       let systemInstruction: string;
       let opener: string | undefined;
+      let promptVersion: string | undefined;
       if (sysOverride) {
         // Override already includes learner memory (injected by the caller, e.g. useUnifiedVoiceSession)
         systemInstruction = sysOverride;
+        promptVersion = paramsRef.current.promptVersion;
       } else {
         const { lessonTitle: lt, lessonSections: ls, bilingual: bi } = paramsRef.current;
         const sections = ls?.length ? ls : [{ id: secId, title: st, content: sc }];
@@ -1121,6 +1126,7 @@ export function useVoiceSession({
         setLessonMemory(lm ?? null);
         systemInstruction = session.instruction;
         opener = session.opener;
+        promptVersion = session.promptVersion;
       }
 
       // The model this session runs on: what it accepts (resume or not) is read from it.
@@ -1460,7 +1466,8 @@ export function useVoiceSession({
 
       timeline.facts.model = model;
       timeline.facts.instructionChars = systemInstruction.length;
-      timeline.facts.promptVersion = TUTOR_PROMPT_VERSION;
+      // Unknown for an override that did not say which prompt it is: nothing is written rather than a wrong version.
+      if (promptVersion) timeline.facts.promptVersion = promptVersion;
 
       // 4. Connect WebSocket
       await client.connect(token, {

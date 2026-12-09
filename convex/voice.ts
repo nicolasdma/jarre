@@ -383,6 +383,29 @@ export const setPracticeResult = userMutation({
 });
 
 /**
+ * Keep the written report of an interview mock with the reading it was made
+ * from (POST /api/interview/report). Only on a session of the signed-in user.
+ */
+export const saveInterviewReport = userMutation({
+  args: {
+    session_id: v.string(),
+    resource_id: v.string(),
+    style: v.string(),
+    persona_id: v.string(),
+    depth: v.number(),
+    prompt_version: v.string(),
+    model: v.string(),
+    reading: v.any(),
+    report: v.any(),
+  },
+  handler: async (ctx, args) => {
+    await ownsParent(ctx, 'voice_sessions', args.session_id, ctx.user);
+    const row = await ownInsert(ctx, 'interview_reports', ctx.user, args);
+    return { id: row.id };
+  },
+});
+
+/**
  * What scoring a voice session reads, in one round: the session (null if it
  * does not exist or is someone else's), its transcript in order, and either
  * the concepts its resource teaches (no `concept_id`) or one concept with the

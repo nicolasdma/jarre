@@ -1,0 +1,1019 @@
+{
+ "about": "A live run of the report on the real-call mock of 2026-12-08 (the call of real-call-misheard.json): the reading and the judgement are DeepSeek's raw answers (interview-report-2026-12-08b, 2026-12-09, 50491 tokens), and the lesson part is the subset of the real lesson they touch. Everything anonymized with the same names as real-call-misheard.json. Evidence, not a script: the tests settle these answers with today's code.",
+ "run": {
+  "at": "2026-12-09T03:09:17.222Z",
+  "prompt_version": "interview-report-2026-12-08b",
+  "tokens": 50491
+ },
+ "interview": {
+  "context": "A 30-minute round on Google Meet at Acme Care for the contract role \"Member of Technical Staff\" (posted as Full Stack Engineer), after a recruiter screen and a live coding round. This round is about how the candidate works with AI: his agent harness (project instructions, tools and MCP, skills, hooks, subagents, evals), how he verifies and reviews what agents produce, what he does not delegate, and what he has built with LLMs in production. Acme Care builds an AI-native operating system for healthcare practices and runs their back office (billing, insurance, compliance), so patient data (PHI) matters. The team uses Claude Code and Codex daily and maintains its own skills, MCP integrations and a code-review bot. Stack: Python for new services, Kotlin and Hasura on the established platform, TypeScript, React, Postgres with pgvector, Temporal, AWS. The format is not confirmed: it may be a conversation, a short screen share of his setup, or a small live task.",
+  "default_style": "real-call",
+  "key_terms": [
+   {
+    "term": "ABA",
+    "heard_as": [
+     "a b a"
+    ],
+    "say": "ei-bi-ÉI"
+   },
+   {
+    "term": "PHI",
+    "heard_as": [
+     "p h i"
+    ],
+    "say": "pi-eich-ÁI"
+   },
+   {
+    "term": "HIPAA",
+    "heard_as": [
+     "hippa",
+     "hipa",
+     "hippo"
+    ],
+    "say": "JÍ-pa"
+   },
+   {
+    "term": "BAA",
+    "heard_as": [
+     "b a a"
+    ],
+    "say": "bi-ei-ÉI"
+   },
+   {
+    "term": "Claude Code",
+    "heard_as": [
+     "cloud code",
+     "clod code"
+    ],
+    "say": "KLOD KOUD"
+   },
+   {
+    "term": "Codex",
+    "heard_as": [
+     "codecs",
+     "code ex"
+    ],
+    "say": "KÓU-deks"
+   },
+   {
+    "term": "MCP",
+    "heard_as": [
+     "m c p"
+    ],
+    "say": "em-si-PÍ"
+   },
+   {
+    "term": "harness",
+    "heard_as": [
+     "harnesses",
+     "hardness"
+    ],
+    "say": "JÁR-nes"
+   },
+   {
+    "term": "Temporal",
+    "heard_as": [],
+    "say": "TÉM-po-ral"
+   },
+   {
+    "term": "Hasura",
+    "heard_as": [
+     "ha sura",
+     "has sura"
+    ],
+    "say": "ja-SÚ-ra"
+   },
+   {
+    "term": "Kotlin",
+    "heard_as": [
+     "cotlin",
+     "cotton"
+    ],
+    "say": "KÓT-lin"
+   },
+   {
+    "term": "Dreamfield",
+    "heard_as": [
+     "double and",
+     "dub land"
+    ],
+    "say": "DÁB-land"
+   },
+   {
+    "term": "pgvector",
+    "heard_as": [
+     "pg vector",
+     "p g vector"
+    ],
+    "say": "pi-yi-VÉK-tor"
+   },
+   {
+    "term": "worktree",
+    "heard_as": [
+     "work tree",
+     "work three"
+    ],
+    "say": "UÉRK-tri"
+   },
+   {
+    "term": "Cityscape",
+    "heard_as": [
+     "per place",
+     "purr place",
+     "her place"
+    ],
+    "say": "PÉR-pleis"
+   },
+   {
+    "term": "eval",
+    "heard_as": [
+     "evil",
+     "e val",
+     "a val"
+    ],
+    "say": "i-VÁL"
+   },
+   {
+    "term": "idempotency",
+    "heard_as": [
+     "i dem potency",
+     "item potency"
+    ],
+    "say": "ai-dem-PÓU-ten-si"
+   },
+   {
+    "term": "checkout",
+    "heard_as": [
+     "check out"
+    ],
+    "say": "CHÉ-kaut"
+   }
+  ],
+  "learner": {
+   "facts": [
+    {
+     "id": "harness.blocking-hook",
+     "text": "One PreToolUse guard checks every file edit, file read, shell command and MCP tool call of his coding agents, in a single process with one command reader for all its rules. It reads a shell command the way the shell would split it (quoting, cd, git -C, bash -c, command substitution), so a git -C <folder> push that the permission patterns do not match is still denied. Its rules: push, pull requests, history rewrites and sudo are denied; a secrets file is never printed into the conversation; the agents' own configuration changes only with his yes; every tool that sends something out in his name (email, Upwork, calendar invitations, Drive sharing, Vercel changes) asks him, except a short allowlist he approved on 2026-12-04 (email only to his own addresses and Upwork messages in the rooms of active clients, both only inside his sending hours); and data that already moved to his knowledge base, where every write goes through one validated path, cannot be hand-edited, which was the first hook's only job (2026-11-18 to 2026-12-03). It fails closed: input that is not valid JSON is denied, and an error of its own asks him instead of letting the call through. 140 test cases cover it. It does not see what a script writes on its own, so a second check in the consumer's build stops if a retired file reappears.",
+     "names": [],
+     "scope": "lesson"
+    },
+    {
+     "id": "brushy.repo.data-minimization",
+     "text": "Brushy: Data minimisation was a design rule from the first plan: the backend and the model receive the sender, a subject cut to 200 characters, a snippet cut to 100, a few headers and derived fields (body length, link and image counts, whether the word unsubscribe appears), and never the full body, attachments or other recipients. With the Gmail API version he requests messages in metadata format with a fixed list of headers, so the body is never fetched at all. The audit log keeps a hash of the subject instead of the text.",
+     "names": [
+      "Brushy"
+     ],
+     "scope": "lesson"
+    },
+    {
+     "id": "floppy-atlas.process.multi-session-plans",
+     "text": "Floppy Atlas: Working rules he wrote for the AI coding agent on this project: any feature that spans more than one session gets a plan file with a 'current state' section, phases with deliverables and verification criteria; one phase at a time, and every phase must leave working code, never a broken intermediate state; a session starts by reading the active plan and ends by updating the plan and the worklog and committing with the phase in the message; the architecture doc is updated before every commit; dead code and unused assets are removed, not kept 'just in case'. Seven plans were completed this way in the repo.",
+     "names": [
+      "Floppy Atlas",
+      "Atlas",
+      "Floppy"
+     ],
+     "scope": "lesson"
+    },
+    {
+     "id": "harbor.memory.hybrid-search",
+     "text": "Harbor: Fact retrieval is a hybrid search: local embeddings with all-MiniLM-L6-v2 (transformers.js, loaded lazily), vectors stored in SQLite with the sqlite-vec extension, and a combined score of 0.7 vector similarity plus 0.3 keyword overlap; top 5, minimum similarity 0.4. If the extension or the model is not available it falls back to keyword search alone and says so at start-up. The extension loads from the npm package first, then system paths, then bundled binaries.",
+     "names": [
+      "Harbor"
+     ],
+     "scope": "lesson"
+    },
+    {
+     "id": "stack.inngest",
+     "text": "Inngest (durable workflows) · where: Tisko · depth: light (prototype) · since: 2026",
+     "names": [
+      "Inngest",
+      "Tisko"
+     ],
+     "scope": "index"
+    },
+    {
+     "id": "palley.stack",
+     "text": "Palley Park: React · Vite · Tailwind · shadcn/ui · Zustand · TanStack Query · Recharts · Supabase (Postgres, PL/pgSQL RPC, RLS, Edge Functions on Deno, Realtime, pg_cron) · Reown AppKit · wagmi v2 · viem 2 · USDT BEP-20 on BNB Smart Chain · Sepolia (staging) · reCAPTCHA Enterprise · Resend (owner).",
+     "names": [
+      "Palley Park",
+      "Palley"
+     ],
+     "scope": "index"
+    }
+   ],
+   "gaps": [
+    {
+     "id": "gap.aws",
+     "name": "AWS",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with AWS, but I know the pattern."
+    },
+    {
+     "id": "gap.terraform",
+     "name": "Terraform",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with Terraform, but I know the pattern."
+    },
+    {
+     "id": "gap.kubernetes",
+     "name": "Kubernetes",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with Kubernetes, but I know the pattern."
+    },
+    {
+     "id": "gap.nestjs",
+     "name": "NestJS",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with NestJS, but I know the pattern."
+    },
+    {
+     "id": "gap.kotlin",
+     "name": "Kotlin",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with Kotlin, but I know the pattern."
+    },
+    {
+     "id": "gap.hasura",
+     "name": "Hasura",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with Hasura, but I know the pattern."
+    },
+    {
+     "id": "gap.react-native",
+     "name": "React Native",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with React Native, but I know the pattern."
+    },
+    {
+     "id": "gap.pgvector",
+     "name": "pgvector",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with pgvector, but I know the pattern."
+    },
+    {
+     "id": "gap.shopify",
+     "name": "Shopify",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with Shopify, but I know the pattern."
+    },
+    {
+     "id": "gap.semantic-release",
+     "name": "semantic-release",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with semantic-release, but I know the pattern."
+    },
+    {
+     "id": "gap.gsap",
+     "name": "GSAP",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with GSAP, but I know the pattern."
+    },
+    {
+     "id": "gap.temporal",
+     "name": "Temporal",
+     "text": "I solved the same problem with [Y], and [proof]. Not yet with Temporal, but I know the pattern."
+    }
+   ]
+  },
+  "questions": [
+   {
+    "id": "s07-hooks",
+    "kind": "curveball",
+    "ask": "Which hook events do you use, and for what?",
+    "tests": "acme-ai-skills",
+    "key_points": [
+     "PreToolUse: the guard (deny or ask) on edits, file reads, shell commands and MCP calls; parses commands like the shell",
+     "a crashing hook fails open by default; his is set to block on failure",
+     "SessionStart: stale-data warning into the agent context; Stop: what was left uncommitted",
+     "Cityscape: a hook logs which instruction files really loaded (imports that never reached context)"
+    ],
+    "misconceptions": [
+     "saying a crashing hook blocks by default (it fails open unless onFailure is block)",
+     "claiming the guard sees what a script writes"
+    ],
+    "drill": "s07-hooks"
+   },
+   {
+    "id": "phi",
+    "kind": "core",
+    "ask": "How would you handle patient data with LLM tools and coding agents?",
+    "tests": "acme-ai-produccion",
+    "key_points": [
+     "data minimisation he already built: the model got sender, trimmed subject, a snippet and derived fields, never the body; the audit log kept a hash",
+     "his site stores errors and summaries without conversation text, through an allowlist",
+     "for PHI: vendors under a BAA, minimum necessary, synthetic data in development, no production credentials for a coding agent, no PHI in logs with a test",
+     "says plainly he has not worked under HIPAA, at the end, after the real work"
+    ],
+    "misconceptions": [
+     "claiming HIPAA experience",
+     "opening with \"I haven't worked with PHI\""
+    ],
+    "drill": "q09-phi"
+   },
+   {
+    "id": "tests-pasan",
+    "kind": "core",
+    "ask": "The agent says all the tests pass. How do you know that is true?",
+    "tests": "acme-ai-ciclo",
+    "key_points": [
+     "checks run on a clean checkout of what was committed: main once did not compile while three fronts verified their own trees",
+     "the exit code is read, never inferred from silence",
+     "green against a simulated harness, and the real robot hung: the real path runs with the real model before \"ready\"",
+     "a check that cannot fail is not measuring: a known-bad case in the same pass"
+    ],
+    "misconceptions": [
+     "a generic answer with no example from his own work",
+     "blaming the tool"
+    ],
+    "drill": "q17-tests-pasan"
+   },
+   {
+    "id": "regla-ignorada",
+    "kind": "core",
+    "ask": "An agent keeps ignoring one of your rules. What do you do? Have you written a hook?",
+    "tests": "acme-ai-reglas",
+    "key_points": [
+     "prose did not stop it: an agent force-removed a worktree against a written rule; that case is still only written",
+     "he wrote one blocking PreToolUse guard: file edits, shell commands and outside tool calls",
+     "it parses a command like the shell (git -C … push is still denied), keeps hand edits off data with one validated write path, and asks before anything goes out in his name",
+     "fails closed on invalid input; its limit: it does not see what a script writes; a second check in the build covers that"
+    ],
+    "misconceptions": [
+     "a generic answer with no example from his own work",
+     "blaming the tool"
+    ],
+    "drill": "q16-regla-ignorada"
+   },
+   {
+    "id": "stack",
+    "kind": "curveball",
+    "ask": "Our stack has pgvector, Temporal, Kotlin with Hasura, and AWS. What is your experience with those?",
+    "tests": "acme-ai-produccion",
+    "key_points": [
+     "opens with the closest real work; the gap last, once: \"not yet with pgvector, Temporal, Kotlin, Hasura or AWS\"",
+     "retrieval without vectors: an index, full notes on demand",
+     "a retry-safe Stripe webhook: signature, processed-events table, the event recorded after the update; he calls it idempotency, not a workflow engine",
+     "Python: a PDF pipeline whose tests never call a real model"
+    ],
+    "misconceptions": [
+     "claiming experience with pgvector, Temporal, Kotlin, Hasura or AWS",
+     "opening the answer with the gap"
+    ],
+    "drill": "q20-stack"
+   }
+  ]
+ },
+ "persona": "expert",
+ "drills": [
+  {
+   "slug": "q09-phi",
+   "title": "PHI con herramientas de LLM",
+   "text_en": "I'd use the rule I already apply. The model gets the minimum. / In an email tool I built, / the model never got the full message body, / only the sender, a trimmed subject / and a short snippet, / and the audit log kept a hash of the subject, not the text. / On my site, errors and conversation summaries / are stored without the conversation text, / through an allowlist of fields. / With patient data I'd keep that shape. / Only vendors that signed a B.A.A. get data, / each prompt carries the minimum, / a coding agent has no production credentials, / and a test fails if a patient field appears in a log. / I haven't worked under HIPAA, / but that's how I'd apply the same rules."
+  },
+  {
+   "slug": "q16-regla-ignorada",
+   "title": "Una regla que el agente ignora: la guardia",
+   "text_en": "I stop writing text and add a mechanism. / I had a written rule to check for uncommitted changes before deleting anything, / and an agent still force-removed a worktree, / so anything uncommitted was gone. / The rule existed, but the text didn't stop it. / That case is still only written. / The hook I did write is one guard / that runs before every edit, shell command and outside tool call. / It reads a command the way the shell splits it, / so a push hidden behind git dash C is still denied. / It also keeps hand edits off data that has one validated write path, / it asks me before anything is sent in my name, / and if it can't parse the input, it blocks."
+  },
+  {
+   "slug": "q17-tests-pasan",
+   "title": "\"Todos los tests pasan\": cómo lo comprobás",
+   "text_en": "I treat it as a claim, and I check three things. / First, the checks run on a clean checkout of what was committed, / not on the working tree. / That rule comes from a day when main didn't compile / while three agents each verified their own tree. / Second, I look at the exit code, / not at whether the output looks quiet. / And third, I use the real product. / Once I integrated several branches, / all green against a simulated harness, / and the real robot hung without an error. / So now the real path runs with the real model / before I call anything ready. / And I run each check once against a case we know is bad, / to see that it can fail."
+  },
+  {
+   "slug": "q20-stack",
+   "title": "pgvector, Temporal, Kotlin, AWS: lo que no usaste",
+   "text_en": "On my site I solved retrieval without vectors. / The instructions keep an index, / and the full notes load the first time a project comes up. / The closest I've done to durable steps is a Stripe webhook, / in a learning app of mine. / It verifies the signature, checks a table of processed events, / and records the event only after the update, / so if something fails, it gets retried. / I'd call that idempotency and not a workflow engine. / For Python, yes, I built a PDF pipeline for a client, / with tests that never call a real model. / Not yet with pgvector, Temporal, Kotlin, Hasura or AWS, / but for the first two I know the pattern."
+  },
+  {
+   "slug": "s07-hooks",
+   "title": "Tus hooks por evento: no solo bloquear",
+   "text_en": "The most important one runs before every edit, file read, shell command and outside tool call, / and it's the guard that can deny a call or ask me first. / It reads a shell command the way the shell splits it. / A hook that crashes lets the call through by default, / so mine is set to block on failure. / The others only warn. / When a session starts, one tells the agent if data in my knowledge base is stale. / When a turn that wrote to the base ends, / another one shows me what was left uncommitted. / And on Cityscape a hook logs which instruction files really loaded, / because some imports once never reached the agent."
+  }
+ ],
+ "sections": [
+  {
+   "title": "Skills y el harness",
+   "content": "(the lesson text, left out of the fixture)",
+   "concept_id": "acme-ai-skills"
+  },
+  {
+   "title": "Tu ciclo de trabajo",
+   "content": "(the lesson text, left out of the fixture)",
+   "concept_id": "acme-ai-ciclo"
+  },
+  {
+   "title": "Reglas y límites",
+   "content": "(the lesson text, left out of the fixture)",
+   "concept_id": "acme-ai-reglas"
+  },
+  {
+   "title": "Agentes en producción",
+   "content": "(the lesson text, left out of the fixture)",
+   "concept_id": "acme-ai-produccion"
+  }
+ ],
+ "transcript": [
+  {
+   "role": "model",
+   "text": "Hi there. Good to meet you. How's your day going so far?",
+   "startedAt": "2026-12-09T01:25:28.836Z"
+  },
+  {
+   "role": "user",
+   "text": "Hi, good to meet you too. My day is going well, thanks for asking. How's yours doing so far?",
+   "startedAt": "2026-12-09T01:25:38.506Z"
+  },
+  {
+   "role": "model",
+   "text": "It's going well, thank you. I'm Morgan; I'm a senior engineer here at Acme Care. Today's call is basically a chance for us to get to know each other a bit, discuss your experience with AI tooling, and talk about how you'd fit in with our stack and the work we're doing here.",
+   "startedAt": "2026-12-09T01:25:53.209Z"
+  },
+  {
+   "role": "user",
+   "text": "That sounds awesome. Thanks a lot. So, I'm going to introduce myself. I'm Sam, a full stack developer from Springfield. I have been writing code for 6 years, 5 of them shipping React and TypeScript. For 3 years I worked at a UK company that makes an animated video editor. Right now I'm the only developer on the creator platform for a US client, so I build all of it from the database to the screens. I work every day with several AI agents in parallel and the judgment of what ships stays mine. I have also built an agent myself, a 3D robot on my personal site that talks with visitors by voice about my work. So, building with agents and the setup around them is very close to how I already work.",
+   "startedAt": "2026-12-09T01:26:42.967Z"
+  },
+  {
+   "role": "model",
+   "text": "Thanks for the intro, Sam. Since you work with several AI agents in parallel, I'm curious about your verification process. When an agent suggests a change, how are you testing it before it goes to production? What does your local evaluation setup look like?",
+   "startedAt": "2026-12-09T01:26:56.943Z"
+  },
+  {
+   "role": "user",
+   "text": "Ehm, yes, sure. So this is really important. An agent's done is a claim is only a claim, so I check it before it goes anywhere. First, I test it from a clean checkout so nothing on my machine hides a problem. Then I look at the test. Uh, it changed first because an agent can weaken a test to make it pass, right? Like maybe like juniors or developers. After that, I run the real product, not only the test suite. Anything I can't undo, like spending a lot of money or sending in sending things in my name or uh I I never delegate.",
+   "startedAt": "2026-12-09T01:27:45.910Z"
+  },
+  {
+   "role": "model",
+   "text": "I appreciate that approach. Verifying that tests haven't been weakened is definitely a critical step. When you're utilizing these agents, what specific hooks or toolchains are you relying on to catch errors before they reach the testing phase?",
+   "startedAt": "2026-12-09T01:27:59.550Z"
+  },
+  {
+   "role": "user",
+   "text": "Yes, so Vanguard checks every file edit. Like file read, shell command and tool call my agents make. I read a shell command the way the shell would, so like git git push, git C push still gets denied. Pushes, pull requests, history rewrites and anything that sends in my name are denied or asked me first, right? So it fails, close, so bad input or an error ask me instead of letting the call through.",
+   "startedAt": "2026-12-09T01:28:46.706Z"
+  },
+  {
+   "role": "model",
+   "text": "That vanguard layer sounds like a solid precaution. At Acme Care, we use Claude Code and Codex daily, and we've built our own tool integrations and code-review bots to maintain control. If your vanguard layer blocks a command due to strict permissions, how are you ensuring that the agent doesn't lose track of the repository state when it tries to recover?",
+   "startedAt": "2026-12-09T01:29:06.075Z"
+  },
+  {
+   "role": "user",
+   "text": "Eh, yeah, this is important. Good question actually, because a block plan can leave the agent lost. And when the guard denies something, it tells the agent the reason, so the agent knows what happened. Then the agent goes back to the plan the plan file and keeps the keep keep keep for any work that spans more than one session. Eh, that file has a current state, sections, and one phase at a time, and every phase leaves working code. Each session starts by reading the plan the plan and ends by updating it and committing it.",
+   "startedAt": "2026-12-09T01:29:53.571Z"
+  },
+  {
+   "role": "model",
+   "text": "That cycle of updating and committing the plan sounds very robust. Given that Acme Care builds an AI-native operating system for healthcare, we deal heavily with patient data and HIPAA compliance. What's your experience working with HIPAA or similar strict privacy frameworks, and how do you ensure those security standards are maintained in your code?",
+   "startedAt": "2026-12-09T01:30:12.118Z"
+  },
+  {
+   "role": "user",
+   "text": "Yes, that's really important. In Gmail cleaner I built, the model never got the full email, for example. It only got to the sender, a short part of the subject, and a short preview. With patient data, I'd work like the same way, so the model gets the minimum and not coordination gets production credentials. I'd run all of it inside your compliance team's rules, right?",
+   "startedAt": "2026-12-09T01:30:38.734Z"
+  },
+  {
+   "role": "model",
+   "text": "That data minimization strategy is definitely the right direction for handling PHI. Looking at our broader stack, we use Postgres with pgvector, Hasura, Temporal, and AWS, several of which I noticed aren't currently on your CV. Could you share how you plan to ramp up on those new technologies if you were to join the team?",
+   "startedAt": "2026-12-09T01:30:56.864Z"
+  },
+  {
+   "role": "user",
+   "text": "Él, yes, I haven't used PG Vector, Temporal or AWS yet. So I will say how I start maybe. Postgres is where I'm strongest. So PG Vector is mostly an extension of what I know. In Bali, the whole game ran on Postgres and I built embeddings and hybrid search in the prototype called Harbor. For Temporal, I use Ingest, which is also durable workflows in a prototype called Disco. So the pattern is familiar and I learned Temporal's own syntax inside the first week. For AWS, I start with the service your team uses in a sandbox with no production access and start from there, right? So I'm actually eager to learn. AWS is one of my biggest gaps right now and I want to cover it.",
+   "startedAt": "2026-12-09T01:31:54.525Z"
+  },
+  {
+   "role": "model",
+   "text": "That ramp up plan sounds very structured. Moving forward, the team will review our discussion, and you'll receive a written report on the next steps in the process shortly. Thank you for your time today. Interview complete.",
+   "startedAt": "2026-12-09T01:31:56.886Z"
+  }
+ ],
+ "reading": {
+  "turns": [
+   {
+    "turn": 1,
+    "kind": "small_talk",
+    "topic": "greeting and how the day is going",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     1
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 2,
+    "kind": "statement_informs",
+    "topic": "introduction to the call and Morgan",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     3
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 3,
+    "kind": "question",
+    "topic": "verifying agent changes before production",
+    "asks_for": "how he tests agent changes",
+    "ask": "How do you test an agent's change before it goes to production, and what does your local evaluation setup look like?",
+    "key": {
+     "id": "tests-pasan",
+     "match": "same_topic"
+    },
+    "answer_lines": [
+     5
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 4,
+    "kind": "question",
+    "topic": "hooks and toolchains catching errors",
+    "asks_for": "which hooks catch errors early",
+    "ask": "What hooks or toolchains do you rely on to catch errors before they reach testing?",
+    "key": {
+     "id": "s07-hooks",
+     "match": "same_topic"
+    },
+    "answer_lines": [
+     7
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 5,
+    "kind": "question",
+    "topic": "agent recovering after a blocked command",
+    "asks_for": "how the agent keeps repo state after a block",
+    "ask": "When your guard blocks a command, how do you keep the agent from losing track of the repository state?",
+    "key": {
+     "id": "regla-ignorada",
+     "match": "same_topic"
+    },
+    "answer_lines": [
+     9
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 6,
+    "kind": "question",
+    "topic": "HIPAA and patient data experience",
+    "asks_for": "his experience with HIPAA-like privacy rules",
+    "ask": "What's your experience with HIPAA or similar privacy frameworks, and how do you keep those standards in your code?",
+    "key": {
+     "id": "phi",
+     "match": "same_topic"
+    },
+    "answer_lines": [
+     11
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 7,
+    "kind": "question",
+    "topic": "ramping up on pgvector Hasura Temporal AWS",
+    "asks_for": "how he would ramp up on the stack",
+    "ask": "How would you ramp up on pgvector, Hasura, Temporal and AWS?",
+    "key": {
+     "id": "stack",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     13
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 8,
+    "kind": "closing",
+    "topic": "next steps and goodbye",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [],
+    "confirmed": null
+   }
+  ],
+  "repairs": [
+   {
+    "line": 7,
+    "heard": "Vanguard checks every file edit",
+    "meant": "the guard checks every file edit",
+    "why": "glossary"
+   },
+   {
+    "line": 7,
+    "heard": "git C push",
+    "meant": "git dash C push",
+    "why": "context"
+   },
+   {
+    "line": 7,
+    "heard": "it fails, close",
+    "meant": "it fails closed",
+    "why": "context"
+   },
+   {
+    "line": 9,
+    "heard": "a block plan can leave",
+    "meant": "a blocked call can leave",
+    "why": "context"
+   },
+   {
+    "line": 9,
+    "heard": "keeps the keep keep keep",
+    "meant": "keeps the plan file",
+    "why": "context"
+   },
+   {
+    "line": 11,
+    "heard": "In Gmail cleaner I built",
+    "meant": "In an email classifier I built",
+    "why": "rehearsed"
+   },
+   {
+    "line": 11,
+    "heard": "not coordination gets production credentials",
+    "meant": "no coding agent gets production credentials",
+    "why": "rehearsed"
+   },
+   {
+    "line": 13,
+    "heard": "In Bali, the whole game",
+    "meant": "In Palley, the whole game",
+    "why": "glossary"
+   },
+   {
+    "line": 13,
+    "heard": "I use Ingest",
+    "meant": "I use Inngest",
+    "why": "glossary"
+   },
+   {
+    "line": 13,
+    "heard": "a prototype called Disco",
+    "meant": "a prototype called Dreamfield",
+    "why": "glossary"
+   }
+  ]
+ },
+ "judgement": {
+  "summary": "La ronda viene bien encaminada: tenés ejemplos propios y un criterio claro, pero en la respuesta de verificación te quedaste en el principio y no mostraste el mecanismo ni el caso malo conocido. Lo primero a arreglar es eso: contá cómo corrés los chequeos sobre lo commiteado, que mirás el código de salida y que probás el camino real con el modelo real antes de decir listo.",
+  "turns": [
+   {
+    "turn": 3,
+    "direct": true,
+    "concrete": false,
+    "essential": [
+     {
+      "point": "checks run on a clean checkout of what was committed",
+      "names": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "the exit code is read, not inferred from silence",
+      "names": [],
+      "said": false,
+      "unclear": false
+     },
+     {
+      "point": "the real path runs with the real model before ready (green against a simulated harness, the real robot hung)",
+      "names": [],
+      "said": true,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "a check that cannot fail is not measuring: a known-bad case in the same pass",
+     "main once did not compile while three fronts verified their own trees"
+    ],
+    "order_problem": null,
+    "good": "Arrancaste por el checkout limpio y nombraste el riesgo de que el agente debilite un test.",
+    "better": "An agent's done is a claim, so I check it three ways. The checks run on a clean checkout of what was committed, and I read the exit code, not the quiet output. Then I run the real product with the real model, because once branches were green against a simulated harness and the real robot hung. And I run each check once against a case I know is bad, to see it can fail."
+   },
+   {
+    "turn": 4,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "PreToolUse guard on edits, file reads, shell commands and MCP calls",
+      "names": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "parses commands like the shell (git -C … push still denied)",
+      "names": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "fails closed on bad input or its own error",
+      "names": [],
+      "said": true,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "SessionStart: stale-data warning into the agent context",
+     "Stop: what was left uncommitted",
+     "Cityscape: a hook logs which instruction files really loaded"
+    ],
+    "order_problem": null,
+    "good": "Dijiste que lee el comando como lo partiría el shell y que falla cerrado, con el ejemplo de git -C.",
+    "better": "The main one is a guard that runs before every edit, file read, shell command and MCP call, and it can deny or ask me first. It parses the command the way the shell splits it, so a push hidden behind git dash C is still denied. It fails closed: input it can't read, or an error of its own, asks me instead of letting the call through. The other hooks only warn, like a stale-data warning at session start."
+   },
+   {
+    "turn": 5,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "the guard tells the agent the reason, so it can recover",
+      "names": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "a plan file with a current-state section that the session reads at start and updates at the end",
+      "names": [],
+      "said": true,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "prose did not stop it: an agent force-removed a worktree against a written rule",
+     "the guard's limit: it does not see what a script writes, and a second check in the build covers that"
+    ],
+    "order_problem": null,
+    "good": "Contaste que la guardia devuelve el motivo y que el plan con estado actual es lo que mantiene el rumbo entre sesiones.",
+    "better": "When the guard denies a command, it returns the reason, so the agent knows what happened and doesn't guess. Then it goes back to the plan file: any work that spans more than one session has a current-state section, the session reads it at the start and updates it at the end, and every phase leaves working code. That's how it keeps the state without the blocked command."
+   },
+   {
+    "turn": 6,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "data minimisation he already built: the model got sender, trimmed subject and a snippet, never the body",
+      "names": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "for PHI: vendors under a BAA, minimum necessary, no production credentials for a coding agent",
+      "names": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "says plainly he has not worked under HIPAA, at the end",
+      "names": [],
+      "said": false,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "the audit log kept a hash of the subject",
+     "his site stores errors and summaries without conversation text, through an allowlist",
+     "no PHI in logs, with a test"
+    ],
+    "order_problem": null,
+    "good": "Arrancaste por el trabajo real de minimización y no por el hueco.",
+    "better": "I'd apply the rule I already use: the model gets the minimum. In an email tool I built, the model never got the body, only the sender, a trimmed subject and a short snippet, and the audit log kept a hash of the subject. With patient data I'd keep that shape: only vendors under a B.A.A., minimum necessary, no production credentials on a coding agent, and a test that fails if a patient field shows up in a log. I haven't worked under HIPAA, but that's how I'd apply the same rules."
+   },
+   {
+    "turn": 7,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "opens with the closest real work",
+      "names": [],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "the gap last, once: not yet with pgvector, Temporal, Kotlin, Hasura or AWS",
+      "names": [],
+      "said": false,
+      "unclear": false
+     },
+     {
+      "point": "retrieval without vectors: an index, full notes on demand",
+      "names": [],
+      "said": false,
+      "unclear": false
+     },
+     {
+      "point": "a retry-safe Stripe webhook: signature, processed-events table, the event recorded after the update; he calls it idempotency, not a workflow engine",
+      "names": [],
+      "said": false,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "Python: a PDF pipeline whose tests never call a real model"
+    ],
+    "order_problem": "Abriste con el hueco (no usé pgvector, Temporal ni AWS) en vez de arrancar por el trabajo real más cercano.",
+    "good": "Dijiste el hueco con claridad y sin maquillarlo.",
+    "better": "On my site I solved retrieval without vectors: the instructions keep an index and the full notes load on demand. The closest I've done to durable steps is a Stripe webhook that verifies the signature, checks a table of processed events and records the event after the update, so a failure gets retried. I'd call that idempotency, not a workflow engine. Not yet with pgvector, Temporal, Kotlin, Hasura or AWS, but for the first two I know the pattern."
+   }
+  ],
+  "claims": [
+   {
+    "turn": 3,
+    "said": "I test it from a clean checkout so nothing on my machine hides a problem",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harness.verification"
+    ],
+    "central": true
+   },
+   {
+    "turn": 3,
+    "said": "I look at the test it changed first because an agent can weaken a test to make it pass",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harness.verification"
+    ],
+    "central": true
+   },
+   {
+    "turn": 3,
+    "said": "I run the real product, not only the test suite",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harness.verification"
+    ],
+    "central": true
+   },
+   {
+    "turn": 4,
+    "said": "the guard checks every file edit, file read, shell command and tool call my agents make",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harness.blocking-hook"
+    ],
+    "central": true
+   },
+   {
+    "turn": 4,
+    "said": "I read a shell command the way the shell would, so git C push still gets denied",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harness.blocking-hook"
+    ],
+    "central": true
+   },
+   {
+    "turn": 4,
+    "said": "it fails closed, so bad input or an error ask me instead of letting the call through",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harness.blocking-hook"
+    ],
+    "central": true
+   },
+   {
+    "turn": 5,
+    "said": "when the guard denies something, it tells the agent the reason",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harness.blocking-hook"
+    ],
+    "central": true
+   },
+   {
+    "turn": 5,
+    "said": "the plan file has a current state, sections, and one phase at a time, and every phase leaves working code",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "floppy-atlas.process.multi-session-plans"
+    ],
+    "central": true
+   },
+   {
+    "turn": 6,
+    "said": "In Gmail cleaner I built, the model never got the full email, only the sender, a short part of the subject, and a short preview",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "brushy.repo.data-minimization"
+    ],
+    "central": true
+   },
+   {
+    "turn": 6,
+    "said": "With patient data, I'd work the same way, so the model gets the minimum and no coding agent gets production credentials",
+    "own_experience": false,
+    "verdict": "unverified",
+    "refs": [],
+    "central": false
+   },
+   {
+    "turn": 7,
+    "said": "I haven't used PG Vector, Temporal or AWS yet",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "gap.pgvector",
+     "gap.temporal",
+     "gap.aws"
+    ],
+    "central": true
+   },
+   {
+    "turn": 7,
+    "said": "In Palley, the whole game ran on Postgres",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "palley.stack"
+    ],
+    "central": false
+   },
+   {
+    "turn": 7,
+    "said": "I built embeddings and hybrid search in the prototype called Harbor",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "harbor.memory.hybrid-search"
+    ],
+    "central": false
+   },
+   {
+    "turn": 7,
+    "said": "For Temporal, I use Inngest, which is also durable workflows in a prototype called Disco",
+    "own_experience": true,
+    "verdict": "unverified",
+    "refs": [
+     "stack.inngest"
+    ],
+    "central": false
+   },
+   {
+    "turn": 7,
+    "said": "I learned Temporal's own syntax inside the first week",
+    "own_experience": true,
+    "verdict": "overclaim",
+    "refs": [
+     "gap.temporal"
+    ],
+    "evidence": "Not yet with Temporal, but I know the pattern",
+    "right": "He has not used Temporal; he knows the pattern from Inngest and would learn the syntax on the job.",
+    "central": false
+   }
+  ],
+  "language": [
+   {
+    "said": "An agent's done is a claim is only a claim",
+    "say": "An agent saying it's done is only a claim",
+    "times": 1
+   },
+   {
+    "said": "I read a shell command the way the shell would, so like git git push, git C push still gets denied",
+    "say": "so a git dash C push is still denied",
+    "times": 1
+   },
+   {
+    "said": "it fails, close",
+    "say": "it fails closed",
+    "times": 1
+   },
+   {
+    "said": "a block plan can leave the agent lost",
+    "say": "a blocked command can leave the agent lost",
+    "times": 1
+   },
+   {
+    "said": "I'd work like the same way",
+    "say": "I'd work the same way",
+    "times": 1
+   }
+  ],
+  "practice": [
+   {
+    "drill": "q17-tests-pasan",
+    "why": "La respuesta de verificación quedó en el principio: falta el código de salida, el caso malo conocido y el incidente del robot real."
+   },
+   {
+    "drill": "q20-stack",
+    "why": "Abriste con el hueco y sumaste un overclaim sobre Temporal; el hueco va al final y una sola vez."
+   },
+   {
+    "drill": "q09-phi",
+    "why": "Faltó decir en una línea que no trabajaste bajo HIPAA, después del trabajo real de minimización."
+   }
+  ]
+ }
+}

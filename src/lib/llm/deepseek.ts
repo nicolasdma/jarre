@@ -8,7 +8,8 @@
 import { z } from 'zod';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/v1/chat/completions';
-const DEFAULT_MODEL = 'deepseek-chat'; // DeepSeek V3
+/** The model every DeepSeek call uses (DeepSeek V3); stored with what it produced. */
+export const DEEPSEEK_MODEL = 'deepseek-chat';
 
 export interface DeepSeekMessage {
   role: 'system' | 'user' | 'assistant';
@@ -51,7 +52,7 @@ export async function callDeepSeek(params: {
   }
 
   const body = {
-    model: DEFAULT_MODEL,
+    model: DEEPSEEK_MODEL,
     messages,
     temperature,
     max_tokens: maxTokens,

@@ -155,10 +155,13 @@ export const TOKEN_BUDGETS = {
   REVIEW_FALLBACK: 300,
   QUIZ_JUSTIFY: 400,
   EXPLORATION_SUMMARY: 2000,
-  /** Per question: what was right, what was missing and how to say it better, up to 13 questions. */
-  INTERVIEW_REPORT: 5000,
-  /** Real-call turn notes: kind, topic and what it asks for, per interviewer turn (about 40 tokens each, up to ~100 turns). */
-  INTERVIEW_TURN_NOTES: 4000,
+  /**
+   * Interview report, step A (src/lib/interview/call-reading.ts): per interviewer turn its kind, topic,
+   * question, key and answer lines (about 70 tokens each, up to ~100 turns), plus the recognition repairs.
+   */
+  INTERVIEW_READING: 8000,
+  /** Interview report, step C (src/lib/interview/report.ts): per scored question its judgement, plus claims, language, practice. */
+  INTERVIEW_REPORT: 6000,
   /** Coding mock scorecard: six dimensions (complexity on its own) with quotes, moments, notes, next drills. */
   CODING_REPORT: 5000,
   RECALL_EVAL: 400,

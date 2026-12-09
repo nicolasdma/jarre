@@ -55,11 +55,6 @@ export function toKeyTerm(entry: KeyTermEntry): KeyTerm {
   };
 }
 
-/** The term's name, for prompts that only need the words. */
-export function keyTermName(entry: KeyTermEntry): string {
-  return typeof entry === 'string' ? entry : entry.term;
-}
-
 /** Key terms out of a lesson's stored `interview` block; anything invalid is skipped. */
 export function keyTermsFromInterview(raw: unknown): KeyTerm[] {
   if (!raw || typeof raw !== 'object') return [];

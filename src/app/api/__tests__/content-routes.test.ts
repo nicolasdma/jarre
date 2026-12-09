@@ -28,7 +28,6 @@ const { GET: template } = await import('../curriculum/template/route');
 const { POST: copilot } = await import('../curriculum/copilot/route');
 const { POST: interviewReport } = await import('../interview/report/route');
 const { POST: codingReport } = await import('../interview/coding-report/route');
-const { POST: turnNotes } = await import('../interview/turn-notes/route');
 const { POST: recallEval } = await import('../practice/recall-eval/route');
 
 function post(body: unknown): Request {
@@ -135,7 +134,7 @@ describe('the interview and practice routes', () => {
 
   it('report reads the interview with drills and sections, and refuses a lesson it cannot read', async () => {
     const asked = unreadable();
-    const response = await interviewReport(post({ resourceId: 'r1', transcript }));
+    const response = await interviewReport(post({ resourceId: 'r1', sessionId: 's1', transcript }));
     expect(response.status).toBe(400);
     expect(asked).toEqual([['r1', { drills: true, sections: true }]]);
   });
@@ -162,16 +161,6 @@ describe('the interview and practice routes', () => {
     );
     expect(response.status).toBe(400);
     expect(asked).toEqual([['r1', { drills: true }]]);
-  });
-
-  it('turn-notes reads only the interview block', async () => {
-    const asked = unreadable();
-    const at = '2026-12-07T10:00:00.000Z';
-    const response = await turnNotes(
-      post({ resourceId: 'r1', transcript: transcript.map((l) => ({ ...l, startedAt: at, endedAt: at })) }),
-    );
-    expect(response.status).toBe(400);
-    expect(asked).toEqual([['r1', {}]]);
   });
 
   it('recall-eval reads the one drill, and refuses a drill it cannot read', async () => {

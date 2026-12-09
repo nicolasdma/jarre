@@ -105,7 +105,7 @@ export type StudyPhase = Row<'resources'>['phase'];
 export interface InterviewLesson {
   interview: unknown;
   drills: Pick<Row<'lesson_drills'>, 'slug' | 'title' | 'text_en'>[];
-  sections: Pick<Row<'resource_sections'>, 'section_title' | 'content_markdown'>[];
+  sections: Pick<Row<'resource_sections'>, 'section_title' | 'content_markdown' | 'concept_id'>[];
 }
 
 export interface RecallDrill {

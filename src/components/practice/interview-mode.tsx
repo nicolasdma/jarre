@@ -10,8 +10,8 @@
  * say it better.
  *
  * The real-call style runs the call as a real one, from the job alone, and
- * after it the interviewer's turns are labeled and downloadable as JSON
- * (InterviewTurnNotes).
+ * after it the interviewer's turns are labeled (by the same reading of the call
+ * that makes the report) and downloadable as JSON (InterviewTurnNotes).
  *
  * Styles and personas are data (src/lib/interview/personas.ts + the lesson's
  * `interview` block); the prompt is buildInterviewSession.
@@ -34,6 +34,7 @@ import { hasAnswers } from '@/lib/interview/report';
 import type { TutorLesson } from '@/lib/llm/voice-tutor-session';
 import { InterviewReport } from './interview-report';
 import { InterviewTurnNotes } from './interview-turn-notes';
+import { useInterviewClosing } from './use-interview-closing';
 
 interface InterviewModeProps {
   resourceId: string;
@@ -80,10 +81,18 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     () => new Map((lesson.drills ?? []).filter((d) => d.slug).map((d) => [d.slug as string, d.title])),
     [lesson.drills],
   );
-  /** Bumped on every start, so each interview gets its own report. */
-  const [round, setRound] = useState(0);
   const showReport = session.state === 'done' && hasAnswers(session.transcript);
   const showTurnNotes = realCall && session.state === 'done' && session.transcript.some((l) => l.role === 'model' && l.text.trim());
+  // One reading of the call gives the report and the turn labels.
+  const closing = useInterviewClosing({
+    enabled: showReport,
+    resourceId,
+    sessionId: session.sessionId,
+    personaId: setup.persona.id,
+    depth: setup.depth,
+    style: setup.style,
+    transcript: session.transcript,
+  });
 
   const live = session.state === 'loading' || session.state === 'connecting' || session.state === 'active';
   const transcriptEnd = useRef<HTMLDivElement>(null);
@@ -203,10 +212,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
         ) : (
           <button
             type="button"
-            onClick={() => {
-              setRound((n) => n + 1);
-              void session.start();
-            }}
+            onClick={() => void session.start()}
             className="min-h-[44px] bg-j-accent px-4 font-mono text-[11px] uppercase tracking-[0.15em] text-j-text-on-accent"
           >
             {presentation
@@ -227,12 +233,9 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
 
       {showReport && (
         <InterviewReport
-          key={round}
-          resourceId={resourceId}
-          personaId={setup.persona.id}
-          depth={setup.depth}
-          style={setup.style}
-          transcript={session.transcript}
+          report={closing.report}
+          error={closing.error}
+          onRetry={closing.retry}
           drillTitles={drillTitles}
           onPracticeDrill={onPracticeDrill}
         />
@@ -240,12 +243,14 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
 
       {showTurnNotes && (
         <InterviewTurnNotes
-          key={`notes-${round}`}
           resourceId={resourceId}
           resourceTitle={resourceTitle}
           sessionId={session.sessionId}
           setup={setup}
           transcript={session.transcript}
+          notes={closing.notes}
+          error={showReport ? closing.error : 'Sin respuestas no hay lectura de la llamada'}
+          onRetry={showReport ? closing.retry : null}
         />
       )}
 

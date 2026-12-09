@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildInterviewSession, buildLearningSession, lessonForPrompt } from '../voice-tutor-session';
+import { buildInterviewSession, buildLearningSession, INTERVIEW_PROMPT_VERSION, lessonForPrompt, TUTOR_PROMPT_VERSION } from '../voice-tutor-session';
 import { resolveInterviewSetup } from '../../interview/personas';
 
 const lesson = {
-  title: 'Brivel call',
+  title: 'Acme call',
   sections: [
     { title: 'RLS', content: 'RLS is evaluated on every query.' },
     { title: 'Signed URLs', content: 'Links expire after 120 seconds.' },
@@ -89,7 +89,7 @@ describe('interview session', () => {
   });
 
   const bank = {
-    key_terms: ['Valley of Guardians', 'row-level security'],
+    key_terms: ['Palley Park', 'row-level security'],
     personas: [
       { id: 'tough', name: 'Nat', label: 'Nat', blurb: 'b', role: 'the founder', tone: 'brisk', focus: 'f', pushback: 'p', technical: 'medium', toughness: 'tough' },
     ],
@@ -280,14 +280,14 @@ describe('real-call interview', () => {
   const job = {
     context: 'A first call with a recruiter at Talvero, a staffing company, for its client Pocketlark Games.',
     posting: '## Senior HTML5 Game Developer\nPhaser, PixiJS, Node.js, Redis. B2B, USD 4,500 to 6,000 a month.',
-    key_terms: ['Brivel'],
+    key_terms: ['Pocketlark'],
     questions: [
       { id: 'links', kind: 'core', ask: 'How long does a link live?', tests: 'signed-urls', key_points: ['each link expires 120 seconds after it is signed'] },
       { id: 'cb-own', kind: 'curveball', ask: 'Refunds and chargebacks?', tests: 'ledger', key_points: ['reversing ledger entries'] },
     ],
   };
 
-  it('sees only the job and the persona: no lesson, drills, answer key, curveballs or key terms', () => {
+  it('sees only the job, the persona and the names the call may carry: no lesson, drills, answer key, curveballs or facts', () => {
     const setup = resolveInterviewSetup(job, { style: 'real-call', depth: 2 });
     const { instruction, language, opener } = buildInterviewSession({ lesson, setup, random: () => 0 });
     expect(language).toBe('en');
@@ -302,12 +302,42 @@ describe('real-call interview', () => {
       ...lesson.drills.map((d) => d.title),
       'each link expires 120 seconds',
       'How long does a link live?',
-      'Brivel',
       ...setup.curveballs.map((q) => q.ask),
     ]) {
       expect(instruction).not.toContain(prepared);
     }
     expect(instruction).not.toMatch(/prepared answer|answer key|curveball/i);
+    // The glossary is what is left of "skimmed the CV": names, nothing behind them.
+    expect(instruction).toContain('# Names you may hear on this call\n');
+    expect(instruction).toContain('Pocketlark');
+  });
+
+  it('gives the real call the names of the learner facts, never the facts themselves nor the gaps', () => {
+    const learner = {
+      facts: [
+        { id: 'side.tisko', text: 'Tisko: Inngest functions orchestrate durable workflows.', names: ['Tisko', 'Inngest'] },
+        { id: 'stack.harbor', text: 'Embeddings · where: Harbor', names: ['Embeddings', 'Harbor'], scope: 'index' },
+      ],
+      gaps: [{ id: 'gap.temporal', name: 'Temporal' }],
+    };
+    const real = buildInterviewSession({ lesson, setup: resolveInterviewSetup({ ...job, learner }, { style: 'real-call' }) }).instruction;
+    expect(real).toContain('Pocketlark; Tisko; Inngest; Embeddings; Harbor\n');
+    expect(real).not.toContain('Temporal');
+    expect(real).not.toContain('orchestrate durable workflows');
+    expect(real).not.toContain('side.tisko');
+    const guided = buildInterviewSession({ lesson, setup: resolveInterviewSetup({ ...job, learner }, { style: 'guided' }), random: () => 0 }).instruction;
+    expect(guided).toContain('# What the candidate can truthfully draw on');
+    expect(guided).toContain('- [side.tisko] Tisko: Inngest functions orchestrate durable workflows.');
+    expect(guided).toContain('- [gap.temporal] Temporal');
+    expect(guided).toContain('it is not false for not being here');
+    // The general index stays with the report: the live instruction carries only the lesson's facts.
+    expect(guided).not.toContain('stack.harbor');
+  });
+
+  it('names its prompt version by style, never the learning tutor\'s', () => {
+    expect(buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'real-call' }) }).promptVersion).toBe(`${INTERVIEW_PROMPT_VERSION}/real-call`);
+    expect(buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'guided' }) }).promptVersion).toBe(`${INTERVIEW_PROMPT_VERSION}/guided`);
+    expect(INTERVIEW_PROMPT_VERSION).not.toBe(TUTOR_PROMPT_VERSION);
   });
 
   it('describes a real call: small talk, long turns, statements that expect a yes or only inform, money and process, unprepared and stack questions', () => {

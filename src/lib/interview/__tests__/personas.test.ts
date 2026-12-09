@@ -71,7 +71,7 @@ describe('interview personas', () => {
     });
     expect(setup.questions.map((q) => q.id)).toEqual(['links', 'plan']);
     expect(setup.questions[0].misconceptions).toEqual([]);
-    expect(setup.keyTerms).toEqual(['row-level security']);
+    expect(setup.keyTerms.map((t) => t.term)).toEqual(['row-level security']);
     expect(setup.curveballs.filter((q) => q.id === 'cb-rate')).toHaveLength(1);
     expect(setup.curveballs.find((q) => q.id === 'cb-rate')?.ask).toBe('Why that price?');
     expect(setup.curveballs).toHaveLength(DEFAULT_CURVEBALLS.length + 1);
@@ -123,5 +123,10 @@ describe('interview styles', () => {
       expect(INTERVIEW_DEPTHS[depth].callBlurb.length).toBeGreaterThan(10);
       expect(INTERVIEW_DEPTHS[depth].call).not.toMatch(/"/);
     }
+  });
+
+  it('keeps the glossary whole: the recognizer sound-alikes reach the report', () => {
+    const setup = resolveInterviewSetup({ key_terms: ['Acme', { term: 'pgvector', heard_as: ['pg vector'], say: 'pi-yi-VÉK-tor' }] });
+    expect(setup.keyTerms.map((t) => [t.term, t.heardAs])).toEqual([['Acme', []], ['pgvector', ['pg vector']]]);
   });
 });

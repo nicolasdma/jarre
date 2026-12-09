@@ -27,6 +27,9 @@ import type { TutorSession } from '@/lib/llm/voice-tutor-session';
 import { DEFAULT_INTERVIEWER_STYLE, interviewerStyleSection, type InterviewerStyleId } from './interviewer-styles';
 import { DEFAULT_STATEMENT_PLACE, statementPlaceNote, type StatementPlace } from './statement-place';
 
+/** Which coding-mock prompt a session ran with, stored in voice_sessions.client_diag. */
+export const CODING_MOCK_PROMPT_VERSION = 'coding-mock-2026-12-08';
+
 export interface CodingMockParams {
   config: CodingConfig;
   problem: CodingProblem;
@@ -149,5 +152,5 @@ The candidate will say they are ready. Open as in step 1: greet them as ${name},
 
 RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.`;
 
-  return { instruction, opener: "Hi, I'm ready.", language: 'en' };
+  return { instruction, promptVersion: CODING_MOCK_PROMPT_VERSION, opener: "Hi, I'm ready.", language: 'en' };
 }

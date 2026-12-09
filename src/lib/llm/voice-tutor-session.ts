@@ -32,6 +32,7 @@ import {
   type InterviewQuestion,
   type InterviewSetup,
 } from '@/lib/interview/personas';
+import { callVocabulary, learnerForPrompt, vocabularyForPrompt } from '@/lib/interview/learner';
 
 export interface TutorLesson {
   title: string;
@@ -43,8 +44,17 @@ export interface TutorLesson {
 /** Which learning prompt a session ran with, stored in voice_sessions.client_diag. */
 export const TUTOR_PROMPT_VERSION = 'learning-2026-11-19-lesson-tools-2';
 
+/**
+ * Which interview prompt a session ran with (guided, real call or
+ * presentation, after the slash), stored in voice_sessions.client_diag. Until
+ * 2026-12-08 every session wrote the learning tutor's version.
+ */
+export const INTERVIEW_PROMPT_VERSION = 'interview-2026-12-08b-learner';
+
 export interface TutorSession {
   instruction: string;
+  /** Which prompt this is, stored with the session (voice_sessions.client_diag). */
+  promptVersion: string;
   /** First user turn, sent as text right after connecting. */
   opener: string;
   /** Language the tutor speaks. */
@@ -251,6 +261,7 @@ ${LANGUAGE_ANCHOR[twoLanguages ? 'es-en' : lang]}`;
 
   return {
     instruction,
+    promptVersion: TUTOR_PROMPT_VERSION,
     opener: lang === 'es' ? 'Ya leí la lección. Preguntame.' : 'I read the lesson. Quiz me.',
     language: lang,
   };
@@ -313,6 +324,8 @@ export function buildInterviewSession(params: InterviewSessionParams): TutorSess
   const curveballs = pickCurveballs(setup.curveballs, setup.curveballCount, lessonCurveballIds, random);
   const bank = setup.questions.map((q) => questionForPrompt(q, drillText)).join('\n');
   const mustKnow = setup.questions.filter((q) => q.kind === 'must_know');
+  // The lesson's facts and the gaps; the general index stays with the report (it would make every turn longer).
+  const learner = learnerForPrompt(setup.learner, { scope: 'lesson' });
   const totalQuestions = depthRule.questions + (tough ? 1 : 0);
 
   const instruction = `# Who you are
@@ -326,7 +339,7 @@ Depth: ${depthRule.rule}${tough ? `\n${TOUGH_RULE}` : ''}
 
 # What the candidate studied (the reference for every answer)
 ${lessonForPrompt(lesson, 0)}
-${drills ? `\n# The answers the candidate prepared\nUse them to choose questions and to judge content, silently. Ask in your own words, as ${persona.name} would, in the order that fits your focus. Never read a prepared answer aloud.\n${drills}\n` : ''}${bank ? `\n# The answer key: what a complete answer to each main question says\nJudge every answer against this, point by point, in silence: it decides your next question, and you never say the result.\n${bank}\n` : ''}${curveballs.length ? `\n# Curveballs for this interview\nThrow these ${curveballs.length}, in your own words, where they fit naturally: spread through the interview, never as the first question, never two in a row. The candidate has not prepared them; judge them silently by these points:\n${curveballs.map((q) => questionForPrompt(q, drillText)).join('\n')}\n` : ''}
+${learner ? `\n# What the candidate can truthfully draw on\nThis is what is true about the candidate, and what they have not done. When they tell experience that is not in this list, ask about it as a person would ("when was that, and where?"); it is not false for not being here. When they claim in the past tense something listed as not done, ask for the concrete case. Never say any of this out loud as a verdict.\n${learner}\n` : ''}${drills ? `\n# The answers the candidate prepared\nUse them to choose questions and to judge content, silently. Ask in your own words, as ${persona.name} would, in the order that fits your focus. Never read a prepared answer aloud.\n${drills}\n` : ''}${bank ? `\n# The answer key: what a complete answer to each main question says\nJudge every answer against this, point by point, in silence: it decides your next question, and you never say the result.\n${bank}\n` : ''}${curveballs.length ? `\n# Curveballs for this interview\nThrow these ${curveballs.length}, in your own words, where they fit naturally: spread through the interview, never as the first question, never two in a row. The candidate has not prepared them; judge them silently by these points:\n${curveballs.map((q) => questionForPrompt(q, drillText)).join('\n')}\n` : ''}
 # How the interview opens (the first minute, as ${persona.name})
 Open the call the way ${persona.name} would, never with a cold hard question. In order:
 1. Greet them as ${persona.name}, in your tone${tough ? ': short and dry, no small talk' : persona.technical === 'low' ? ': warm, a word of rapport' : ''}.
@@ -358,6 +371,7 @@ RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.`;
 
   return {
     instruction,
+    promptVersion: `${INTERVIEW_PROMPT_VERSION}/guided`,
     opener: "Hi, I'm ready.",
     language: 'en',
   };
@@ -394,15 +408,25 @@ const REAL_CALL_COVERS: Record<'low' | 'medium' | 'high', string> = {
  * short question per turn, chosen from the prepared answers in its prompt, so
  * almost everything it asks has a prepared answer.
  *
- * This prompt carries only the job (the lesson's `context` and `posting`) and
- * the persona: no lesson sections, no drills, no answer key, no curveballs, no
- * key terms (all of them come from what the candidate prepared). It describes
+ * This prompt carries only the job (the lesson's `context` and `posting`), the
+ * persona and, as what is left of "skimmed the CV", the names the call may
+ * carry (callVocabulary: the glossary and the names in the learner's facts;
+ * the gaps stay out, since what the candidate has not used is not on the CV),
+ * with no fact behind them: no lesson sections, no drills, no answer key, no
+ * curveballs. The names let the model, which hears the audio, take a project
+ * name or "the guard" for what they are (on 2026-12-08 it repeated the
+ * recognizer's "Vanguard"). It describes
  * the manner of the call and has no sentence for the model to say, except the
  * end phrase the session listens for.
  */
 function buildRealCallSession(setup: InterviewSetup): TutorSession {
   const { persona, depth, context, posting } = setup;
   const tough = persona.toughness === 'tough';
+  const names = vocabularyForPrompt(
+    callVocabulary(setup)
+      .filter((v) => v.from !== 'gap')
+      .map((v) => ({ ...v, heardAs: [] })),
+  );
   const job = [
     context ? `# The situation\n${context}` : '',
     posting ? `# The job posting, as the company published it\n${posting}` : '',
@@ -417,7 +441,7 @@ This is the call itself, the way it happens at a real company, not a quiz and no
 ${job || '# The job\nA developer role at a company you work for. Decide its details at the start of the call and keep them the same until the end.'}
 
 # What you know
-You know the company, the client, the team, the role, the process and the offer as described above, the way someone who works there knows them. When the call needs a detail that is not written here and a person in your role would know it, decide it plausibly and keep it the same for the rest of the call. You have skimmed the candidate's CV, but you know about them only what they tell you on this call, so you ask.
+You know the company, the client, the team, the role, the process and the offer as described above, the way someone who works there knows them. When the call needs a detail that is not written here and a person in your role would know it, decide it plausibly and keep it the same for the rest of the call. You have skimmed the candidate's CV, but you know about them only what they tell you on this call, so you ask.${names ? `\n\n# Names you may hear on this call\nProjects, products and tools from the candidate's CV and from the job, as they are written: when a word you hear sounds like one of these, it is that name. You never bring them up first.\n${names}` : ''}
 
 # What ${persona.name} cares about
 Focus: ${persona.focus}.
@@ -448,6 +472,7 @@ RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.`;
 
   return {
     instruction,
+    promptVersion: `${INTERVIEW_PROMPT_VERSION}/real-call`,
     opener: 'Hi!',
     language: 'en',
   };
@@ -522,6 +547,7 @@ RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.`;
 
   return {
     instruction,
+    promptVersion: `${INTERVIEW_PROMPT_VERSION}/presentation`,
     opener: "Hi, I'm ready to present.",
     language: 'en',
   };

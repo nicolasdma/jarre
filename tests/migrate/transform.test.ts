@@ -17,11 +17,12 @@ describe('the table lists', () => {
     }
   });
 
-  it('give every imported table a key in convex/migrate.ts, and every schema table but pipeline_stage_outputs is imported', () => {
+  it('give every imported table a key in convex/migrate.ts, and every schema table with a Postgres source is imported', () => {
     for (const table of IMPORT_ORDER) expect(MIGRATION_KEYS[table], table).toBeDefined();
     const notImported = schemaTableNames().filter((t) => !(IMPORT_ORDER as readonly string[]).includes(t));
-    // lesson_audio is written by the file step; stage outputs are not migrated (decision 3).
-    expect(notImported.sort()).toEqual(['lesson_audio', 'pipeline_stage_outputs']);
+    // lesson_audio is written by the file step; stage outputs are not migrated (decision 3);
+    // interview_reports was born in Convex (2026-12-08) and has no Postgres rows.
+    expect(notImported.sort()).toEqual(['interview_reports', 'lesson_audio', 'pipeline_stage_outputs']);
   });
 });
 
