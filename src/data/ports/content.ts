@@ -60,7 +60,8 @@ export type LessonDrill = Pick<
 export interface Lesson {
   /** Bumped by every content write of this lesson (plan 3.6.5). */
   version: number;
-  resource: Pick<Row<'resources'>, 'title' | 'type' | 'url'> & { interview: unknown };
+  /** `activate`: the lesson's summary and section blurbs (lesson-overview.ts). Absent from a backend older than this field. */
+  resource: Pick<Row<'resources'>, 'title' | 'type' | 'url'> & { interview: unknown; activate?: unknown };
   sections: LessonSection[];
   concepts: LessonConceptLink[];
   /** Active ones only, by sort_order. */

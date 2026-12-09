@@ -37,6 +37,7 @@ import type { LearnProgress } from '@/lib/learn-progress';
 import type { InlineQuiz, VideoSegment } from '@/types';
 import { toPracticeDrills } from '@/lib/lessons/drills';
 import { loadLessonContent } from '@/lib/lessons/lesson-content';
+import { parseLessonOverview } from '@/lib/lessons/lesson-overview';
 
 interface PageProps {
   params: Promise<{ resourceId: string }>;
@@ -212,6 +213,7 @@ export default async function LearnPage({ params }: PageProps) {
         resourceUrl={resource.url}
         sections={flowSections}
         activateComponent={renderContent?.()}
+        overview={parseLessonOverview(resource.activate)}
         playgroundHref={practical?.href}
         playgroundLabel={practical?.label}
         practice={practice}

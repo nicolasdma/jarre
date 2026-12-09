@@ -189,7 +189,14 @@ export const lesson = userQuery({
     ]);
     return {
       version: resource.content_version,
-      resource: { title: resource.title, type: resource.type, url: resource.url, interview: body?.interview ?? null },
+      resource: {
+        title: resource.title,
+        type: resource.type,
+        url: resource.url,
+        interview: body?.interview ?? null,
+        // The lesson's own summary and section blurbs, shown on its first step.
+        activate: body?.activate_data ?? null,
+      },
       sections,
       concepts,
       quizzes,

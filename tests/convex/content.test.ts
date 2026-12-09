@@ -35,7 +35,7 @@ async function seedLessons(t: TestConvex) {
       created_by: OWNER.id,
       curriculum_source: 'user_generated',
     });
-    await insertRow(ctx, 'resource_bodies', { resource_id: BASE, interview: { personas: ['p1'] } });
+    await insertRow(ctx, 'resource_bodies', { resource_id: BASE, interview: { personas: ['p1'] }, activate_data: { summary: 'About' } });
 
     await insertRow(ctx, 'concepts', { id: 'c1', name: 'Caching', slug: 'caching', canonical_definition: 'Keep it close', phase: '1' });
     await insertRow(ctx, 'concepts', { id: 'c0', name: 'Memory', slug: 'memory', canonical_definition: 'Where it lives', phase: '0' });
@@ -155,7 +155,13 @@ describe('content.lesson', () => {
     const lesson = await guest.query(api.content.lesson, { resource_id: BASE });
     expect(lesson).not.toBeNull();
     expect(lesson!.version).toBe(1);
-    expect(lesson!.resource).toEqual({ title: 'Base lesson', type: 'lecture', url: null, interview: { personas: ['p1'] } });
+    expect(lesson!.resource).toEqual({
+      title: 'Base lesson',
+      type: 'lecture',
+      url: null,
+      interview: { personas: ['p1'] },
+      activate: { summary: 'About' },
+    });
     expect(lesson!.sections.map((s) => s.id)).toEqual(['s1', 's2']);
     expect(lesson!.quizzes.map((q) => q.id)).toEqual(['q-on']);
     expect(lesson!.videoSegments.map((v) => v.id)).toEqual(['v1']);

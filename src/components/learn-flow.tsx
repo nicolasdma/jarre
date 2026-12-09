@@ -29,6 +29,8 @@ import { ConceptSection } from './concept-section';
 import { SectionLabel } from '@/components/ui/section-label';
 import { ScrollProgress } from './scroll-progress';
 import { LearnTOC } from './learn-toc';
+import { LessonOverview } from './lesson-overview';
+import type { LessonOverview as LessonOverviewData } from '@/lib/lessons/lesson-overview';
 import { useLessonScroll } from './use-lesson-scroll';
 import { t, type Language } from '@/lib/translations';
 import type { ReadingQuestion } from '@/app/learn/[resourceId]/reading-questions';
@@ -87,6 +89,8 @@ interface LearnFlowProps {
   resourceUrl?: string | null;
   sections: Section[];
   activateComponent: React.ReactNode;
+  /** The lesson's own summary and a line per section, shown on the first step. */
+  overview?: LessonOverviewData;
   playgroundHref?: string;
   playgroundLabel?: string;
   /**
@@ -119,6 +123,48 @@ const STEP_LABELS: Record<Step, { key: Parameters<typeof t>[0] }> = {
   interview: { key: 'learn.step.interview' },
   coding: { key: 'learn.step.coding' },
 };
+
+/**
+ * What the learner does in each step, in one plain line: the first screen of a
+ * lesson lists them, so the six names are explained before anyone has to guess.
+ */
+function stepDescription(step: Step, language: Language, lesson: { drills: boolean; presentation: boolean }): string {
+  const es = language === 'es';
+  switch (step) {
+    case 'activate':
+      return es ? 'De qué trata la lección y cómo está armada.' : 'What the lesson is about and how it is laid out.';
+    case 'learn':
+      return es
+        ? 'Leés cada sección, con preguntas cortas para comprobar que la entendiste.'
+        : 'You read each section, with short questions to check you understood it.';
+    case 'apply':
+      if (!lesson.drills) return es ? 'Probás lo aprendido en un entorno interactivo.' : 'You try what you learned in an interactive playground.';
+      return es
+        ? 'Decís cada respuesta en inglés, con su audio: escuchar, copiar, repetir entera o frase por frase, y responder sin mirar.'
+        : 'You say each answer in English, with its audio: listen, copy, repeat whole or phrase by phrase, and answer without looking.';
+    case 'practice-eval':
+      return es
+        ? 'Repasás los conceptos hablando con un tutor que te guía. Es práctica: no pone nota.'
+        : 'You go over the concepts by talking with a tutor that guides you. It is practice: no grade.';
+    case 'evaluate':
+      return es
+        ? 'Una conversación que comprueba cuánto sabés de cada concepto y te deja un puntaje.'
+        : 'A conversation that checks how much you know about each concept and leaves a score.';
+    case 'interview':
+      if (lesson.presentation) {
+        return es
+          ? 'Un simulacro de la presentación, en inglés, con preguntas y un reporte de qué practicar.'
+          : 'A rehearsal of the talk, in English, with questions and a report of what to practice.';
+      }
+      return es
+        ? 'Un simulacro de la llamada, en inglés, con un reporte al final de qué practicar.'
+        : 'A mock of the call, in English, with a report at the end of what to practice.';
+    case 'coding':
+      return es
+        ? 'La ronda de código entera: el entrevistador te da un problema, vos codeás y explicás, y al final el informe.'
+        : 'The whole coding round: the interviewer gives you a problem, you code and explain, and a scorecard at the end.';
+  }
+}
 
 const STEP_ORDER_WITH_INTERVIEW: Step[] = [...STEP_ORDER, 'interview'];
 const STEP_ORDER_WITH_CODING: Step[] = [...STEP_ORDER_WITH_INTERVIEW, 'coding'];
@@ -408,6 +454,7 @@ function LearnFlowInner({
   resourceUrl,
   sections,
   activateComponent,
+  overview,
   playgroundHref,
   playgroundLabel,
   practice: practiceData,
@@ -563,6 +610,18 @@ function LearnFlowInner({
     [resourceId, buildProgress, currentStep]
   );
 
+  /** From the lesson's first screen: straight to one section of the reading (one save, with both changes). */
+  const openSection = useCallback(
+    (index: number) => {
+      const visited = new Set(visitedSteps).add(currentStep).add('learn');
+      setActiveSection(index);
+      setVisitedSteps(visited);
+      setCurrentStep('learn');
+      saveLearnProgress(resourceId, buildProgress({ step: 'learn', section: index, visited }));
+    },
+    [resourceId, buildProgress, currentStep, visitedSteps],
+  );
+
   // Keep the place in the URL, so a reload or a shared link opens the same step
   // (and, in Practice, the same drill and mode).
   const selectedDrill = practice?.selectedSlug ?? null;
@@ -592,7 +651,7 @@ function LearnFlowInner({
   // A presentation lesson (interview `mode: 'presentation'`) rehearses a talk, not a call.
   const isPresentation = (practiceData?.interviewConfig as { mode?: unknown } | null | undefined)?.mode === 'presentation';
   const stepLabels = useMemo(
-    () =>
+    (): Partial<Record<Step, string>> | undefined =>
       hasPractice
         ? {
             apply: t('learn.step.drills', language),
@@ -601,7 +660,7 @@ function LearnFlowInner({
         : undefined,
     [hasPractice, language, isPresentation],
   );
-  const stepNotes = practiceProgress ? { apply: `${practiceProgress.done}/${practiceProgress.total}` } : undefined;
+  const stepNotes: Partial<Record<Step, string>> | undefined = practiceProgress ? { apply: `${practiceProgress.done}/${practiceProgress.total}` } : undefined;
 
   /** Called by ConceptSection when its state changes */
   const handleSectionStateChange = useCallback(
@@ -779,6 +838,28 @@ function LearnFlowInner({
         {currentStep === 'activate' && (
           <div>
             {activateComponent}
+
+            {/* The lesson at a glance: what it covers and what each step is for */}
+            <LessonOverview
+              language={language}
+              title={resourceTitle}
+              overview={overview ?? { summary: null, sectionBlurbs: {} }}
+              sections={
+                activateComponent
+                  ? []
+                  : sections.map((s, i) => ({ title: s.sectionTitle, complete: completedSections.has(i) }))
+              }
+              steps={steps.map((step) => ({
+                id: step,
+                label: stepLabels?.[step] ?? t(STEP_LABELS[step].key, language),
+                description: stepDescription(step, language, { drills: hasPractice, presentation: isPresentation }),
+                note: stepNotes?.[step],
+                visited: visitedSteps.has(step),
+              }))}
+              currentStepId="activate"
+              onSection={openSection}
+              onStep={(id) => changeStep(id as Step)}
+            />
 
             {/* CTA to learn */}
             <div className="pb-16 text-center">
