@@ -99,9 +99,10 @@ describe('interview styles', () => {
   it('defaults to the guided style, and a lesson can open in another', () => {
     expect(resolveInterviewSetup(null).style).toBe('guided');
     expect(resolveInterviewSetup({ default_style: 'real-call' }).style).toBe('real-call');
-    expect(INTERVIEW_STYLE_IDS).toEqual(['guided', 'real-call']);
+    expect(INTERVIEW_STYLE_IDS).toEqual(['guided', 'real-call', 'briefing']);
     expect(INTERVIEW_STYLES.guided.seesPrepared).toBe(true);
     expect(INTERVIEW_STYLES['real-call'].seesPrepared).toBe(false);
+    expect(INTERVIEW_STYLES.briefing.seesPrepared).toBe(false);
   });
 
   it('takes the chosen style, ignores an unknown one, and keeps a presentation guided', () => {

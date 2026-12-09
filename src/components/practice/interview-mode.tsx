@@ -23,9 +23,10 @@ import { useUnifiedVoiceSession } from '@/components/voice/use-unified-voice-ses
 import { useVoiceOrbLevels } from '@/components/ai-orb';
 import { StageCaption, StageEndButton, StageLabel, StageNote, StageStatus, VoiceStage } from '@/components/voice/voice-stage';
 import {
+  availableInterviewStyles,
+  BRIEFING_DEPTHS,
   INTERVIEW_DEPTHS,
   INTERVIEW_STYLES,
-  INTERVIEW_STYLE_IDS,
   resolveInterviewSetup,
   type InterviewDepth,
   type InterviewStyle,
@@ -68,13 +69,17 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     [interviewConfig, personaId, depth, style],
   );
   const realCall = setup.style === 'real-call';
+  // A discussion of the company's document: like the real call, it never sees the prepared answers.
+  const briefing = setup.style === 'briefing';
+  const freeCall = realCall || briefing;
+  const styleIds = useMemo(() => availableInterviewStyles(interviewConfig), [interviewConfig]);
   const interview = useMemo(() => ({ lesson, setup }), [lesson, setup]);
   const presentation = setup.mode === 'presentation';
 
   // The guided interview runs on an agenda (src/lib/interview/agenda.ts): the page counts what the
-  // voice model cannot count and tells it which kind of question comes next. The real call and the
-  // presentation do not have one yet.
-  const agenda = useMemo(() => (presentation || realCall ? null : agendaConfig(setup)), [presentation, realCall, setup]);
+  // voice model cannot count and tells it which kind of question comes next. The real call, the
+  // briefing discussion and the presentation do not have one yet.
+  const agenda = useMemo(() => (presentation || freeCall ? null : agendaConfig(setup)), [presentation, freeCall, setup]);
   const plannedRef = useRef<PlannedMove[]>([]);
   const [interviewerTurns, setInterviewerTurns] = useState(0);
   const onModelTurnComplete = useCallback(() => setInterviewerTurns((n) => n + 1), []);
@@ -113,7 +118,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     [lesson.drills],
   );
   const showReport = session.state === 'done' && hasAnswers(session.transcript);
-  const showTurnNotes = realCall && session.state === 'done' && session.transcript.some((l) => l.role === 'model' && l.text.trim());
+  const showTurnNotes = freeCall && session.state === 'done' && session.transcript.some((l) => l.role === 'model' && l.text.trim());
   // One reading of the call gives the report and the turn labels.
   const closing = useInterviewClosing({
     enabled: showReport,
@@ -202,7 +207,9 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
         <p className="text-sm text-j-text-secondary">
           {presentation
             ? 'Presentas en inglés tus diapositivas de corrido, sin interrupciones; después te hacen unas preguntas sobre el tema, como en la reunión real. Durante el simulacro no hay feedback. Al terminar (cuando cierra quien te escucha o tocas Terminar) aparece el cierre por escrito: la presentación y cada respuesta, qué estuvo bien, qué faltó y cómo decirlo mejor.'
-            : realCall
+            : briefing
+              ? 'Una charla en inglés sobre el documento que te mandó la empresa: si lo leíste, si entendés el stack y los problemas que describe, y cómo trabajarías con sus reglas. No es sobre tu CV: el entrevistador ve solo el documento y su papel, no tus respuestas preparadas. Al terminar: el cierre por escrito y los turnos del entrevistador etiquetados.'
+              : realCall
               ? 'Una llamada como la real, en inglés: charla, te cuentan la empresa y el puesto a veces varios minutos seguidos, mezclan preguntas con afirmaciones (algunas esperan que confirmes), hablan de proceso, beneficios, logística y plata, y te preguntan cosas que no preparaste. El entrevistador ve solo el aviso y su papel, no tus respuestas preparadas. Al terminar: el cierre por escrito y los turnos del entrevistador etiquetados, para descargar en JSON.'
               : 'Te entrevistan en inglés sobre esta lección y te tiran preguntas que no preparaste, como en una llamada real: durante la entrevista no hay feedback. Al terminar (cuando cierra el entrevistador o tocás Terminar) aparece el cierre por escrito: pregunta por pregunta, qué estuvo bien, qué faltó y cómo decirlo mejor.'}
         </p>
@@ -212,7 +219,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
         <fieldset disabled={live} className="space-y-2 disabled:opacity-60">
           <legend className="font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">Cómo es la llamada</legend>
           <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Cómo es la llamada">
-            {INTERVIEW_STYLE_IDS.map((id) => (
+            {styleIds.map((id) => (
               <button
                 key={id}
                 type="button"
@@ -270,7 +277,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
               )}
             >
               <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-j-text">{INTERVIEW_DEPTHS[d].label}</span>
-              <span className="block text-xs text-j-text-secondary">{realCall ? INTERVIEW_DEPTHS[d].callBlurb : INTERVIEW_DEPTHS[d].blurb}</span>
+              <span className="block text-xs text-j-text-secondary">{briefing ? BRIEFING_DEPTHS[d].blurb : realCall ? INTERVIEW_DEPTHS[d].callBlurb : INTERVIEW_DEPTHS[d].blurb}</span>
             </button>
           ))}
         </div>

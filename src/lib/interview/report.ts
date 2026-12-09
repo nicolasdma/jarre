@@ -204,6 +204,9 @@ What the candidate says about their own work is true: they know their work bette
     `INTERVIEWER: ${setup.persona.name}, ${setup.persona.role}.`,
     setup.context ? `SITUATION: ${setup.context}` : '',
     setup.style === 'real-call' && setup.posting ? `JOB POSTING: ${setup.posting}` : '',
+    setup.style === 'briefing' && setup.briefing
+      ? `COMPANY DOCUMENT (the call was a discussion of it; judge each answer by whether it reads this document correctly and reasons within its rules):\n${setup.briefing}`
+      : '',
     learner || 'ABOUT THE CANDIDATE: no facts were given, so no claim about their own experience can be contradicted.',
     drills.length ? `DRILLS (slug: title):\n${drills.map((d) => `- ${d.slug}: ${d.title}`).join('\n')}` : '',
     sections.length ? `LESSON (the sections the matched questions test, id in brackets):\n${sections.map((s) => `### [${sectionRef(s.concept_id ?? '')}] ${s.title}\n${s.content}`).join('\n\n')}` : '',

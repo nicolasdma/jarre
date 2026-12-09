@@ -95,8 +95,14 @@ export const InterviewConfigSchema = z.object({
    * prepared.
    */
   posting: z.string().min(1).optional(),
+  /**
+   * A document the company sent before the call (English), as they wrote it:
+   * a product and architecture briefing. The `briefing` style is a discussion
+   * of this document and nothing else; without it that style is not offered.
+   */
+  briefing: z.string().min(1).optional(),
   /** Style selected by default (INTERVIEW_STYLES); `guided` when not set. */
-  default_style: z.enum(['guided', 'real-call']).optional(),
+  default_style: z.enum(['guided', 'real-call', 'briefing']).optional(),
   /** Persona selected by default. */
   default_persona: z.string().optional(),
   personas: z.array(InterviewPersonaSchema).default([]),
@@ -167,6 +173,30 @@ export const INTERVIEW_STYLES: Record<
     blurb: 'Charla, habla largo de la empresa y el puesto, mezcla preguntas y avisos, plata y proceso. No ve lo que preparaste.',
     seesPrepared: false,
   },
+  briefing: {
+    label: 'Sobre el documento',
+    blurb: 'Una charla sobre el documento que te mandaron: si lo leíste, si entendés el stack y los problemas, y cómo trabajarías ahí. No ve lo que preparaste.',
+    seesPrepared: false,
+  },
+};
+
+/**
+ * The briefing style by depth (owner, 2026-12-09, before the Josda call: "que la entrevista no sea yo
+ * explicando mis cosas sino hablando sobre el doc"). The picker shows `blurb`; the prompt reads `rule`.
+ */
+export const BRIEFING_DEPTHS: Record<InterviewDepth, { blurb: string; rule: string }> = {
+  1: {
+    blurb: 'Repasa el documento con vos: qué entendiste de cada parte.',
+    rule: 'Check understanding: ask what the candidate took from each part and why the document says it. Accept a reasonable reading and move on.',
+  },
+  2: {
+    blurb: 'Además pide conectar partes y te plantea casos concretos del documento.',
+    rule: 'Check understanding, then ask the candidate to connect parts of the document (why this constraint follows from that design) and to walk through a concrete case the document describes. Follow up on what they say.',
+  },
+  3: {
+    blurb: 'Exigente: escenarios, trade-offs y qué harías el primer día con esas reglas.',
+    rule: 'Go deep: after an answer, push with a concrete scenario grounded in the document (a change that would break a rule it states, a failure in a flow it describes, a first task from its likely work areas) and ask what they would do, step by step, within the conventions it lays out. Come back to a constraint they skipped.',
+  },
 };
 
 export const INTERVIEW_STYLE_IDS = Object.keys(INTERVIEW_STYLES) as InterviewStyle[];
@@ -178,6 +208,8 @@ export interface InterviewSetup {
   context: string | null;
   /** The job posting, when the lesson has one. */
   posting: string | null;
+  /** The company's document, when the lesson has one (the `briefing` style discusses it). */
+  briefing: string | null;
   persona: InterviewPersona;
   depth: InterviewDepth;
   personas: InterviewPersona[];
@@ -460,6 +492,12 @@ export function interviewPersonas(config: InterviewConfig): InterviewPersona[] {
   return [...own, ...DEFAULT_INTERVIEW_PERSONAS.filter((p) => !ownIds.has(p.id))];
 }
 
+/** The styles a lesson offers: `briefing` only when it has the company's document. */
+export function availableInterviewStyles(raw: unknown): InterviewStyle[] {
+  const config = parseInterviewConfig(raw);
+  return INTERVIEW_STYLE_IDS.filter((id) => id !== 'briefing' || !!config.briefing);
+}
+
 export function resolveInterviewSetup(
   raw: unknown,
   choice: { personaId?: string | null; depth?: number | null; style?: string | null } = {},
@@ -475,16 +513,19 @@ export function resolveInterviewSetup(
   const ownIds = new Set(ownCurveballs.map((q) => q.id));
   const presentation = config.mode === 'presentation';
   const curveballs = presentation ? ownCurveballs : [...ownCurveballs, ...DEFAULT_CURVEBALLS.filter((q) => !ownIds.has(q.id))];
-  const style: InterviewStyle = presentation
+  const chosen: InterviewStyle = presentation
     ? 'guided'
     : isStyle(choice.style)
       ? choice.style
       : config.default_style ?? 'guided';
+  // The briefing style is a discussion of the company's document: without one there is nothing to discuss.
+  const style: InterviewStyle = chosen === 'briefing' && !config.briefing ? 'guided' : chosen;
   return {
     mode: config.mode,
     style,
     context: config.context ?? null,
     posting: config.posting ?? null,
+    briefing: config.briefing ?? null,
     persona,
     depth,
     personas,
