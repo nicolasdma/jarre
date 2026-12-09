@@ -299,7 +299,7 @@ export function LibraryContent({
         )}
 
         {isLoggedIn && (
-          <div className="mb-2 flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-j-border/50 py-3">
+          <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-2 border-y border-j-border/50 py-3 sm:gap-x-6">
             <StatChip value={totalResources} label={t('library.resources', language)} />
             <span className="text-j-border">·</span>
             <StatChip value={totalUnlocked} label={language === 'es' ? 'disponibles' : 'available'} accent />
@@ -325,7 +325,7 @@ export function LibraryContent({
 
         {/* A curriculum with nothing in it yet: say so, instead of a blank page under three zeros. */}
         {totalResources === 0 && visiblePhases.length === 0 && (
-          <div className="mt-8 border border-dashed border-j-border p-10 text-center" data-testid="library-empty">
+          <div className="mt-8 border border-dashed border-j-border p-6 text-center sm:p-10" data-testid="library-empty">
             <p className="text-sm text-j-text-secondary">
               {language === 'es'
                 ? 'Esta currícula todavía no tiene lecciones.'
@@ -390,7 +390,7 @@ export function LibraryContent({
               )}
 
               {phaseCount === 0 && (
-                <div className="border border-dashed border-j-border p-10 text-center">
+                <div className="border border-dashed border-j-border p-6 text-center sm:p-10">
                   <p className="text-sm text-j-text-secondary">
                     {language === 'es'
                       ? 'Todavía no hay recursos en esta fase.'
@@ -466,7 +466,7 @@ function TrackTab({
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`flex-1 px-3 py-2 font-mono text-[11px] tracking-[0.18em] uppercase transition-colors ${
+      className={`min-h-[44px] flex-auto px-1.5 py-2 font-mono text-[11px] tracking-[0.08em] uppercase transition-colors sm:min-h-0 sm:flex-1 sm:px-3 sm:tracking-[0.18em] ${
         active
           ? 'bg-j-accent/10 text-j-accent'
           : 'text-j-text-tertiary hover:bg-j-bg-hover hover:text-j-text'
@@ -492,7 +492,7 @@ function SessionButton({
     <button
       type="button"
       onClick={onClick}
-      className={`flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left font-mono text-[10px] tracking-[0.13em] uppercase transition-colors ${
+      className={`flex min-h-[44px] w-full items-center justify-between gap-2 px-2.5 py-2 text-left font-mono text-[10px] tracking-[0.13em] uppercase transition-colors sm:min-h-0 ${
         active
           ? 'bg-j-accent/10 text-j-accent'
           : 'text-j-text-tertiary hover:bg-j-bg-hover hover:text-j-text'

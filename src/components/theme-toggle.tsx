@@ -32,7 +32,7 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="w-10 h-10 flex items-center justify-center border border-j-border-input text-j-text-secondary hover:text-j-text hover:border-j-accent transition-colors"
+      className="w-10 h-10 max-md:w-11 max-md:h-11 flex items-center justify-center border border-j-border-input text-j-text-secondary hover:text-j-text hover:border-j-accent transition-colors"
     >
       {isDark ? (
         // Sun icon

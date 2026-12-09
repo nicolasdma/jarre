@@ -87,7 +87,7 @@ export function MobileNav({ links, streakDays, totalXp, xpLevel, isAuthenticated
       <button
         ref={toggleRef}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex flex-col justify-center items-center w-8 h-8 gap-1.5 min-h-[44px]"
+        className="-mr-1.5 flex flex-col justify-center items-center w-11 h-8 gap-1.5 min-h-[44px]"
         aria-label="Toggle menu"
         aria-expanded={isOpen}
       >
