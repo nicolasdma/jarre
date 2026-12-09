@@ -159,3 +159,24 @@ describe('Live client reconnects', () => {
     expect(last().params.config.sessionResumption).toBeUndefined();
   });
 });
+
+describe('Live client setup: the input language', () => {
+  it('an English session tells the input transcription its language, on the first socket and on every one after it', async () => {
+    const { client } = makeClient();
+    await client.connect('tok', { ...config, inputLanguage: 'en' });
+    expect(last().params.config.inputAudioTranscription).toEqual({ languageCodes: ['en-US'] });
+    expect(last().params.config.outputAudioTranscription).toEqual({});
+    await client.reconnect('tok');
+    expect(last().params.config.inputAudioTranscription).toEqual({ languageCodes: ['en-US'] });
+    await client.restart('tok');
+    expect(last().params.config.inputAudioTranscription).toEqual({ languageCodes: ['en-US'] });
+  });
+
+  it('any other session stays on automatic detection', async () => {
+    const { client } = makeClient();
+    await client.connect('tok', config);
+    expect(last().params.config.inputAudioTranscription).toEqual({});
+    await client.connect('tok', { ...config, inputLanguage: null });
+    expect(last().params.config.inputAudioTranscription).toEqual({});
+  });
+});

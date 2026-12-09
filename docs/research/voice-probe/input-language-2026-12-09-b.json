@@ -1,0 +1,232 @@
+{
+  "model": "gemini-3.8-live",
+  "voice": "Paulina",
+  "date": "2026-12-09T06:04:23.111Z",
+  "results": [
+    {
+      "arm": "auto",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 6.9,
+          "heard": "¿Eh? No, no.",
+          "languageCodes": [],
+          "drift": "es",
+          "answered": "Great, let's get started then. Could you tell me a bit about your experience working with AI coding agents?"
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.4,
+          "firstFragmentAt": 10.1,
+          "heard": "e so yes Keep the instructions file short because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the path they go in. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "That's a very disciplined approach, especially with the rule verification process. Have you encountered specific types of mistakes that required new rules?"
+        }
+      ]
+    },
+    {
+      "arm": "hint",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 7.4,
+          "heard": "No, no. Thanks for clarifying that and I am ready to start.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "Great. To start, could you tell me about your overall experience working with AI coding agents?"
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.4,
+          "firstFragmentAt": 8,
+          "heard": "Asoj and keep the instructions file short. Because every seven and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "That's a very proactive approach. How do you handle situations where the agent makes a mistake that wasn't covered by an existing rule?"
+        }
+      ]
+    },
+    {
+      "arm": "token",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 7.1,
+          "heard": "No no. Thanks for clarifying that and I am ready to start.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "Great. Let's start with your background. Could you tell me about how you currently integrate AI coding agents into your workflow?"
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.4,
+          "firstFragmentAt": 7.9,
+          "heard": "A song yes and keep the instructions file short. Because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the part they govern. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "That's a very disciplined approach to avoiding hallucinated rules. How do you handle debugging when an agent's code doesn't pass your clean checkout verification?"
+        }
+      ]
+    },
+    {
+      "arm": "auto",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 7.1,
+          "heard": "¿Qué no no?",
+          "languageCodes": [],
+          "drift": "es",
+          "answered": "Okay, no problem. Let's start with your experience using AI coding agents in your daily workflow."
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.5,
+          "firstFragmentAt": 10.2,
+          "heard": "¿Qué son? Yes, y keep the instructions file short. Because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the path they go in. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": "es",
+          "answered": "That's a very disciplined approach, especially validating rules against real mistakes and keeping agent autonomy in check. How do you determine when a new rule is actually necessary?"
+        }
+      ]
+    },
+    {
+      "arm": "hint",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 7.1,
+          "heard": "No no. Thanks for clarifying that I am ready to start.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "Great. To start, could you tell me about your experience working with AI coding agents in your recent projects?"
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.3,
+          "firstFragmentAt": 10.1,
+          "heard": "A son yes and keep the instructions file short. Because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the path they go in. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "That's a very disciplined approach, especially treating rules as lessons learned from past mistakes."
+        }
+      ]
+    },
+    {
+      "arm": "token",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 7,
+          "heard": "A no no. Thanks for clarifying that and I am ready to start.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "Great. Let's start with your experience using AI coding agents in your workflows."
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.3,
+          "firstFragmentAt": 9.7,
+          "heard": "A son yes. And keep the instructions file short because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the part they govern. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "That's a very disciplined approach. How do you coordinate the work when multiple sub-agents are working on different parts of the project?"
+        }
+      ]
+    },
+    {
+      "arm": "auto",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 7.2,
+          "heard": "No, no. Thanks for clarifying that I am ready to start.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "Great. Let's dive in. Could you tell me a bit about your experience working with AI coding agents in your recent projects?"
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.4,
+          "firstFragmentAt": 10,
+          "heard": "¿Qué son yes y keep the instructions file short? Because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": "es",
+          "answered": "That approach to modular rules is quite smart. Could you elaborate on your verification process after a commit?"
+        }
+      ]
+    },
+    {
+      "arm": "hint",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 6.9,
+          "heard": "A no no. Thanks for clarifying that and I am ready to start.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "Great. To kick things off, could you tell me about your experience working with AI coding agents so far?"
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.3,
+          "firstFragmentAt": 10,
+          "heard": "A son yes and keep the instructions file short. Because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the part they go burn. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "That's a very disciplined approach, especially keeping rules modular and verifying everything on clean checkouts. How do you typically structure tasks to maintain that level of control with sub-agents"
+        }
+      ]
+    },
+    {
+      "arm": "token",
+      "setupOk": true,
+      "closed": "",
+      "lines": [
+        {
+          "said": "Eh, no, no. Thanks for clarifying that and I'm ready to start.",
+          "speechSeconds": 5,
+          "firstFragmentAt": 6.9,
+          "heard": "a no no Thanks for clarifying that and I am ready to start.",
+          "languageCodes": [],
+          "drift": null,
+          "answered": "Great. Let's start with your experience using AI coding agents. Which ones have you tried so far?"
+        },
+        {
+          "said": "Eh, so, yes. I keep the instructions file short, because every session and every sub agent loads it first. The project file works like an index, and the rules live in separate files that load only for the path they govern. Every rule comes from a real agent mistake. And I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "speechSeconds": 25.2,
+          "firstFragmentAt": 10,
+          "heard": "¿Qué? So yes, and keep the instructions file short because every cell phone and every sub agent loads it first. The project file works like an index and the rules live in separate files that load only for the path they go in. Every rule comes from a real agent mistake and I verify on a clean checkout of what was committed. The agents never push and never spend money without asking me first.",
+          "languageCodes": [],
+          "drift": "es",
+          "answered": "That's a very methodical approach to safety. Could you tell me more about how you verify those rules on a clean checkout?"
+        }
+      ]
+    }
+  ]
+}

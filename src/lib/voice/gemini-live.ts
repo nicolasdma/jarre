@@ -22,6 +22,7 @@ import type {
 import { createLogger } from '@/lib/logger';
 import { voiceLiveModelProfile } from '@/lib/voice/live-models';
 import type { ClosedSocket } from '@/lib/voice/reconnect-plan';
+import { liveLanguageSetup, type LiveInputLanguage } from '@/lib/voice/live-language';
 
 const log = createLogger('GeminiLive');
 
@@ -57,6 +58,8 @@ interface GeminiLiveConfig {
   tools?: Tool[];
   /** Voice activity detection: how long a pause ends the learner's turn. */
   realtimeInputConfig?: RealtimeInputConfig;
+  /** The language the input transcription is told to expect (live-language.ts); none: automatic detection. */
+  inputLanguage?: LiveInputLanguage | null;
 }
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
@@ -247,8 +250,8 @@ export function createGeminiLiveClient(callbacks: GeminiLiveCallbacks) {
           },
           ...(config.tools ? { tools: config.tools } : {}),
           ...(config.realtimeInputConfig ? { realtimeInputConfig: config.realtimeInputConfig } : {}),
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
+          // The same object the token was minted with (live-token.ts).
+          ...liveLanguageSetup(config.inputLanguage ?? null),
           ...(config.resumptionHandle ? {
             sessionResumption: { handle: config.resumptionHandle },
           } : {}),

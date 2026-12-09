@@ -13,6 +13,7 @@ import { canResume, handoverAsksReply, planGoAway, reconnectLayer, resumeFailed 
 import { postLiveEvent, type LiveEvent } from '@/lib/voice/live-events';
 import { buildLearningSession } from '@/lib/llm/voice-tutor-session';
 import { DEFAULT_LIVE_VOICE, resolveVoiceLiveModel, TURN_TAKING, type LiveVoice, type TurnTaking } from '@/lib/voice/live-models';
+import { liveInputLanguage } from '@/lib/voice/live-language';
 import { formatMemoryForPrompt, type LearnerConceptMemory } from '@/lib/learner-memory';
 import { addMicFacts, MicActivity, type MicFacts, type MicHealth } from '@/lib/voice/mic-activity';
 import { TurnDetector, TURN_END_TYPING_MS } from '@/lib/voice/turn-detector';
@@ -458,7 +459,7 @@ export function useVoiceSession({
       fetchWithKeys('/api/voice/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'prefetch', sessionType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName }),
+        body: JSON.stringify({ reason: 'prefetch', sessionType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName, inputLanguage: liveInputLanguage(paramsRef.current) }),
       })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
@@ -1006,7 +1007,7 @@ export function useVoiceSession({
         : fetchWithKeys('/api/voice/token', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ reason: 'connect', sessionType: sessType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName }),
+            body: JSON.stringify({ reason: 'connect', sessionType: sessType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName, inputLanguage: liveInputLanguage(paramsRef.current) }),
           })
             .then((r) => {
               if (!r.ok) throw new Error('Failed to get voice token');
@@ -1150,7 +1151,7 @@ export function useVoiceSession({
         const res = await fetchWithKeys('/api/voice/token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason, sessionType: paramsRef.current.sessionType, model, voiceName: paramsRef.current.voiceName }),
+          body: JSON.stringify({ reason, sessionType: paramsRef.current.sessionType, model, voiceName: paramsRef.current.voiceName, inputLanguage: liveInputLanguage(paramsRef.current) }),
         });
         if (!res.ok) throw new Error(`Failed to get a voice token (${reason}, ${res.status})`);
         const { token: fresh } = await res.json();
@@ -1474,6 +1475,8 @@ export function useVoiceSession({
         model,
         systemInstruction,
         voiceName: paramsRef.current.voiceName,
+        // The same value every token of this session is asked with: the token locks it.
+        inputLanguage: liveInputLanguage(paramsRef.current),
         realtimeInputConfig: TURN_TAKING[paramsRef.current.turnTaking],
         ...(paramsRef.current.tools ? { tools: paramsRef.current.tools } : {}),
       });
@@ -1614,7 +1617,7 @@ export function useVoiceSession({
           const res = await fetchWithKeys('/api/voice/token', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ reason: 'deaf_restart', sessionType: paramsRef.current.sessionType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName }),
+            body: JSON.stringify({ reason: 'deaf_restart', sessionType: paramsRef.current.sessionType, model: resolveVoiceLiveModel(), voiceName: paramsRef.current.voiceName, inputLanguage: liveInputLanguage(paramsRef.current) }),
           });
           if (!res.ok) throw new Error('Failed to get a token to restart a deaf session');
           const { token } = await res.json();

@@ -5,7 +5,7 @@
  * never leaves the server (until 2026-11-18 this route returned it raw). What
  * the token locks and why: src/lib/voice/live-token.ts.
  *
- * POST /api/voice/token  { reason?, sessionType?, model? }
+ * POST /api/voice/token  { reason?, sessionType?, model?, voiceName?, inputLanguage? }
  * Response: { token, model, voiceName, expiresAt, newSessionExpiresAt, remainingSeconds }
  */
 
@@ -17,6 +17,7 @@ import { createLogger } from '@/lib/logger';
 import { checkTokenBudget, checkVoiceTimeBudget, readVoiceUsage } from '@/lib/api/rate-limit';
 import { DEFAULT_LIVE_VOICE, DEFAULT_VOICE_LIVE_MODEL, isLiveVoice, isVoiceLiveModel } from '@/lib/voice/live-models';
 import { buildVoiceTokenConfig } from '@/lib/voice/live-token';
+import { isLiveInputLanguage } from '@/lib/voice/live-language';
 
 const log = createLogger('VoiceToken');
 
@@ -55,7 +56,8 @@ export const POST = withAuth(async (request, { data, user, byokKeys }) => {
   }
 
   const voiceName = isLiveVoice(body?.voiceName) ? body.voiceName : DEFAULT_LIVE_VOICE;
-  const config = buildVoiceTokenConfig(model, Date.now(), voiceName);
+  const inputLanguage = isLiveInputLanguage(body?.inputLanguage) ? body.inputLanguage : null;
+  const config = buildVoiceTokenConfig(model, Date.now(), voiceName, inputLanguage);
   let tokenName: string | undefined;
   try {
     const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1alpha' } });
