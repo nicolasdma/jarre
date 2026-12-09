@@ -1,6 +1,6 @@
 # El entrevistador que pregunta mejor y la traza completa de cada sesión
 
-Fecha: 2026-12-09. Alcance: el simulacro de entrevista por voz (`src/components/practice/interview-mode.tsx`), estilos Guiada y Llamada real. Diseño y plan; lo que quedó implementado se anota al final (sección 8).
+Fecha: 2026-12-09. Alcance: el simulacro de entrevista por voz (`src/components/practice/interview-mode.tsx`), estilos Guiada y Llamada real. Diseño y plan; lo que quedó implementado, y en qué difiere del diseño, está en la sección 8.
 
 ## 0. Dos correcciones al encargo
 
@@ -181,6 +181,27 @@ Con la traza (rodajas 1 y 4) y la lectura:
 - **`client_diag` tiene tope** de 300 eventos y 40 claves planas (`session-timeline.ts:16`, `session-diag.ts:24`): la capa 1 suma unas 6 claves y unos 15 eventos por llamada. Entra; la capa 2 es la que escala.
 - **Esquema de Convex cerrado** (`convex/tables/voice.ts:6-7`): la capa 2 es decisión y deploy del dueño.
 
-## 8. Implementado
+## 8. Implementado (2026-12-09, en local, sin push ni deploy)
 
-Se anota acá cada rodaja con su commit cuando se hace.
+Todo con `npx tsc --noEmit -p tsconfig.json` y `npx vitest run` en verde, también sobre `HEAD` en un checkout limpio. Nada se probó en un navegador ni contra Gemini real: está implementado, no validado.
+
+| Rodaja | Commit | Qué cambia | Para publicarlo |
+|---|---|---|---|
+| 1 · traza capa 1 | `8c0e891` | `client_diag` guarda `persona`, `style`, `depth`, `interviewMode`, `curveballs` (los sorteados) e `instructionHash` (`src/lib/voice/text-hash.ts`); eventos `end_refused` (con respuestas y preguntas del nivel) y `lang_lost` | push |
+| 2 · agenda | `fa72c33` | `src/lib/interview/agenda.ts` y sus 13 tests | push (sin efecto sola) |
+| 3 · agenda cableada en Guiada | `347730a` | Tras cada pregunta del entrevistador la página manda la nota con la próxima movida y marca `agenda_move`; el prompt de Guiada tiene la sección "Your private notes" y Nivel 3 dice "one or two follow-ups"; versión `interview-2026-12-09-agenda` | **una llamada real Nivel 3 antes del push** |
+| 4 · CLI | `503f039` | `npx tsx scripts/print-voice-session.ts <sessionId>`; `src/lib/voice/session-trace.ts`; consulta de servicio `voice.sessionTrace` | push y deploy de Convex |
+| 7 · traza capa 2 | `91d55cb` | Tabla `voice_session_traces`, `voice.saveTrace`, `POST /api/voice/session/trace`; el hook guarda el instruction entero al conectar y cada nota de `sendText` (agenda, cierre rechazado, notas del coding mock); el CLI las muestra (`--notes`, `--instruction`) | push y deploy de Convex (esquema: tabla nueva, aditivo) |
+
+Lo que cambió respecto del diseño de arriba:
+
+- **Las movidas** quedaron en seis (`new_topic`, `follow_up`, `gap`, `return_to_gap`, `curveball`, `close`). `press` no es una movida planeada: la respuesta todavía no existe cuando se manda la nota, así que toda nota termina con "si la respuesta es vaga o esquiva, apretá". La pregunta sobre un hueco recibe su propia repregunta (`opened_gap`: "si no lo hizo, lo más cercano que corrió o cómo llegaría; si dice que sí, el caso concreto").
+- **Cavar le gana a la cantidad de curveballs.** Un curveball o un hueco abre solo después de un tema común. Con respuestas largas, un Nivel 3 de 12 preguntas da: tema, 2 repreguntas, curveball, 2 repreguntas, tema, repregunta, hueco, repregunta, vuelta al hueco, tema: 7 de 12 cavan y sale 1 curveball de los 4 que promete el selector ("tira cuatro sorpresas", `personas.ts:305`). Decisión del dueño: o se acepta y se cambia ese texto, o se suben las preguntas del Nivel 3.
+- **Tras una reconexión no se reenvía la nota**: mandarla en ese momento puede caer sobre la voz del candidato. La agenda se recalcula de la transcripción, así que la pregunta siguiente ya trae su nota; una pregunta queda sin nota.
+- **El cierre sigue siendo el de `fb459b7`** (cuenta respuestas). La movida `close` solo avisa.
+- **La pestaña que muere** ya estaba cubierta para `client_diag` por `src/lib/voice/diag-checkpoint.ts` (la página siguiente lo manda); la tabla 4.1 lo daba por perdido. La capa 2 igual escribe durante la llamada.
+- **`/api/voice/session/event` sigue sin guardar**: los cierres de socket y las reconexiones están en la línea de tiempo de `client_diag`, que el CLI intercala.
+
+Sin hacer: 5 (la lectura etiqueta `move`: cambia el prompt de DeepSeek y necesita una corrida paga para medirlo), 6 (agenda y cierre por cobertura en Llamada real: conviene después de ver la nota funcionar en una llamada Guiada) y 8 (la página `/sessions/[id]`).
+
+Cómo se verifica la 3 en la app real: Simulacro de entrevista, Guiada, Nivel 3, una llamada entera. Tiene que pasar: cada tema nuevo recibe al menos una repregunta sobre tus palabras; si esquivás el hueco de la lección, vuelve sobre él una vez; ningún turno mudo y el entrevistador nunca dice nada de una "nota". Después, `client_diag.events` de esa sesión trae un `agenda_move` por pregunta.
