@@ -302,7 +302,7 @@ export function LibraryContent({
           <div className="mb-2 flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-j-border/50 py-3">
             <StatChip value={totalResources} label={t('library.resources', language)} />
             <span className="text-j-border">·</span>
-            <StatChip value={totalUnlocked} label={language === 'es' ? 'desbloqueados' : 'unlocked'} accent />
+            <StatChip value={totalUnlocked} label={language === 'es' ? 'disponibles' : 'available'} accent />
             <span className="text-j-border">·</span>
             <StatChip value={totalEvaluated} label={language === 'es' ? 'evaluados' : 'evaluated'} accent />
             {avgScore > 0 && (
@@ -321,6 +321,20 @@ export function LibraryContent({
             language={language}
             onResourceAdded={() => router.refresh()}
           />
+        )}
+
+        {/* A curriculum with nothing in it yet: say so, instead of a blank page under three zeros. */}
+        {totalResources === 0 && visiblePhases.length === 0 && (
+          <div className="mt-8 border border-dashed border-j-border p-10 text-center" data-testid="library-empty">
+            <p className="text-sm text-j-text-secondary">
+              {language === 'es'
+                ? 'Esta currícula todavía no tiene lecciones.'
+                : 'This curriculum has no lessons yet.'}
+            </p>
+            <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
+              {language === 'es' ? 'Elegí otra en Currículas' : 'Pick another one under Curricula'}
+            </p>
+          </div>
         )}
 
         {visiblePhases.map((phase) => {
@@ -379,8 +393,8 @@ export function LibraryContent({
                 <div className="border border-dashed border-j-border p-10 text-center">
                   <p className="text-sm text-j-text-secondary">
                     {language === 'es'
-                      ? 'Todavía no hay recursos en esta sesión.'
-                      : 'No resources yet in this session.'}
+                      ? 'Todavía no hay recursos en esta fase.'
+                      : 'No resources yet in this phase.'}
                   </p>
                 </div>
               )}
