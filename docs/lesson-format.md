@@ -75,20 +75,20 @@ Other card types (`fill_blank`, `true_false`, `connect`, `scenario_micro`) take 
 
 ## Interview
 
-The practice page's **Entrevista** tab runs a voice mock interview in English on the lesson: an interviewer asks one question at a time, and after each answer a short feedback (what worked, what is technically off against the lesson, the 1–3 English corrections that matter). The learner picks the interviewer and a depth (1: direct questions and one curveball; 2: at least one follow-up on the learner's own words per topic and two curveballs; 3: up to two follow-ups, cuts in on vague answers, four curveballs). Feedback goes in a fixed order: the technical misconception against the answer key, the key point left out, a key name or term that came out unrecognizable, then one or two English corrections; praise only for complete answers. Every lesson gets six default interviewers (`src/lib/interview/personas.ts`: curious recruiter, tech lead, demanding expert, worried client, skeptical client (tough), relaxed founder) and a default bank of curveballs (price, showing code, AI use, going off the platform, getting sick, agencies, NDA and IP, daily calls); a lesson adds its own, or replaces a default by `id`:
+The practice page's **Entrevista** tab runs a voice mock interview in English on the lesson: an interviewer asks one question at a time and never evaluates out loud; the only feedback is the written report after the call (see **The report** below). The learner picks the interviewer and a depth (1: direct questions and one curveball; 2: at least one follow-up on the learner's own words per topic and two curveballs; 3: up to two follow-ups, cuts in on vague answers, four curveballs). Every lesson gets six default interviewers (`src/lib/interview/personas.ts`: curious recruiter, tech lead, demanding expert, worried client, skeptical client (tough), relaxed founder) and a default bank of curveballs (price, showing code, AI use, going off the platform, getting sick, agencies, NDA and IP, daily calls); a lesson adds its own, or replaces a default by `id`:
 
 ```json
 "interview": {
   "context": "A first video call on Zoom, booked through Upwork. …",
   "default_persona": "nathalie",
   "personas": [
-    { "id": "nathalie", "name": "Nathalie", "label": "Nathalie (founder de Brivel)", "blurb": "…",
-      "role": "the founder of Brivel, hiring the developer for her platform",
+    { "id": "nathalie", "name": "Nathalie", "label": "Nathalie (founder de Acme)", "blurb": "…",
+      "role": "the founder of Acme, hiring the developer for her platform",
       "tone": "relaxed and friendly, … but she listens for details",
       "focus": "…", "pushback": "…", "technical": "medium", "toughness": "standard" }
   ],
   "key_terms": [
-    "Valley of Guardians",
+    "Palley Park",
     { "term": "Supabase", "heard_as": ["super base", "super bass"], "say": "SÚ-pa-beis", "ipa": "ˈsuːpəbeɪs" },
     { "term": "45/55", "heard_as": ["forty five fifty five"], "speak": "forty-five fifty-five" }
   ],
@@ -106,21 +106,41 @@ The practice page's **Entrevista** tab runs a voice mock interview in English on
 - `context`, `role`, `tone`, `focus`, `pushback` are written in English: they go into the model's prompt. `label` and `blurb` are what the picker shows.
 - `technical`: `low` (asks you to explain simply), `medium`, `high` (expects the mechanism and the terms).
 - `toughness`: `standard` (default) or `tough`: cuts in on vague answers ("Sorry, be specific: how many seconds?"), one more curveball, praise only for complete answers.
-- `key_terms`: names and terms the learner has to say so a native listener recognizes them; the coach flags them when they come out mangled (the transcript is speech recognition). The drills' **Repetir** mode uses them too (`src/lib/practice/key-terms.ts`): an entry is the bare term, or an object with
+- `key_terms`: the lesson's glossary, the names and terms the learner has to say so a native listener recognizes them. The report reads their `heard_as` to tell a misheard name from a wrong answer, and lists under "Decí claro" what the recognizer wrote instead (never scored). The drills' **Repetir** mode uses them too (`src/lib/practice/key-terms.ts`): an entry is the bare term, or an object with
   - `heard_as`: what the browser's recognizer writes when the term is said **well** (Chrome cannot be given a vocabulary: "Supabase" comes back as "super bass", 45/55 as "forty five fifty five"). Those count as said, marked with a dashed underline to check by ear. Only sound-alikes of words the recognizer cannot know: a real mispronunciation of a common word ("payroll" for paywall) stays a miss. The same letters with other spacing ("post back", "4555") count as the term without listing them.
   - `say`: Spanish-ear respelling, syllables with `-`, the stressed one in caps with its accent (`"PÉI-uol"`). Shown on tap and with "Mostrar pronunciación". Words that are not key terms take theirs from the dictionary in `src/lib/practice/pronunciation.ts`; a word in neither gets audio only.
   - `ipa` (US, no slashes) and `speak` (what the browser voice reads, when the written form misleads it).
+- `context`: the situation (the company, the role, the call), never the learner: what the learner has or has not done goes in `learner`.
+- `learner` (optional): what is true about the learner, for the interviewer and the report (`src/lib/interview/learner.ts`):
+  ```json
+  "learner": {
+    "facts": [{ "id": "stack.inngest", "text": "Inngest (durable workflows) · where: Tisko · depth: light (prototype)", "names": ["Inngest", "Tisko"], "scope": "index", "source": "base:stack.inngest" }],
+    "gaps":  [{ "id": "gap.temporal", "name": "Temporal", "text": "optional honest line" }]
+  }
+  ```
+  `facts[].text` is one statement in English (at most 3000 characters, never cut: a long one is split at its source); `names` are the proper nouns and terms it carries (what a recognizer may garble), short names, never descriptions; `scope` is `lesson` (default: what the lesson's answers draw on) or `index` (a general list, such as every tool and where it was used); `gaps[].name` is what the learner has not done, as a name, and `text` its honest line. Ids are unique across facts and gaps (the seed refuses the lesson otherwise). Only facts about the learner go here, never a rule about how to say things. The guided interviewer gets the `lesson` facts and the gaps ("what the candidate can truthfully draw on": experience outside the list is asked about, never treated as false); the real-call interviewer gets only names (`callVocabulary` without the gaps: the glossary and the facts' names), so it hears a project name or "the guard" for what they are. The report reads every fact. It supports a claim with a fact id, and calls one false only when the cited item itself goes against it: a gap the claim names, or at least three words quoted literally from a fact (words the claim does not say), from the answer key or from a lesson section the report read; with no `learner` it never calls the learner's own experience false. The block goes to the browser with the lesson, like the drills: put in it only what the learner may say in an interview. The owner's lessons build it from the interview export of his knowledge base (`~/Desktop/demaria/50-aprender/entrevistas/_herramientas/aprendiz-desde-base.mjs`); Jarre knows nothing of any learner.
 - `questions`: the answer key. `kind` is `core` (a main topic), `must_know` (scored item by item; its `drill` is the canonical answer, read from the lesson's drills) or `curveball` (unexpected but realistic; a few are drawn at random per interview). `tests` is a concept id or `deal` / `process`; `key_points` and `misconceptions` are English and go into the prompt; `drill` links the question to the drill to practice. A curveball with a default's `id` replaces it.
 - `drill_asks` (optional): `{ "<drill id>": "the interviewer's English question" }`. What **Pregunta → respuesta** (and the feed's say-it card) shows for that drill; it wins over the `ask` of a question linked to the drill, and a drill with neither shows its title. The voice interviewer never asks these: only `questions` go into its prompt.
 - The drills are the prepared answers; the sections are the reference for content.
 - `mode` (optional): `interview` (default) or `presentation`, for a short talk to rehearse instead of a call. In a presentation the persona is the audience: it invites the learner to give the whole talk without interrupting (only "Mm-hm." if it must take a turn), then asks 3, 4 or 5 questions by depth (one more for a tough persona), judged silently as in an interview. The first item of `questions` is the talk itself (its key points are what the talk must cover); the written report judges it as the first entry and writes its summary in neutral Spanish. Only the lesson's own personas and curveballs are used, never the freelance-call defaults. The learn view calls the step "Simulacro". Example: `~/Desktop/demaria/50-aprender/presentaciones/2026-11-alcoa-plus/build-leccion-alcoa.mjs`.
+
+### The report (2026-12-08)
+
+After the call, `POST /api/interview/report` (`src/lib/interview/run-report.ts`) writes the closing in four steps; design and the case that motivated it in `docs/research/2026-12-08-evaluador-entrevistas.md`:
+
+1. **Reading** (one call to the evaluation model, `src/lib/interview/call-reading.ts`, `TOKEN_BUDGETS.INTERVIEW_READING`): what every interviewer turn was (`question`, `statement_expects_confirmation`, `statement_informs`, `small_talk`, `logistics`, `closing`), which key question it matches (`same_question` or `same_topic`), which candidate lines answer it, and where the speech recognizer wrote something other than what was said (a project name heard as a common word, "Vanguard" for "the guard").
+2. **Settle** (code): a repair stands only when what was heard is in the line as whole words, what was meant is a name the call carries (glossary, facts, gaps), words of a drill or of another line, the two sound alike (`sounds-alike.ts`) or the glossary lists the heard form, and the swap cannot change what was said: refused when what was heard is itself a name of the call or one contains the other (`swaps_names`: Redux for Redis, Preact for React), when a negation or a number is involved (`changes_meaning`), or when it is too short to tell (`too_short`). A swap that does not sound alike is refused too (a content change, not a recognition fix); one that sounds like nothing the call carries becomes `[unclear: "…"]` (one per line), which neither adds nor subtracts. Only `question` turns with an answer are scored (`SCORED_KINDS`); only keys the lesson has reach the next step, and only the sections those keys test, whole.
+3. **Judgement** (one call, `src/lib/interview/report.ts`, `TOKEN_BUDGETS.INTERVIEW_REPORT`) on the text the candidate meant, never the raw transcript: per question whether it was direct and concrete, the 1 to 3 points that question as asked needs (a must-know asked as such: its whole canonical list), what would only add, an order problem, and every claim with a verdict (`supported`, `unverified`, `doubtful`, `contradicted`, `overclaim`) and the ids behind it (facts, gaps, the key, or `section:<concept_id>`).
+4. **Close** (code): the score from fixed anchors (`settleScore`: 3 direct, concrete, all essential, nothing false; 2 one essential missing, nothing concrete or an order problem; 1 more than half missing or generic; 0 did not answer; a false claim caps it), `total`/`max` over scored questions only. A point counts as said only when every name it carries is in the answer (the names the model gave and the technical names the point writes: an acronym, a word with a capital inside, a dotted name; an acronym spelled out or a glossary sound counts); a point that rests on an `[unclear]` span is left out. A claim called false without a cited item that goes against it is an own-experience claim to back ("No lo pude verificar") or, if technical, one to check ("Revisá esto", never scored). "Decí claro" comes from the accepted repairs; language notes that quote a repaired span or words never said are dropped.
+
+A model answer that cannot be settled whole (not the JSON asked for, more than one interviewer turn unlabeled, a scored turn left unjudged) is asked for once more, then the report fails and the learner is asked to try again: a slip never becomes a 0. The report is kept with its reading in the `interview_reports` table (Convex), and the same reading gives the real-call turn notes. `npx tsx scripts/replay-interview-report.ts --lesson <json> --transcript <call.json> [--expect <checks.json>] [--live | --from <dir>]` runs it on a stored call (paid only with `--live`; `--from` settles the raw answers a live run saved, for free; `--expect` checks the report against a case's list, `src/lib/interview/report-expectations.ts`).
 
 ### Real-call style, mock jobs and turn notes (2026-11-23)
 
 Above the interviewer, the learner picks **how the call is** (`INTERVIEW_STYLES` in `src/lib/interview/personas.ts`):
 
 - **Preguntas de la lección** (`guided`, the default): everything above, unchanged. One question per turn, chosen from what the candidate prepared: the drills and the answer key are in the prompt.
-- **Llamada real** (`real-call`): the call as it happens at a real company (`buildRealCallSession` in `src/lib/llm/voice-tutor-session.ts`). Small talk first, then the interviewer frames the call; it presents the company, the client, the team and the role, sometimes for minutes in a row; it mixes questions with statements, some that need a yes and some that only inform, without saying which; it covers the process, the benefits, the logistics, the contract and the money (a recruiter) or the team, the work and every part of the stack in the posting (an engineer, `technical: high`); it asks in its own words, including what candidates rarely prepare and the stack the candidate does not have; it follows up and answers the candidate's questions in character. It never coaches or evaluates out loud; the written report stays. Its prompt carries **only the job and the persona**: `context`, `posting` and the persona's fields. No lesson sections, drills, answer key, curveballs or key terms, since all of them come from what the candidate prepared. The prompt describes a manner and has no line to say (owner: "every time you put specific things in, something fails"; a test checks that the only quoted words are the end phrase). Depth sets how hard it presses (`INTERVIEW_DEPTHS[d].call`). The report judges questions with no entry in the key by what this interviewer needs for this job, and sees the posting.
+- **Llamada real** (`real-call`): the call as it happens at a real company (`buildRealCallSession` in `src/lib/llm/voice-tutor-session.ts`). Small talk first, then the interviewer frames the call; it presents the company, the client, the team and the role, sometimes for minutes in a row; it mixes questions with statements, some that need a yes and some that only inform, without saying which; it covers the process, the benefits, the logistics, the contract and the money (a recruiter) or the team, the work and every part of the stack in the posting (an engineer, `technical: high`); it asks in its own words, including what candidates rarely prepare and the stack the candidate does not have; it follows up and answers the candidate's questions in character. It never coaches or evaluates out loud; the written report stays. Its prompt carries **only the job and the persona**: `context`, `posting` and the persona's fields. No lesson sections, drills, answer key, curveballs or facts, since all of them come from what the candidate prepared; only the names the call may carry (`callVocabulary`), as what is left of having skimmed the CV. The prompt describes a manner and has no line to say (owner: "every time you put specific things in, something fails"; a test checks that the only quoted words are the end phrase). Depth sets how hard it presses (`INTERVIEW_DEPTHS[d].call`). The report judges questions with no entry in the key by what this question, for this job, needs to hear, and sees the posting.
 
 Two optional keys of the block go with it:
 
@@ -138,14 +158,14 @@ Two optional keys of the block go with it:
 
 Seed one with `npx tsx scripts/seed-lesson.ts content/mock-jobs/<id>.json` (`--dry-run` validates only). `src/lib/lessons/__tests__/mock-jobs.test.ts` validates the four against the lesson schema.
 
-**Turn notes.** After a real-call mock, every interviewer turn is labeled and the page offers **Descargar JSON** (`src/lib/interview/turn-notes.ts`, `POST /api/interview/turn-notes`, `src/components/practice/interview-turn-notes.tsx`). The labels are written after the call from Jarre's own transcript of the interviewer, by one call to the evaluation model (`TOKEN_BUDGETS.INTERVIEW_TURN_NOTES`), and not by a tool the interviewer calls during the call: on Gemini 3.8 Live a tool call in the middle of the voice ends the answer at that word (44 of 44 cases) and a silent tool response before the first word leaves the turn mute (`docs/tutor/02-arquitectura.md` §2), so a tool per turn would cut exactly the long turns this style wants. The model returns labels by turn number only; text and times are the transcript's. The file (`turn-notes_<lesson>_<persona>_<first time>.json`):
+**Turn notes.** After a real-call mock, every interviewer turn is labeled and the page offers **Descargar JSON** (`src/lib/interview/turn-notes.ts`, `src/components/practice/interview-turn-notes.tsx`). The labels are the report's reading of the call (step 1 above), so they arrive with the report: one classification per call. They are not written by a tool the interviewer calls during the call: on Gemini 3.8 Live a tool call in the middle of the voice ends the answer at that word (44 of 44 cases) and a silent tool response before the first word leaves the turn mute (`docs/tutor/02-arquitectura.md` §2), so a tool per turn would cut exactly the long turns this style wants. Text and times are the transcript's. The file (`turn-notes_<lesson>_<persona>_<first time>.json`):
 
 ```json
 {
   "format": "jarre.interview-turn-notes",
-  "version": 1,
+  "version": 2,
   "exported_at": "2026-11-23T15:31:02.418Z",
-  "labeled_by": "after-call-transcript",
+  "labeled_by": "after-call-reading",
   "labels_error": null,
   "session_id": "<voice_sessions id>",
   "lesson": { "id": "mockjob-pocketlark-games", "title": "…" },
@@ -163,11 +183,11 @@ Seed one with `npx tsx scripts/seed-lesson.ts content/mock-jobs/<id>.json` (`--d
 }
 ```
 
-- `kind`: `question`, `statement_expects_confirmation`, `statement_informs`, `small_talk`, `logistics` or `closing`; `null` when the labeling model gave none (the turn stays, with its text and times). A turn that does several things takes the kind of what it asks at its end.
+- `kind`: `question`, `statement_expects_confirmation`, `statement_informs`, `small_talk`, `logistics` or `closing`; `null` when the reading gave none (the turn stays, with its text and times). A turn that does several things takes the kind of what it asks at its end.
 - `topic`: 2 to 6 words. `asks_for`: what the turn wants from the candidate, or `""`.
 - `started_at` / `ended_at`: wall clock (ISO, milliseconds) when the first and the latest transcription fragment of the line reached the page (`use-voice-session.ts`). That is when the text arrived, not when its audio played; the interviewer's audio can trail its text.
-- When the labeling fails, the download still works: `labels_error` says why and every note has `kind: null`.
-- The notes are not stored in the database (the transcript is, in `voice_transcripts`, as for every session): download them before leaving the page.
+- When the reading fails, or the call had no answers (no report, no reading), the download still works: `labels_error` says why and every note has `kind: null`.
+- The reading the notes come from is stored with the report (`interview_reports`); the transcript is in `voice_transcripts`, as for every session.
 
 ## Coding round
 
