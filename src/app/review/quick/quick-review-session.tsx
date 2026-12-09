@@ -213,11 +213,11 @@ export function QuickReviewSession({ language }: QuickReviewSessionProps) {
   return (
     <div>
       {/* Progress bar */}
-      <div className="flex items-center justify-between mb-8">
-        <span className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
+      <div className="flex flex-wrap items-center justify-between gap-y-3 mb-8">
+        <span className="shrink-0 whitespace-nowrap font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
           {currentIndex + 1} / {cards.length}
         </span>
-        <div className="flex-1 mx-4 h-px bg-j-border relative">
+        <div className="flex-1 min-w-16 mx-4 h-px bg-j-border relative">
           <div
             className="absolute left-0 top-0 h-full bg-j-accent transition-all duration-300"
             style={{ width: `${(currentIndex / cards.length) * 100}%` }}

@@ -113,7 +113,7 @@ export function ReviewPrediction({
               handleConfirm();
             }}
             // Outlined: the one filled button of this screen is "Comenzar repaso".
-            className="font-mono text-[10px] tracking-[0.15em] border border-j-accent text-j-accent px-4 py-2 uppercase hover:bg-j-accent-light transition-colors"
+            className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] border border-j-accent text-j-accent px-4 py-2 uppercase hover:bg-j-accent-light transition-colors"
           >
             {t('prediction.confirm', language)}
           </button>

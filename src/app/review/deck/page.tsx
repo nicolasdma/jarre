@@ -27,7 +27,7 @@ export default async function DeckPage() {
   return (
     <div className="min-h-screen bg-j-bg">
       <Header currentPage="review" />
-      <main className="mx-auto max-w-5xl px-8 py-12">
+      <main className="mx-auto max-w-5xl px-4 sm:px-8 py-8 sm:py-12">
         <div className="mb-8">
           <SectionLabel>DECK</SectionLabel>
           <h1 className="text-4xl font-bold text-j-text mb-2">

@@ -27,10 +27,10 @@ export default async function QuickReviewPage() {
   return (
     <div className="min-h-screen bg-j-bg">
       <Header currentPage="review" />
-      <main className="mx-auto max-w-3xl px-8 py-12">
+      <main className="mx-auto max-w-3xl px-4 sm:px-8 py-8 sm:py-12">
         <div className="mb-8">
           <SectionLabel>REPASO</SectionLabel>
-          <h1 className="text-4xl font-bold text-j-text mb-2">
+          <h1 className="text-3xl sm:text-4xl font-bold text-j-text mb-2">
             {lang === 'es' ? 'Repaso Rápido' : 'Quick Review'}
           </h1>
           <p className="text-j-text-secondary">

@@ -498,11 +498,11 @@ export function ReviewSession({ dueCount, totalCards, language, reviewedToday }:
     return (
       <div>
         {/* Progress bar */}
-        <div className="flex items-center justify-between mb-8">
-          <span className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
+        <div className="flex flex-wrap items-center justify-between gap-y-3 mb-8">
+          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
             {currentIndex + 1} {t('review.cardOf', language)} {cards.length}
           </span>
-          <div className="flex-1 mx-4 h-px bg-j-border relative">
+          <div className="flex-1 min-w-16 mx-4 h-px bg-j-border relative">
             <div
               className="absolute left-0 top-0 h-full bg-j-accent transition-all duration-300"
               style={{ width: `${((currentIndex) / cards.length) * 100}%` }}
@@ -518,7 +518,7 @@ export function ReviewSession({ dueCount, totalCards, language, reviewedToday }:
 
         {/* Concept tag */}
         <div className="mb-6">
-          <span className="font-mono text-[10px] tracking-[0.15em] text-j-accent uppercase border border-j-accent px-2 py-1">
+          <span className="max-sm:inline-block max-sm:max-w-full font-mono text-[10px] tracking-[0.15em] text-j-accent uppercase border border-j-accent px-2 py-1">
             {card.conceptName}
           </span>
           {card.streak > 0 && (
@@ -553,7 +553,7 @@ export function ReviewSession({ dueCount, totalCards, language, reviewedToday }:
         {/* ---- Question Bank: Open ---- */}
         {isQuestionOpen && (
           <>
-            <div className="mb-8 p-6 bg-white border border-j-border dark:bg-j-bg-alt">
+            <div className="mb-8 p-4 sm:p-6 bg-white border border-j-border dark:bg-j-bg-alt">
               <p className="text-lg text-j-text leading-relaxed">
                 {(card.content as { questionText: string }).questionText}
               </p>
@@ -589,7 +589,7 @@ export function ReviewSession({ dueCount, totalCards, language, reviewedToday }:
         {isSelfRated && (
           <div>
             {!isFlipped ? (
-              <div className="mb-8 p-6 bg-white border border-j-border dark:bg-j-bg-alt">
+              <div className="mb-8 p-4 sm:p-6 bg-white border border-j-border dark:bg-j-bg-alt">
                 {isRecall && (
                   <p className="text-lg text-j-text leading-relaxed">
                     {(card.content as { prompt: string }).prompt}
@@ -664,7 +664,7 @@ export function ReviewSession({ dueCount, totalCards, language, reviewedToday }:
         {/* ---- Concept Card: True/False ---- */}
         {isTrueFalse && (
           <div>
-            <div className="mb-8 p-6 bg-white border border-j-border dark:bg-j-bg-alt">
+            <div className="mb-8 p-4 sm:p-6 bg-white border border-j-border dark:bg-j-bg-alt">
               <p className="text-lg text-j-text leading-relaxed">
                 {(card.content as { statement: string }).statement}
               </p>
@@ -691,7 +691,7 @@ export function ReviewSession({ dueCount, totalCards, language, reviewedToday }:
         {/* ---- Concept Card: Fill Blank ---- */}
         {isFillBlank && (
           <div>
-            <div className="mb-8 p-6 bg-white border border-j-border dark:bg-j-bg-alt">
+            <div className="mb-8 p-4 sm:p-6 bg-white border border-j-border dark:bg-j-bg-alt">
               <p className="text-lg text-j-text leading-relaxed">
                 {(card.content as { template: string }).template}
               </p>
@@ -779,11 +779,11 @@ export function ReviewSession({ dueCount, totalCards, language, reviewedToday }:
     return (
       <div>
         {/* Progress bar */}
-        <div className="flex items-center justify-between mb-8">
-          <span className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
+        <div className="flex flex-wrap items-center justify-between gap-y-3 mb-8">
+          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
             {currentIndex + 1} {t('review.cardOf', language)} {cards.length}
           </span>
-          <div className="flex-1 mx-4 h-px bg-j-border relative">
+          <div className="flex-1 min-w-16 mx-4 h-px bg-j-border relative">
             <div
               className="absolute left-0 top-0 h-full bg-j-accent transition-all duration-300"
               style={{ width: `${((currentIndex + 1) / cards.length) * 100}%` }}
