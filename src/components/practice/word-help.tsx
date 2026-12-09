@@ -59,7 +59,7 @@ function SpeakButtons({ text, disabled, onBeforeSpeak }: { text: string; disable
         type="button"
         onClick={() => say(0.8)}
         disabled={disabled}
-        className="flex min-h-[40px] items-center gap-1.5 border border-j-border-input px-3 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-secondary hover:border-j-accent hover:text-j-accent disabled:opacity-40"
+        className="flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 border border-j-border-input px-3 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-secondary hover:border-j-accent hover:text-j-accent disabled:opacity-40"
       >
         <Volume2 size={13} /> Escuchar
       </button>
@@ -67,7 +67,7 @@ function SpeakButtons({ text, disabled, onBeforeSpeak }: { text: string; disable
         type="button"
         onClick={() => say(0.55)}
         disabled={disabled}
-        className="min-h-[40px] border border-j-border-input px-3 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-secondary hover:border-j-accent hover:text-j-accent disabled:opacity-40"
+        className="min-h-[44px] sm:min-h-[40px] border border-j-border-input px-3 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-secondary hover:border-j-accent hover:text-j-accent disabled:opacity-40"
       >
         Lento
       </button>

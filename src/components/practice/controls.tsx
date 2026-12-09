@@ -25,7 +25,7 @@ export function Chip({
       disabled={disabled}
       aria-pressed={active}
       className={cn(
-        'min-h-[40px] border px-3 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors disabled:opacity-40',
+        'min-h-[44px] sm:min-h-[40px] border px-3 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors disabled:opacity-40',
         active
           ? 'border-j-accent bg-j-accent-light text-j-accent'
           : 'border-j-border-input text-j-text-secondary hover:border-j-accent hover:text-j-accent',

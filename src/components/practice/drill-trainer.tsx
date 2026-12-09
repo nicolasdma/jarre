@@ -152,7 +152,7 @@ export function DrillTrainer({ resourceId, drill, ask, keyTerms, mode, onModeCha
         )}
       </div>
 
-      <nav ref={tabsRef} className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Modo de práctica">
+      <nav ref={tabsRef} className="flex flex-wrap gap-1 sm:flex-nowrap sm:overflow-x-auto" role="tablist" aria-label="Modo de práctica">
         {DRILL_MODES.map((m) => (
           <button
             key={m.id}
@@ -161,7 +161,7 @@ export function DrillTrainer({ resourceId, drill, ask, keyTerms, mode, onModeCha
             aria-selected={mode === m.id}
             onClick={() => onModeChange(m.id)}
             className={cn(
-              'min-h-[40px] shrink-0 border px-3 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors',
+              'min-h-[44px] flex-auto border px-3 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors sm:min-h-[40px] sm:flex-none sm:shrink-0',
               mode === m.id ? 'border-j-accent bg-j-accent text-j-text-on-accent' : 'border-j-border-input text-j-text-secondary hover:border-j-accent',
             )}
           >

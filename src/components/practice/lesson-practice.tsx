@@ -222,8 +222,8 @@ export function PracticeStep({ onInterview }: { onInterview?: () => void }) {
   const reviewing = practice.mode === 'recall';
 
   return (
-    <div className="py-16" data-testid="practice-step">
-      <header className="mb-8 space-y-2">
+    <div className="py-8 sm:py-16" data-testid="practice-step">
+      <header className="mb-6 space-y-2 sm:mb-8">
         <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-j-text-tertiary">
           Practicar · {complete}/{order.length} completas
         </p>
@@ -240,7 +240,7 @@ export function PracticeStep({ onInterview }: { onInterview?: () => void }) {
             <button
               type="button"
               onClick={() => practice.select(due.includes(drill) ? drill.slug : due[0].slug, 'recall')}
-              className="min-h-[40px] bg-j-accent px-4 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-on-accent hover:bg-j-accent-hover"
+              className="min-h-[44px] bg-j-accent px-4 font-mono sm:min-h-[40px] text-[10px] uppercase tracking-[0.15em] text-j-text-on-accent hover:bg-j-accent-hover"
             >
               Repasar
             </button>
@@ -250,7 +250,7 @@ export function PracticeStep({ onInterview }: { onInterview?: () => void }) {
           value={drill.slug}
           onChange={(e) => practice.select(e.target.value)}
           aria-label="Elegir respuesta"
-          className="w-full border border-j-border-input bg-j-bg-white px-3 py-2 text-sm text-j-text lg:hidden"
+          className="min-h-[44px] w-full border border-j-border-input bg-j-bg-white px-3 py-2 text-sm text-j-text lg:hidden"
         >
           {practice.groups.map((g) => (
             <optgroup key={g.id} label={g.title}>
@@ -285,7 +285,7 @@ export function PracticeStep({ onInterview }: { onInterview?: () => void }) {
       </div>
 
       {onInterview && (
-        <div className="mt-16 border-t border-j-border pt-10 text-center">
+        <div className="mt-10 border-t border-j-border pt-8 text-center sm:mt-16 sm:pt-10">
           <p className="mb-4 text-sm text-j-text-secondary">Cuando lo tengas, probalo en una llamada simulada.</p>
           <button
             type="button"
@@ -357,7 +357,7 @@ export function PracticeNav({ onPick }: { onPick: (slug: string) => void }) {
                     onClick={() => onPick(d.slug)}
                     title={d.title}
                     className={cn(
-                      'w-full truncate px-4 py-1.5 text-left text-[12px] leading-snug transition-colors',
+                      'w-full truncate px-4 py-1.5 text-left text-[12px] leading-snug transition-colors max-lg:min-h-[44px] max-lg:whitespace-normal',
                       active ? 'bg-j-accent-light font-medium text-j-accent' : p.started ? 'text-j-text-secondary hover:text-j-text' : 'text-j-text-tertiary hover:text-j-text-secondary',
                     )}
                   >
