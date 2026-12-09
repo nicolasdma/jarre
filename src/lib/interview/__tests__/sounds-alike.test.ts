@@ -10,6 +10,8 @@ describe('sounds alike', () => {
     ['Vanguard', 'the guard'],
     ['community code', 'committed code'],
     ['PG Vector', 'pgvector'],
+    // 2026-12-09: "a calling agent has no production credential".
+    ['calling', 'coding'],
   ])('%s sounds like %s', (heard, meant) => {
     expect(soundsAlike(heard, meant)).toBe(true);
   });

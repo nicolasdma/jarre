@@ -3,8 +3,7 @@
  * (fixtures/real-call-misheard.live.json: DeepSeek's reading and judgement of
  * the 2026-12-08 call, anonymized). The unit tests use answers written for
  * them; this one shows that today's code turns what the model really said
- * into a fair report: the four unfair findings of the original report gone,
- * the four valid ones kept.
+ * into a fair report: the unfair findings of the original report gone, the valid ones kept.
  */
 import { describe, expect, it } from 'vitest';
 import live from './fixtures/real-call-misheard.live.json';
@@ -26,7 +25,7 @@ const CHECKS: ReportExpectation[] = [
   { kind: 'some_full_score', label: 'a good short answer reaches 3' },
   { kind: 'missing', label: 'the hooks answer misses PreToolUse', question: 'hook', points: ['PreToolUse'] },
   { kind: 'missing', label: 'the privacy answer is thin: no PHI, no BAA', question: 'HIPAA|PHI|patient data', points: ['PHI', 'BAA'], below: 3 },
-  { kind: 'order_problem', label: 'the ramp-up answer opened with the gap', question: 'ramp|pgvector|Temporal' },
+  { kind: 'no_order_problem', label: 'asked about what is not on the CV, opening with the gap is not an order problem (owner, 2026-12-09)', question: 'ramp|pgvector|Temporal' },
   { kind: 'flagged', label: '"I learned Temporal\'s syntax" is an overclaim', said: 'Temporal' },
 ];
 

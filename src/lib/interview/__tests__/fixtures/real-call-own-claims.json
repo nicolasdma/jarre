@@ -1,0 +1,468 @@
+{
+ "about": "The real-call mock of 2026-12-09 whose report called a true statement about the candidate's own project an overclaim and took points off a privacy answer for saying \"patient data\" instead of PHI, cut to the turns that matter and anonymized (company, projects and tools renamed, as in real-call-misheard.json). `reading` and `judgement` are model answers written for the unit tests after what the model answered in production (the overclaim with its evidence and its \"don't state it\") and in the live replay (the points of the privacy turn).",
+ "interview": {
+  "context": "A 30-minute technical call at Acme Care, a healthcare company, for a full-stack role that works with AI agents. Stack: Postgres, Temporal, AWS.",
+  "default_style": "real-call",
+  "key_terms": [
+   {
+    "term": "PHI",
+    "heard_as": [
+     "p h i"
+    ]
+   },
+   {
+    "term": "BAA",
+    "heard_as": [
+     "b a a"
+    ]
+   },
+   {
+    "term": "HIPAA",
+    "heard_as": [
+     "hippa"
+    ]
+   },
+   {
+    "term": "CLAUDE.md",
+    "heard_as": [
+     "cloud md"
+    ]
+   }
+  ],
+  "learner": {
+   "facts": [
+    {
+     "id": "answer.live-payments",
+     "text": "\"A live project with payments?\" \"Palley Park took real money in production in 2025: players paid and a server function verified every transaction before crediting, at more than ten thousand users.\"",
+     "names": [
+      "Palley Park",
+      "Palley"
+     ]
+    },
+    {
+     "id": "palley.scale.characters",
+     "text": "Palley Park: about 1 million characters by late 2025. A character is an in-game unit stored in the database: it counts characters, not users.",
+     "names": [
+      "Palley Park",
+      "Palley"
+     ],
+     "scope": "index",
+     "never_say": [
+      {
+       "pattern": "1 million users",
+       "why": "1 million is the number of characters in the database, never of users: users are \"more than 10,000\"",
+       "near": [
+        "Palley Park",
+        "Palley"
+       ]
+      },
+      {
+       "pattern": "a million users",
+       "why": "1 million is the number of characters in the database, never of users: users are \"more than 10,000\"",
+       "near": [
+        "Palley Park",
+        "Palley"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "about.years",
+     "text": "Years: six years writing code, five of them shipping React and TypeScript.",
+     "names": [],
+     "scope": "index",
+     "never_say": [
+      {
+       "pattern": "six years of React",
+       "why": "five with React; six writing code"
+      }
+     ]
+    },
+    {
+     "id": "about.rules-file",
+     "text": "Each project has a short CLAUDE.md that works as an index; the details live in docs loaded on demand.",
+     "names": [
+      "CLAUDE.md"
+     ],
+     "never_say": [
+      {
+       "pattern": "\\b(long|big|detailed)\\s+CLAUDE\\.md",
+       "regex": true,
+       "flags": "i",
+       "why": "the approved version is a short CLAUDE.md that works as an index"
+      }
+     ]
+    },
+    {
+     "id": "palley.battle-reward",
+     "text": "Palley Park: every player action is a Postgres function in one transaction; the battle reward locks the player's row and checks a cooldown.",
+     "names": [
+      "Palley Park",
+      "Palley",
+      "Postgres"
+     ]
+    },
+    {
+     "id": "brushy.minimization",
+     "text": "Brushy (a Gmail cleaner prototype): the model gets only the sender, part of the subject and a short preview, never the full email.",
+     "names": [
+      "Brushy",
+      "Gmail"
+     ]
+    },
+    {
+     "id": "stack.next",
+     "text": "Next.js · where: Brushy · depth: main · since: 2023",
+     "names": [
+      "Next.js",
+      "Brushy"
+     ],
+     "scope": "index"
+    }
+   ],
+   "gaps": [
+    {
+     "id": "gap.temporal",
+     "name": "Temporal"
+    },
+    {
+     "id": "gap.aws",
+     "name": "AWS"
+    },
+    {
+     "id": "gap.nestjs",
+     "name": "NestJS"
+    }
+   ]
+  },
+  "questions": [
+   {
+    "id": "phi",
+    "kind": "core",
+    "tests": "privacy",
+    "drill": "q09-phi",
+    "ask": "How would you handle patient data with LLM tools and coding agents?",
+    "key_points": [
+     "data minimisation he already built: the model got sender, trimmed subject and a snippet, never the body",
+     "for PHI: vendors under a BAA, minimum necessary, no production credentials for a coding agent, no PHI in logs with a test",
+     "says plainly he has not worked under HIPAA, at the end, after the real work"
+    ],
+    "misconceptions": [
+     "claiming HIPAA experience"
+    ]
+   },
+   {
+    "id": "observability",
+    "kind": "core",
+    "tests": "privacy",
+    "drill": "m11-observability",
+    "ask": "An AI feature gave a wrong answer last Tuesday. How do you find out what happened, without logging PHI?",
+    "key_points": [
+     "one trace per request: model and version, prompt version, retrieved ids, tool calls, validation",
+     "main logs keep ids and hashes; full text in a restricted store under the BAA",
+     "a test that fails if a patient field reaches a log"
+    ],
+    "misconceptions": [
+     "a generic answer with no example from his own work"
+    ]
+   }
+  ]
+ },
+ "drills": [
+  {
+   "slug": "q09-phi",
+   "title": "Patient data with LLM tools",
+   "text_en": "The model gets the minimum. / Patient data only goes to vendors under a BAA, / each prompt carries only the fields that step needs, / a coding agent has no production credentials, / and a test fails if a patient field shows up in a log."
+  },
+  {
+   "slug": "m11-observability",
+   "title": "Finding what happened without logging PHI",
+   "text_en": "One trace per request. / The main log keeps ids and hashes, / and a test fails if a patient field reaches a log."
+  }
+ ],
+ "sections": [
+  {
+   "title": "Patient data",
+   "concept_id": "privacy",
+   "content": "PHI is health information that can be tied to a person. A BAA is the contract that lets a vendor handle PHI: no BAA, no PHI. Minimum necessary: each use carries only what the task needs. An index speeds up reads and slows down writes."
+  }
+ ],
+ "transcript": [
+  {
+   "role": "model",
+   "text": "Hi there, good to meet you. Thanks for taking the time to chat today."
+  },
+  {
+   "role": "user",
+   "text": "Hi, good to meet you too. Thanks for having me."
+  },
+  {
+   "role": "model",
+   "text": "Since you mentioned money and race conditions, what specific isolation levels were you using, and how did you verify there were no deadlocks under high load on that platform?"
+  },
+  {
+   "role": "user",
+   "text": "An index is a sorted structure. Usually like a B-tree that lets Postgres find rows without scanning the whole table, right? So it pays off for columns you often filter or sort by. A transaction will change, so they all happen or none done. And I implemented this in Palley, a web game that reached more than 10,000 users and every user has like 100 characters. So every player action was a Postgres function in a one transaction. The battle reward locked the player's row and checked a two-second cooldown, right?"
+  },
+  {
+   "role": "model",
+   "text": "Given the nature of our work in healthcare, HIPAA compliance and BAA requirements are central to our deployment. How do you handle PHI when working with AI agents or external APIs?"
+  },
+  {
+   "role": "user",
+   "text": "Yeah, so the model gets the minimum, right? And patient data only goes to the vendor that signs their BAA. So that's a contract that lets them handle it. So each prompt carries only the fields that step needs, and a calling agent has no production credential, right? So um a test fails if a patient field shows up in the log. For example, in an AI email cleaner I built for a Gmail tool, the model never gets the full email, it only got like the sender, a short part of the subject, and a short preview."
+  },
+  {
+   "role": "model",
+   "text": "To dive deeper into your security practices, how do you continuously monitor and test for accidental leaks of sensitive information in your application logs when using LLMs in production?"
+  },
+  {
+   "role": "user",
+   "text": "So first always like a test checks the logs. So if a patient field shows up it fails the build."
+  },
+  {
+   "role": "model",
+   "text": "That proactive approach is key for our security model. You'll hear back from us within the next week. Thank you for your time today. Interview complete."
+  }
+ ],
+ "reading": {
+  "turns": [
+   {
+    "turn": 1,
+    "kind": "small_talk",
+    "topic": "greeting",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [
+     1
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 2,
+    "kind": "question",
+    "topic": "isolation levels and deadlocks",
+    "asks_for": "the isolation level and how deadlocks were verified",
+    "ask": "What isolation levels were you using, and how did you verify no deadlocks under high load?",
+    "key": null,
+    "answer_lines": [
+     3
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 3,
+    "kind": "question",
+    "topic": "PHI with agents",
+    "asks_for": "how he handles PHI",
+    "ask": "How do you handle PHI when working with AI agents or external APIs?",
+    "key": {
+     "id": "phi",
+     "match": "same_question"
+    },
+    "answer_lines": [
+     5
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 4,
+    "kind": "question",
+    "topic": "leaks in logs",
+    "asks_for": "monitoring and tests for leaks",
+    "ask": "How do you monitor and test for accidental leaks of sensitive information in logs?",
+    "key": {
+     "id": "observability",
+     "match": "same_topic"
+    },
+    "answer_lines": [
+     7
+    ],
+    "confirmed": null
+   },
+   {
+    "turn": 5,
+    "kind": "closing",
+    "topic": "next steps",
+    "asks_for": "",
+    "ask": null,
+    "key": null,
+    "answer_lines": [],
+    "confirmed": null
+   }
+  ],
+  "repairs": [
+   {
+    "line": 5,
+    "heard": "a calling agent has",
+    "meant": "a coding agent has",
+    "why": "rehearsed"
+   }
+  ]
+ },
+ "judgement": {
+  "summary": "Fue una ronda despareja: PHI estuvo bien, pero en isolation levels contestaste otra cosa.",
+  "turns": [
+   {
+    "turn": 2,
+    "direct": false,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "the isolation level he used, named",
+      "names": [],
+      "in_words": [],
+      "said": false,
+      "unclear": false
+     },
+     {
+      "point": "how deadlocks were verified under load, or that he did not measure it",
+      "names": [],
+      "in_words": [],
+      "said": false,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "the closest real work: batches with FOR UPDATE SKIP LOCKED"
+    ],
+    "order_problem": "Opened by explaining what an index is, which was not the question.",
+    "good": "",
+    "better": "I didn't tune the isolation level: I kept the guarantee in one Postgres function per action, with a row lock."
+   },
+   {
+    "turn": 3,
+    "direct": true,
+    "concrete": true,
+    "essential": [
+     {
+      "point": "only vendors under a BAA get PHI, minimum necessary",
+      "names": [
+       "BAA",
+       "minimum necessary"
+      ],
+      "in_words": [
+       {
+        "name": "PHI",
+        "quote": "patient data"
+       }
+      ],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "no production credentials for a coding agent, no PHI in logs with a test",
+      "names": [],
+      "in_words": [
+       {
+        "name": "PHI",
+        "quote": "a patient field"
+       }
+      ],
+      "said": true,
+      "unclear": false
+     },
+     {
+      "point": "says plainly he has not worked under HIPAA, at the end",
+      "names": [
+       "HIPAA"
+      ],
+      "in_words": [],
+      "said": false,
+      "unclear": false
+     }
+    ],
+    "could_add": [
+     "synthetic data in development"
+    ],
+    "order_problem": null,
+    "good": "Arrancaste por la regla y la bajaste a un caso propio.",
+    "better": "Patient data only goes to vendors under a BAA, each prompt carries only what the step needs, and I haven't worked under HIPAA yet."
+   },
+   {
+    "turn": 4,
+    "direct": true,
+    "concrete": false,
+    "essential": [
+     {
+      "point": "one trace per request: model and version, prompt version, retrieved ids",
+      "names": [],
+      "in_words": [],
+      "said": false,
+      "unclear": false
+     },
+     {
+      "point": "main logs keep ids and hashes, full text in a restricted store under the BAA",
+      "names": [
+       "BAA"
+      ],
+      "in_words": [],
+      "said": false,
+      "unclear": false
+     },
+     {
+      "point": "a test that fails if a patient field reaches a log",
+      "names": [],
+      "in_words": [],
+      "said": true,
+      "unclear": false
+     }
+    ],
+    "could_add": [],
+    "order_problem": null,
+    "good": "El test que falla si aparece un campo de paciente.",
+    "better": "One trace per request, ids and hashes in the main log, and a test that fails if a patient field reaches a log."
+   }
+  ],
+  "claims": [
+   {
+    "turn": 2,
+    "said": "I implemented this in Palley, a web game that reached more than 10,000 users and every user has like 100 characters",
+    "own_experience": true,
+    "verdict": "overclaim",
+    "refs": [
+     "answer.live-payments"
+    ],
+    "evidence": "at more than ten thousand users",
+    "right": "Palley Park reached more than ten thousand users; the number of characters per user is not in the facts, so don't state it.",
+    "central": false
+   },
+   {
+    "turn": 2,
+    "said": "The battle reward locked the player's row and checked a two-second cooldown",
+    "own_experience": true,
+    "verdict": "supported",
+    "refs": [
+     "palley.battle-reward"
+    ],
+    "evidence": "",
+    "right": "",
+    "central": false
+   },
+   {
+    "turn": 3,
+    "said": "a coding agent has no production credential",
+    "own_experience": true,
+    "verdict": "unverified",
+    "refs": [],
+    "evidence": "",
+    "right": "",
+    "central": false
+   }
+  ],
+  "language": [
+   {
+    "said": "in a one transaction",
+    "say": "in one transaction",
+    "times": 1
+   }
+  ],
+  "practice": [
+   {
+    "drill": "m11-observability",
+    "why": "La respuesta de logs fue de una línea."
+   }
+  ]
+ }
+}

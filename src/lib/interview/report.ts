@@ -15,17 +15,27 @@
  *   it. It reads the text the candidate meant, never the raw transcript, and
  *   only the key questions the call matched.
  * - D, the close (code): the score from fixed anchors, the total over scored
- *   turns only, and the guarantees: a claim is "contradicted" or an
- *   "overclaim" only when the cited item itself goes against it (a gap whose
- *   name the claim says, or at least three words quoted literally from a
- *   fact, a key or a lesson section that the claim does not itself say);
- *   otherwise an own-experience claim is "unverified" and a technical one goes
- *   to "check this", never scored; with no learner facts nothing about the
- *   learner's own experience can be false; an essential point that rests on a
- *   span the recognizer garbled counts neither for nor against; "say it
- *   clearly" comes from the accepted recognition repairs, so what is there is
- *   never also scored; a language note that quotes a repaired span or words
- *   never said is dropped; practice drills are only the lesson's.
+ *   turns only, and the guarantees. What the learner says about their own
+ *   work is true (owner, 2026-12-09) and the facts are never complete, so a
+ *   claim about the learner's own experience is "contradicted" or an
+ *   "overclaim" only against what the lesson's author explicitly rules out: a
+ *   gap whose name the claim says, or a fact's `never_say` wording that the
+ *   claim says (learner.ts `saysForbidden`). A fact's text never goes against
+ *   a claim: what a claim adds to it is at most "unverified". A technical
+ *   claim is false only with at least three words quoted literally from the
+ *   key or a lesson section; otherwise it goes to "check this", never scored.
+ *   With no learner block nothing about the learner's own experience can be
+ *   false. An essential point counts as said only with the proper names it is
+ *   about (a tool, a file, a hook event, a project) and the interviewer did
+ *   not already say in the question; an acronym can be said
+ *   in the candidate's own plain words, quoted from the answer ("patient
+ *   data" says PHI). A point that rests on a span the recognizer garbled
+ *   counts neither for nor against; a question that names a gap of the
+ *   learner carries no order problem (the gap said first is the right answer
+ *   to it); "say it clearly" comes from the accepted
+ *   recognition repairs, so what is there is never also scored; a language
+ *   note that quotes a repaired span or words never said is dropped; practice
+ *   drills are only the lesson's.
  *
  * It replaces a one-step report that scored every answer against the full
  * answer key (2026-12-08: a 30-second answer capped at 2/3, small talk scored,
@@ -35,11 +45,11 @@
 
 import { z } from 'zod';
 import type { InterviewSetup } from './personas';
-import { callVocabulary, learnerForPrompt, learnerIds, normalizeTerm } from './learner';
+import { callVocabulary, learnerForPrompt, learnerIds, normalizeTerm, saysForbidden, type LearnerFact } from './learner';
 import type { CallReading, ReadingDrill, SettledTurn } from './call-reading';
 
 /** Version of the report's two prompts, stored with every report. */
-export const INTERVIEW_REPORT_VERSION = 'interview-report-2026-12-08b';
+export const INTERVIEW_REPORT_VERSION = 'interview-report-2026-12-09';
 
 export interface ReportSection {
   title: string;
@@ -53,8 +63,10 @@ export type ClaimVerdict = (typeof CLAIM_VERDICTS)[number];
 const PRACTICE_MAX = 3;
 /** Essential points of a question as asked (a must-know asked as such has its whole canonical list). */
 const ESSENTIAL_MAX = 3;
-/** Words of literal evidence a fact, key or section must give to call a claim false. */
+/** Words of literal evidence a key or a lesson section must give to call a technical claim false. */
 export const EVIDENCE_MIN_WORDS = 3;
+/** Words a quote must have to say an acronym in plain words: one word names nothing. */
+export const IN_WORDS_MIN = 2;
 /** The mark call-reading.ts leaves where the recognizer could not be understood. */
 const UNCLEAR_MARK = '[unclear: "';
 
@@ -63,12 +75,40 @@ export function sectionRef(conceptId: string): string {
   return `section:${conceptId}`;
 }
 
+/** Text folded for a literal check: case, accents and punctuation out. */
+function plain(text: string): string {
+  return normalizeTerm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** `needle` as whole words inside `haystack`, both already plain. */
+function hasPlainWords(haystack: string, needle: string): boolean {
+  return needle.length > 0 && ` ${haystack} `.includes(` ${needle} `);
+}
+
+/**
+ * The gaps of the learner that the interviewer's own words name. Asked
+ * directly about something not done or used, saying the gap first and plainly
+ * and then the closest real work is the right order (owner, 2026-12-09): the
+ * judgement is told so for that turn, and the turn carries no order problem,
+ * whatever the model wrote.
+ */
+function gapsAsked(turn: SettledTurn, setup: InterviewSetup): string[] {
+  const asked = plain(turn.text);
+  return setup.learner.gaps.map((g) => g.name).filter((name) => hasPlainWords(asked, plain(name)));
+}
+
 // ---------------------------------------------------------------------------
 // Step C: the judgement (one model call)
 // ---------------------------------------------------------------------------
 
-function turnForPrompt(t: SettledTurn, reading: CallReading, drillText: Map<string, string>): string {
+function turnForPrompt(t: SettledTurn, reading: CallReading, drillText: Map<string, string>, setup: InterviewSetup): string {
   const lines = [`TURN ${t.turn}`, `The interviewer said: "${t.text}"`, `In short: ${t.ask}`];
+  const gaps = gapsAsked(t, setup);
+  if (gaps.length) {
+    lines.push(
+      `Order: this question asks directly about something the candidate has not used (${gaps.join(', ')}). Saying that first and plainly, then the closest real work, is the right order: "order_problem" is null, and where the gap goes is not an essential point, whatever the key below says about it.`,
+    );
+  }
   if (t.key) {
     const q = t.key.question;
     const fullList = q.kind === 'must_know' && t.key.match === 'same_question';
@@ -103,7 +143,7 @@ export function buildJudgementMessages(params: {
   const spanish = presentation ? 'neutral Latin American Spanish (tú, never vos)' : 'rioplatense Spanish (vos)';
   const drillText = new Map(drills.map((d) => [d.slug, d.text_en.replace(/ \/ /g, ' ')]));
   const scored = reading.turns.filter((t) => t.scored);
-  const learner = learnerForPrompt(setup.learner);
+  const learner = learnerForPrompt(setup.learner, { neverSay: true });
 
   const system = `You judge the answers of ${presentation ? 'a rehearsal of a short work presentation and the questions after it' : 'a mock job interview'} that a Spanish speaker just did in English, to prepare the real one. You are demanding and fair: an error you leave out is repeated on the real call, and a fault you invent teaches the wrong thing.
 
@@ -111,8 +151,8 @@ Each answer below is the text the candidate MEANT: recognition errors were alrea
 
 Return JSON only:
 {"summary": "2 or 3 sentences in ${spanish}, no em dash: how it went and the one thing to fix first",
- "turns": [{"turn": <n>, "direct": true|false, "concrete": true|false, "essential": [{"point": "<short, English>", "names": ["<a name the point requires, as written>"], "said": true|false, "unclear": true|false}], "could_add": ["<short, English>"], "order_problem": "<short, English>" | null, "good": "<one line in Spanish: the specific thing that was right, or empty>", "better": "<how to say it: the answer as it should sound on the call, English, one or two short spoken sentences>"}],
- "claims": [{"turn": <n>, "said": "<the claim, quoted or close>", "own_experience": true|false, "verdict": "supported" | "unverified" | "doubtful" | "contradicted" | "overclaim", "refs": ["<ids>"], "evidence": "<for contradicted or overclaim against a fact, a key or a section: at least ${EVIDENCE_MIN_WORDS} words of it, copied exactly, that the claim goes against>", "right": "<for contradicted or overclaim: the true version, one sentence, English>", "central": true|false}],
+ "turns": [{"turn": <n>, "direct": true|false, "concrete": true|false, "essential": [{"point": "<short, English>", "names": ["<a proper name the point requires, as written>"], "in_words": [{"name": "<an acronym the point writes>", "quote": "<the candidate's exact words that mean it>"}], "said": true|false, "unclear": true|false}], "could_add": ["<short, English>"], "order_problem": "<short, English>" | null, "good": "<one line in Spanish: the specific thing that was right, or empty>", "better": "<how to say it: the answer as it should sound on the call, English, one or two short spoken sentences>"}],
+ "claims": [{"turn": <n>, "said": "<the claim, quoted or close>", "own_experience": true|false, "verdict": "supported" | "unverified" | "doubtful" | "contradicted" | "overclaim", "refs": ["<ids>"], "evidence": "<for a technical claim contradicted by a key or a section: at least ${EVIDENCE_MIN_WORDS} words of it, copied exactly, that the claim goes against>", "right": "<for contradicted, overclaim or doubtful: the true version, one sentence, English>", "central": true|false}],
  "language": [{"said": "<exact words they said>", "say": "<the correction>", "times": <n>}],
  "practice": [{"drill": "<a slug from DRILLS>", "why": "<one line in Spanish>"}]}
 
@@ -120,19 +160,22 @@ How to judge each turn (one entry per TURN below, nothing else). Read the interv
 - "direct": it answers what the interviewer asked. An answer that takes the question its own way but answers it is direct; false only when it answers something else or dodges.
 - "concrete": it gives a mechanism (the steps they take, how a thing works), a case or a number, not only a principle or an intention.
 - "essential": what THIS question, as it was asked, needs to hear: 1 to ${ESSENTIAL_MAX} points. A strong spoken answer lasts 30 to 60 seconds and carries two or three ideas with one proof; never ask for more than that. When the question asks for specific names ("what specific hooks", "which tools"), naming them is essential. Only a MUST KNOW question asked as such makes every item of its canonical answer essential.
-- "names": the names a point is about (a tool, a hook event, a law, a contract, a product): the point counts as said only if each name is in the answer, so describing what a thing does without naming it when the question asks for it is not saying it. [] when the point is an idea, not a name.
+- "names": the proper names a point is about (a tool, a product, a project, a file, a hook event such as PreToolUse): the point counts as said only if each name is in the answer, so describing what a tool or a hook does without naming it when the question asks for it is not saying it. A name the interviewer's own question already says need not be repeated. [] when the point is an idea, not a name.
+- A concept is said when it is said in plain words: "patient data" or "health information about a person" says PHI, "only the fields that step needs" says minimum necessary, "the contract the vendor signs to handle it" says BAA. Never mark a point missing only because the candidate used plain words instead of the term or its letters.
+- "in_words": every acronym a point writes (PHI, BAA, RLS) has to be in the answer by its letters or spelled out, or the point is counted as not said. So for each acronym of the point that the candidate said in plain words instead, give the acronym and the candidate's exact words for it, copied from the answer, ${IN_WORDS_MIN} words or more: {"name": "PHI", "quote": "patient data"}. When the candidate did not say it in any words, give no quote: never quote words that mean something else, and never the same words for two acronyms.
 - "unclear": true only when whether the point was said depends on an [unclear] span.
 - "could_add": other points of the key that would make the answer stronger. They never lower the score.
 - A key marked "the same topic, a different question" is reference material for that turn, not a list to meet.
-- "order_problem": only when the order hurts the answer (for example, it opens with the gap instead of the closest real work); null otherwise.
+- "order_problem": only when the order hurts the answer; null otherwise. When the interviewer asks directly about something the candidate has not done, used or measured ("X and Y aren't on your CV, how would you ramp up?", "what isolation levels did you use?"), saying so first and plainly ("Not yet with X", "I didn't measure that") and then the closest real work is the right order, never a problem. Opening with the gap is an order problem only when the question is how they would handle something ("how would you handle patient data?"): there the real work goes first and the gap last. This wins over the key: for a direct question about something not done, a key point or a misconception that wants the gap last, or faults opening with it, is not an essential point and not a fault; what stays essential is that the gap is said plainly and the closest real work follows.
 
-Claims: every claim the candidate makes about their own experience (what they built, used, measured, learned) and every claim about how something technical works. Read each sentence as it was said: two clauses joined by "and" are two claims, each about its own subject.
+Claims: every claim the candidate makes about their own experience (what they built, used, measured, learned, how their own project works, its numbers) and every claim about how something technical works in general. Read each sentence as it was said: two clauses joined by "and" are two claims, each about its own subject.
+
+What the candidate says about their own work is true: they know their work better than any list. The facts are things known to be true about them and are never the whole of it. A detail, a number, a tool or a project the facts do not mention is "unverified", never false and never an overclaim, and a fact never goes against a claim by saying less than the claim. Never tell the candidate, in any field of this JSON (summary, good, better, right), not to say, to drop or to avoid something about their own work because it is not in the facts.
 - "supported": a fact, a drill or the lesson backs it, or (a technical claim) it is correct. "refs": the fact id, the key id or the section id, when one backs it.
-- "unverified": an own-experience claim that is plausible and nothing contradicts. The absence of a fact is NOT a contradiction: experience that is not in the list is "unverified", never invented.
-- "doubtful": a technical claim that looks wrong but that nothing given here (a key, a lesson section) settles; "right": what you believe is true.
-- "contradicted": it clashes with a gap, a fact, a lesson section, or is a misconception of the key. "refs": the gap id, the fact id, the key id or the section id; "right": the true version.
-- "overclaim": it goes further than a fact allows: more depth, scale or time than the fact says, or the past tense for something that is a gap or a plan ("I learned X" when X is a gap). "refs" and "right" as above.
-- Against a gap, the claim must name it. Against a fact, a key or a section, "evidence" copies at least ${EVIDENCE_MIN_WORDS} words of it, exactly, that the claim goes against: a fact that backs the claim is never evidence against it, and the claim's own words are not evidence.
+- "unverified": an own-experience claim that no fact backs. This is the verdict for everything about the candidate's own work that is not "supported" and does not fall under the two cases below.
+- An own-experience claim is "contradicted" or an "overclaim" in two cases only, and both come from the candidate's own lists, so check every claim against them: (1) it says, in the past or the present, that they learned, used, built with or know something that is in the gaps, naming it: "I learned X's syntax in the first week" or "I used X" when X is a gap is an "overclaim", also when said in passing ("refs": the gap id; "right": the same sentence as a plan, "I'd learn X's syntax in the first week"). Saying the gap itself ("not yet with X") is "supported". (2) it says a wording that a fact lists under "Never say" ("refs": that fact id; "right": what that line says is true).
+- "doubtful": a technical claim (not about the candidate) that looks wrong but that nothing given here (a key, a lesson section) settles; "right": what you believe is true.
+- "contradicted" for a technical claim: it clashes with a lesson section or is a misconception of the key. "refs": the key id or the section id; "evidence" copies at least ${EVIDENCE_MIN_WORDS} words of it, exactly, that the claim goes against; "right": the true version.
 - "central": the claim is what the answer rests on, not said in passing.
 
 "language": the 3 to 5 English errors that matter most, recurring ones first, quoting only words they actually said; never a [unclear] span.
@@ -145,7 +188,7 @@ Claims: every claim the candidate makes about their own experience (what they bu
     learner || 'ABOUT THE CANDIDATE: no facts were given, so no claim about their own experience can be contradicted.',
     drills.length ? `DRILLS (slug: title):\n${drills.map((d) => `- ${d.slug}: ${d.title}`).join('\n')}` : '',
     sections.length ? `LESSON (the sections the matched questions test, id in brackets):\n${sections.map((s) => `### [${sectionRef(s.concept_id ?? '')}] ${s.title}\n${s.content}`).join('\n\n')}` : '',
-    `TURNS TO JUDGE:\n${scored.map((t) => turnForPrompt(t, reading, drillText)).join('\n\n')}`,
+    `TURNS TO JUDGE:\n${scored.map((t) => turnForPrompt(t, reading, drillText, setup)).join('\n\n')}`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -161,7 +204,15 @@ const RawJudgementSchema = z.object({
         direct: z.boolean().default(false),
         concrete: z.boolean().default(false),
         essential: z
-          .array(z.object({ point: z.string(), names: z.array(z.string()).default([]), said: z.boolean().default(false), unclear: z.boolean().default(false) }))
+          .array(
+            z.object({
+              point: z.string(),
+              names: z.array(z.string()).default([]),
+              in_words: z.array(z.object({ name: z.string(), quote: z.string() })).default([]),
+              said: z.boolean().default(false),
+              unclear: z.boolean().default(false),
+            }),
+          )
           .default([]),
         could_add: z.array(z.string()).default([]),
         order_problem: z.string().nullish(),
@@ -227,7 +278,7 @@ export const InterviewReportSchema = z.object({
       missing: z.array(z.string()),
       /** Points that would add; they did not lower the score. */
       could_add: z.array(z.string()),
-      /** When the order hurt the answer (it opened with the gap): it caps the score at 2. */
+      /** When the order hurt the answer: it caps the score at 2. Never for opening with a gap the question itself asked about. */
       order_problem: z.string().nullable(),
       better: z.string(),
     }),
@@ -300,15 +351,9 @@ function touchesRepair(said: string, reading: CallReading): boolean {
   });
 }
 
-/** Text folded for a literal check: case, accents and punctuation out. */
-function plain(text: string): string {
-  return normalizeTerm(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-}
-
-/** What each citable id says: a fact's text and names, a key question's points, a lesson section's text. Gaps are cited by name. */
-function citableTexts(setup: InterviewSetup, scored: readonly SettledTurn[], sections: readonly ReportSection[]): Map<string, string> {
+/** What each id that can be quoted against a technical claim says: a key question's points, a lesson section's text. */
+function quotableTexts(scored: readonly SettledTurn[], sections: readonly ReportSection[]): Map<string, string> {
   const texts = new Map<string, string>();
-  for (const f of setup.learner.facts) texts.set(f.id, plain([f.text, ...f.names].join(' ')));
   for (const t of scored) {
     if (t.key) texts.set(t.key.question.id, plain([t.key.question.ask, ...t.key.question.key_points, ...t.key.question.misconceptions].join(' ')));
   }
@@ -316,54 +361,77 @@ function citableTexts(setup: InterviewSetup, scored: readonly SettledTurn[], sec
   return texts;
 }
 
-/** `needle` as whole words inside `haystack`, both already plain. */
-function hasPlainWords(haystack: string, needle: string): boolean {
-  return needle.length > 0 && ` ${haystack} `.includes(` ${needle} `);
+interface Cited {
+  /** Key and section texts, by id. */
+  texts: ReadonlyMap<string, string>;
+  /** Gap names, by id. */
+  gaps: ReadonlyMap<string, string>;
+  facts: ReadonlyMap<string, LearnerFact>;
 }
 
 /**
- * Whether a cited item itself goes against the claim. A gap: the claim names
- * it. A fact, a key or a section: at least EVIDENCE_MIN_WORDS words quoted
- * literally from it. Against a fact, the quote must also be words the claim
- * does not say: a fact that shares the claim's words backs it. (A key's
- * misconception is quoted by the very claim that repeats it, so there the
- * overlap is the point.)
+ * Whether a cited item itself goes against the claim, and the true version
+ * when the item gives one.
+ *
+ * - A gap: the claim names it.
+ * - A fact: the claim says a wording the fact rules out (`never_say`), and
+ *   the answer it was said in says it too. A fact's text is never evidence
+ *   against a claim: it states what is known, not everything that is true
+ *   (2026-12-09: "more than ten thousand users" was accepted as evidence
+ *   against "every user has like 100 characters", which it says nothing
+ *   about).
+ * - A key or a section, for a technical claim only: at least
+ *   EVIDENCE_MIN_WORDS words quoted literally from it. They say how things
+ *   work, not what the learner did, so they never go against a claim about
+ *   the learner's own experience.
  */
-function groundedAgainst(
-  ref: string,
-  claim: { said: string; evidence: string },
-  cited: { texts: ReadonlyMap<string, string>; gaps: ReadonlyMap<string, string>; facts: ReadonlySet<string> },
-): boolean {
+function groundedAgainst(ref: string, claim: { said: string; evidence: string; own_experience: boolean }, answer: string, cited: Cited): { right: string | null } | null {
   const gap = cited.gaps.get(ref);
-  if (gap !== undefined) return hasPlainWords(plain(claim.said), plain(gap));
+  if (gap !== undefined) return hasPlainWords(plain(claim.said), plain(gap)) ? { right: null } : null;
+  const fact = cited.facts.get(ref);
+  if (fact) {
+    const forbidden = saysForbidden(claim.said, answer, fact);
+    return forbidden ? { right: forbidden.why } : null;
+  }
+  if (claim.own_experience) return null;
   const text = cited.texts.get(ref);
   const evidence = plain(claim.evidence);
-  if (!text || evidence.split(' ').length < EVIDENCE_MIN_WORDS || !hasPlainWords(text, evidence)) return false;
-  return !cited.facts.has(ref) || !hasPlainWords(plain(claim.said), evidence);
+  return text && evidence.split(' ').length >= EVIDENCE_MIN_WORDS && hasPlainWords(text, evidence) ? { right: null } : null;
 }
 
-function settleClaims(raw: RawJudgement['claims'], scored: readonly SettledTurn[], setup: InterviewSetup, sections: readonly ReportSection[]): SettledClaim[] {
+function settleClaims(raw: RawJudgement['claims'], scored: readonly SettledTurn[], reading: CallReading, setup: InterviewSetup, sections: readonly ReportSection[]): SettledClaim[] {
   const hasLearner = learnerIds(setup.learner).size > 0;
-  const texts = citableTexts(setup, scored, sections);
-  const gaps = new Map(setup.learner.gaps.map((g) => [g.id, g.name]));
-  const cited = { texts, gaps, facts: new Set(setup.learner.facts.map((f) => f.id)) };
-  const keyOf = new Map(scored.map((t) => [t.turn, t.key?.question.id]));
+  const cited: Cited = {
+    texts: quotableTexts(scored, sections),
+    gaps: new Map(setup.learner.gaps.map((g) => [g.id, g.name])),
+    facts: new Map(setup.learner.facts.map((f) => [f.id, f])),
+  };
+  const known = (r: string) => cited.texts.has(r) || cited.gaps.has(r) || cited.facts.has(r);
+  const turnOf = new Map(scored.map((t) => [t.turn, t]));
   return raw
-    .filter((c) => keyOf.has(c.turn) && c.said.trim())
+    .filter((c) => turnOf.has(c.turn) && c.said.trim())
     .map((c) => {
+      const turn = turnOf.get(c.turn)!;
       const verdict = (CLAIM_VERDICTS as readonly string[]).includes(c.verdict) ? (c.verdict as ClaimVerdict) : 'unverified';
       // A ref is an id of the learner, a section the judgement saw, or the key this turn matched.
-      const refs = c.refs.filter((r) => (texts.has(r) || gaps.has(r)) && (r === keyOf.get(c.turn) || !scored.some((t) => t.key?.question.id === r)));
+      const refs = c.refs.filter((r) => known(r) && (r === turn.key?.question.id || !scored.some((t) => t.key?.question.id === r)));
+      const falseVerdict = verdict === 'contradicted' || verdict === 'overclaim';
+      // A claim held against what the lesson knows of the learner is a claim about the learner, whatever the model labeled it.
+      const own = c.own_experience || (falseVerdict && refs.some((r) => cited.facts.has(r) || cited.gaps.has(r)));
       let settled = verdict;
-      if (verdict === 'contradicted' || verdict === 'overclaim') {
+      let right = c.right.trim();
+      if (falseVerdict) {
         // False only when a cited item itself goes against the claim, and never about the
-        // learner's own experience when the lesson has no facts about the learner.
-        const grounded = refs.some((r) => groundedAgainst(r, c, cited));
-        if (!grounded || (c.own_experience && !hasLearner)) settled = c.own_experience ? 'unverified' : 'doubtful';
+        // learner's own experience when the lesson says nothing about the learner.
+        const answer = turn.answer_lines.map((n) => reading.meant[n]).join(' ');
+        const against = own && !hasLearner ? [] : refs.flatMap((r) => groundedAgainst(r, { ...c, own_experience: own }, answer, cited) ?? []);
+        if (against.length === 0) settled = own ? 'unverified' : 'doubtful';
+        // The author's own words for the true version win over the model's.
+        else right = against.find((a) => a.right)?.right ?? right;
       }
-      if (settled === 'doubtful' && c.own_experience) settled = 'unverified';
-      if (settled === 'supported' && refs.length === 0 && c.own_experience) settled = 'unverified';
-      return { turn: c.turn, said: c.said.trim(), verdict: settled, right: c.right.trim(), refs, central: c.central, own_experience: c.own_experience };
+      if (settled === 'doubtful' && own) settled = 'unverified';
+      if (settled === 'supported' && refs.length === 0 && own) settled = 'unverified';
+      return { turn: c.turn, said: c.said.trim(), verdict: settled, right, refs, central: c.central, own_experience: own };
     });
 }
 
@@ -382,10 +450,45 @@ export function technicalNames(point: string): string[] {
   return [
     ...new Set(
       found.filter(
-        (w) => !NOT_NAMES.has(w.toLowerCase()) && (/^\p{Lu}{2,}\p{Ll}*$/u.test(w) || /^\p{L}+\p{Lu}[\p{L}]*$/u.test(w.replace(/^\p{Lu}/u, 'a')) || /\p{L}\.\p{L}/u.test(w)),
+        (w) => !NOT_NAMES.has(w.toLowerCase()) && (isAcronym(w) || /^\p{L}+\p{Lu}[\p{L}]*$/u.test(w.replace(/^\p{Lu}/u, 'a')) || /\p{L}\.\p{L}/u.test(w)),
       ),
     ),
   ];
+}
+
+/** Capital letters only, with an optional plural: "PHI", "BAA", "PRs". It abbreviates words, so it can be said in words. */
+function isAcronym(name: string): boolean {
+  return /^\p{Lu}{2,}\p{Ll}?$/u.test(name);
+}
+
+/** The names of a call, for telling whether an answer says one. */
+interface NameBook {
+  /** Per name (folded): what a recognizer writes for it. */
+  heardAs: ReadonlyMap<string, readonly string[]>;
+  /** Folded names of the learner's facts and gaps: tools and projects, said by name or not said. */
+  learner: ReadonlySet<string>;
+  /** Every folded name the call carries. */
+  all: ReadonlySet<string>;
+}
+
+function nameBook(setup: InterviewSetup): NameBook {
+  const vocabulary = callVocabulary(setup);
+  return {
+    heardAs: new Map(vocabulary.map((v) => [normalizeTerm(v.term), v.heardAs])),
+    learner: new Set([...setup.learner.facts.flatMap((f) => f.names), ...setup.learner.gaps.map((g) => g.name)].map(normalizeTerm)),
+    all: new Set(vocabulary.map((v) => normalizeTerm(v.term))),
+  };
+}
+
+/**
+ * Whether what the model listed under "names" is a proper name: a name the
+ * call carries, or written as one (every word with a capital, a digit, a dot
+ * or an underscore: "Claude Code", "pg_cron", "Next.js"). Common words ("minimum necessary", "Clean checkout") are an idea, said
+ * in any words: whether it was said is the model's reading.
+ */
+function isProperName(name: string, book: NameBook): boolean {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return book.all.has(normalizeTerm(name)) || (words.length > 0 && words.every((w) => /^\p{Lu}|[\p{N}._]|\p{Ll}\p{Lu}/u.test(w)));
 }
 
 /** Whether consecutive words of the plain text start with the letters of the acronym: "row level security" spells RLS. */
@@ -415,18 +518,43 @@ function answerSays(answer: string, name: string, heardAs: ReadonlyMap<string, r
 }
 
 /**
- * An essential point that is about names counts as said only if every name is
- * in the answer (the names the model gave and the technical names the point
- * writes); one that rests on an [unclear] span (and the answer has one) is
- * left out: it counts neither for nor against.
+ * An essential point that is about proper names counts as said only if every
+ * one is in the answer: the names the model gave that are proper names, and
+ * the technical names the point writes. A tool, a file, a hook event or a
+ * project is said by its name or not said ("the guard" does not say
+ * PreToolUse).
+ *
+ * An acronym that is not a name of the learner's facts or gaps abbreviates a
+ * concept, and a concept said in plain words is said (2026-12-09: "patient
+ * data only goes to the vendor that signs their BAA" lost the point for not
+ * saying the letters PHI). It counts when the answer says the letters, spells
+ * them out, or the model quotes the candidate's own words for it: at least
+ * IN_WORDS_MIN words, literally in the answer, and not the same words given
+ * for another name of the point. With no such quote, the letters are needed.
+ *
+ * A name the interviewer's own turn says is the topic of the question, not
+ * something the answer has to name: asked "how do you handle PHI?", "patient
+ * data only goes to…" is about PHI without repeating it. (The live replays of
+ * 2026-12-09 wrote "for PHI: vendors under a BAA…" with PHI as a label and no
+ * words quoted for it.)
+ *
+ * A point that rests on an [unclear] span (and the answer has one) is left
+ * out: it counts neither for nor against.
  */
-function essentialSaid(essential: JudgedTurn['essential'], answer: string, heardAs: ReadonlyMap<string, readonly string[]>): JudgedTurn['essential'] {
+function essentialSaid(essential: JudgedTurn['essential'], asked: string, answer: string, book: NameBook): JudgedTurn['essential'] {
   const garbled = answer.includes(UNCLEAR_MARK);
+  const text = plain(answer);
   return essential
     .filter((e) => !(e.unclear && garbled))
     .map((e) => {
-      const names = [...new Set([...e.names, ...technicalNames(e.point)])];
-      return { ...e, names, said: e.said && names.every((n) => !plain(n) || answerSays(answer, n, heardAs)) };
+      const names = [...new Set([...e.names.filter((n) => isProperName(n, book)), ...technicalNames(e.point)])].filter((n) => plain(n) && !answerSays(asked, n, book.heardAs));
+      const quotes = new Map<string, string>();
+      for (const w of e.in_words) {
+        const quote = plain(w.quote);
+        if (quote.split(' ').length >= IN_WORDS_MIN && hasPlainWords(text, quote) && ![...quotes.values()].includes(quote)) quotes.set(normalizeTerm(w.name), quote);
+      }
+      const inWords = (n: string) => isAcronym(n) && !book.learner.has(normalizeTerm(n)) && quotes.has(normalizeTerm(n));
+      return { ...e, names, said: e.said && names.every((n) => answerSays(answer, n, book.heardAs) || inWords(n)) };
     });
 }
 
@@ -444,12 +572,18 @@ export function settleReport(params: {
   const scored = reading.turns.filter((t) => t.scored);
   const judgedByTurn = new Map<number, JudgedTurn>();
   for (const j of judgement.turns) if (!judgedByTurn.has(j.turn)) judgedByTurn.set(j.turn, j);
-  const claims = settleClaims(judgement.claims, scored, setup, sections);
-  const heardAs = new Map(callVocabulary(setup).map((v) => [normalizeTerm(v.term), v.heardAs]));
+  const claims = settleClaims(judgement.claims, scored, reading, setup, sections);
+  const names = nameBook(setup);
 
   const questions: InterviewReport['questions'] = scored.map((t) => {
     const raw = judgedByTurn.get(t.turn);
-    const j = raw ? { ...raw, essential: essentialSaid(raw.essential, t.answer_lines.map((n) => reading.meant[n]).join(' '), heardAs) } : undefined;
+    const j = raw
+      ? {
+          ...raw,
+          essential: essentialSaid(raw.essential, t.text, t.answer_lines.map((n) => reading.meant[n]).join(' '), names),
+          order_problem: gapsAsked(t, setup).length ? null : raw.order_problem,
+        }
+      : undefined;
     return {
       turn: t.turn,
       question: t.ask,

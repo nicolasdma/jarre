@@ -16,6 +16,14 @@
  * past-tense claim of something not done can be named with the gap it
  * contradicts; and without either, nothing can be called false.
  *
+ * Facts are positive and never complete (owner, 2026-12-09: what the learner
+ * says about their own work is true, and is believed over the facts). A fact
+ * backs a claim; it never makes one false by not mentioning what the claim
+ * adds. What the learner's own work can be held against is only what the
+ * author explicitly rules out: a gap, or a fact's `never_say` (a wording the
+ * author forbids for that fact, such as a count of characters told as a count
+ * of users). `saysForbidden` is that test, in code.
+ *
  * A fact has a scope: "lesson" (what the lesson's own answers draw on) or
  * "index" (a general list, such as every tool and where it was used). The
  * report reads every fact; the guided interviewer only the lesson's, so the
@@ -35,6 +43,31 @@ import type { KeyTerm } from '../practice/key-terms';
 
 const id = z.string().min(1).max(120);
 
+/**
+ * A wording the author rules out for a fact. `pattern` is literal words
+ * (matched as whole words, case folded, any spacing) or, with `regex`, a
+ * JavaScript regular expression source with its `flags`. `near`: names of
+ * which one must be in the same answer for the wording to be about this fact
+ * (a project's names); empty when it applies wherever it is said.
+ */
+export const NeverSaySchema = z
+  .object({
+    pattern: z.string().min(1).max(300),
+    regex: z.boolean().default(false),
+    flags: z.string().regex(/^[imsu]*$/).default(''),
+    /** Why it is ruled out, with the true version when there is one: shown as the correction. */
+    why: z.string().min(1).max(600),
+    near: z.array(z.string().min(1)).default([]),
+  })
+  .superRefine((n, ctx) => {
+    if (!n.regex) return;
+    try {
+      new RegExp(n.pattern, n.flags);
+    } catch {
+      ctx.addIssue({ code: 'custom', message: `never_say pattern "${n.pattern}" is not a regular expression JavaScript can read` });
+    }
+  });
+
 export const LearnerFactSchema = z.object({
   /** Stable id, unique in the lesson: the author's own key for the fact. */
   id,
@@ -44,6 +77,8 @@ export const LearnerFactSchema = z.object({
   names: z.array(z.string().min(1)).default([]),
   /** "lesson": what the lesson's answers draw on; "index": a general list. The guided interviewer reads only "lesson". */
   scope: z.enum(['lesson', 'index']).default('lesson'),
+  /** Wordings the author rules out for this fact: the only way a fact goes against a claim. */
+  never_say: z.array(NeverSaySchema).max(40).default([]),
   /** Where the author took it from; shown to nobody, kept for audits. */
   source: z.string().min(1).optional(),
 });
@@ -70,6 +105,7 @@ export const LearnerSchema = z
     }
   });
 
+export type NeverSay = z.infer<typeof NeverSaySchema>;
 export type LearnerFact = z.infer<typeof LearnerFactSchema>;
 export type LearnerGap = z.infer<typeof LearnerGapSchema>;
 export type Learner = z.infer<typeof LearnerSchema>;
@@ -125,15 +161,43 @@ export function vocabularyForPrompt(vocabulary: readonly VocabularyEntry[]): str
   return vocabulary.map((v) => (v.heardAs.length ? `${v.term} (heard as: ${v.heardAs.join(', ')})` : v.term)).join('; ');
 }
 
+/** `words` as whole words inside `text`, case and accents folded, any spacing between them. */
+function hasWholeWords(text: string, words: string): boolean {
+  const parts = normalizeTerm(words).split(' ').filter(Boolean);
+  if (!parts.length) return false;
+  const body = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'u').test(normalizeTerm(text));
+}
+
+/**
+ * The wording of `fact.never_say` that `said` says, or null. `answer` is the
+ * whole answer the claim was said in: the wording must be in it too (a claim
+ * is quoted by a model, the answer is what was said), and a wording with
+ * `near` names counts only when the answer carries one of them (the claim is
+ * about that project).
+ */
+export function saysForbidden(said: string, answer: string, fact: Pick<LearnerFact, 'never_say'>): NeverSay | null {
+  const says = (text: string, n: NeverSay) => (n.regex ? new RegExp(n.pattern, n.flags).test(text) : hasWholeWords(text, n.pattern));
+  return fact.never_say.find((n) => says(said, n) && says(answer, n) && (n.near.length === 0 || n.near.some((name) => hasWholeWords(answer, name)))) ?? null;
+}
+
+/** A fact's ruled-out wordings for a prompt, one line per reason: `Never say "a", "b": why`. */
+function neverSayForPrompt(fact: LearnerFact): string[] {
+  const byWhy = new Map<string, string[]>();
+  for (const n of fact.never_say) byWhy.set(n.why, [...(byWhy.get(n.why) ?? []), n.regex ? `/${n.pattern}/` : `"${n.pattern}"`]);
+  return [...byWhy].map(([why, patterns]) => `  Never say ${patterns.join(', ')}: ${why}`);
+}
+
 /**
  * The only rendering of facts and gaps to text, shared by the interviewer and
  * the report. Ids in brackets so a claim can cite them. `scope: 'lesson'`
- * leaves the index out (the guided interviewer); the report reads everything.
+ * leaves the index out (the guided interviewer); the report reads everything,
+ * and with `neverSay` also the wordings each fact rules out.
  */
-export function learnerForPrompt(learner: Learner, options: { scope?: 'lesson' | 'all' } = {}): string {
+export function learnerForPrompt(learner: Learner, options: { scope?: 'lesson' | 'all'; neverSay?: boolean } = {}): string {
   const shown = options.scope === 'lesson' ? learner.facts.filter((f) => f.scope === 'lesson') : learner.facts;
   if (!shown.length && !learner.gaps.length) return '';
-  const facts = shown.map((f) => `- [${f.id}] ${f.text}`);
+  const facts = shown.flatMap((f) => [`- [${f.id}] ${f.text}`, ...(options.neverSay ? neverSayForPrompt(f) : [])]);
   const gaps = learner.gaps.map((g) => `- [${g.id}] ${g.name}${g.text ? `: ${g.text}` : ''}`);
   return [
     facts.length ? `What is true about the candidate (facts, id in brackets):\n${facts.join('\n')}` : '',

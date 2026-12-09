@@ -37,7 +37,7 @@ describe('interview report: the judgement prompt (step C)', () => {
     expect(user).not.toContain("How's your day going");
     expect(user).toContain('The event that matters most is PreToolUse');
     expect(user).not.toContain('Pricing a fixed-scope contract');
-    expect(system).toContain('The absence of a fact is NOT a contradiction');
+    expect(system).toContain('The facts are things known to be true about them and are never the whole of it');
     expect(system).toContain('1 to 3 points');
   });
 
@@ -91,17 +91,30 @@ describe('interview report: the case of 2026-12-08, closed in code (step D)', ()
     expect(byTurn(5).score).toBe(3);
   });
 
-  it('still catches the valid criticisms: PreToolUse, PHI and BAA, the gap first, the Temporal overclaim', () => {
+  it('still catches the valid criticisms: PreToolUse, PHI and BAA, the Temporal overclaim', () => {
     expect(byTurn(4).score).toBe(2);
     expect(byTurn(4).missing).toEqual(['name the PreToolUse hook']);
     expect(byTurn(6).score).toBeLessThan(3);
     expect(byTurn(6).missing.join(' ')).toMatch(/PHI/);
     expect(byTurn(6).missing.join(' ')).toMatch(/BAA/);
     expect(byTurn(7).score).toBe(2);
-    expect(byTurn(7).order_problem).toBe('opened the answer with the gap');
     expect(report.claims).toEqual([
       { turn: 7, said: "I learned Temporal's own syntax inside the first week", verdict: 'overclaim', right: "I'd learn Temporal's own syntax in the first week.", refs: ['gap.temporal'] },
     ]);
+  });
+
+  it('asked directly about what the learner has not used, the gap said first is no order problem (owner, 2026-12-09)', () => {
+    // The fixture's judgement says "opened the answer with the gap" for the turn that asks about pgvector, Temporal and AWS.
+    expect(fixture.judgement.turns.find((t) => t.turn === 7)!.order_problem).toBe('opened the answer with the gap');
+    expect(byTurn(7).order_problem).toBeNull();
+    // Only the overclaim said in passing holds that turn at 2.
+    expect(settleReport({ raw: withClaims([]), reading, setup, drillSlugs, sections }).questions.find((q) => q.turn === 7)!.score).toBe(3);
+    // A question that names no gap keeps the order problem the model found.
+    const raw = structuredClone(fixture.judgement);
+    raw.turns.find((t) => t.turn === 3)!.order_problem = 'the proof came before the point';
+    const settled = settleReport({ raw, reading, setup, drillSlugs, sections }).questions.find((q) => q.turn === 3)!;
+    expect([settled.order_problem, settled.score]).toEqual(['the proof came before the point', 2]);
+    expect(judgementPrompt().system).toContain('saying so first and plainly ("Not yet with X", "I didn\'t measure that") and then the closest real work is the right order');
   });
 
   it('never calls real experience invented, nor a claim false without an id that says so', () => {
@@ -123,7 +136,7 @@ describe('interview report: the case of 2026-12-08, closed in code (step D)', ()
       const settled = settle(claim('I used Inngest in production', ['stack.inngest'], 'a'));
       expect(settled.claims).toEqual([]);
       expect(settled.unverified.map((u) => u.said)).toEqual(['I used Inngest in production']);
-      expect(settled.questions.find((q) => q.turn === 7)!.score).toBe(report.questions.find((q) => q.turn === 7)!.score);
+      expect(settled.questions.find((q) => q.turn === 7)!.score).toBe(3);
     });
 
     it('a word of the fact, or words the claim itself says, are no evidence either', () => {
@@ -131,9 +144,10 @@ describe('interview report: the case of 2026-12-08, closed in code (step D)', ()
       expect(settle(claim('Inngest durable workflows in production', ['stack.inngest'], 'Inngest (durable workflows')).claims).toEqual([]);
     });
 
-    it('three words of the fact that the claim does not say are: an overclaim of depth', () => {
+    it('words of the fact that the claim does not say are no evidence either: the facts are never complete (owner, 2026-12-09)', () => {
       const settled = settle(claim('I ran Inngest in production at scale', ['stack.inngest'], 'depth: light (prototype)', 'overclaim'));
-      expect(settled.claims.map((c) => [c.verdict, c.refs])).toEqual([['overclaim', ['stack.inngest']]]);
+      expect(settled.claims).toEqual([]);
+      expect(settled.unverified.map((u) => u.said)).toEqual(['I ran Inngest in production at scale']);
     });
 
     it('a gap counts only when the claim names it', () => {
@@ -147,7 +161,7 @@ describe('interview report: the case of 2026-12-08, closed in code (step D)', ()
       const loose = settle({ ...claim('Hooks only run after the tool call', [], '', 'doubtful', false), right: 'PreToolUse runs before.' });
       expect(loose.claims).toEqual([]);
       expect(loose.to_check).toEqual([{ turn: 7, said: 'Hooks only run after the tool call', right: 'PreToolUse runs before.' }]);
-      expect(loose.questions.find((q) => q.turn === 7)!.score).toBe(report.questions.find((q) => q.turn === 7)!.score);
+      expect(loose.questions.find((q) => q.turn === 7)!.score).toBe(3);
     });
   });
 
