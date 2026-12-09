@@ -145,7 +145,8 @@ export const EXERCISE_PASS_SCORE = 70;
 /** Centralized maxTokens for all DeepSeek API calls */
 export const TOKEN_BUDGETS = {
   INGEST_EXTRACT: 2000,
-  INGEST_LINK: 2000,
+  /** 15 concepts' links passed 2000 and the JSON came back cut ("Sandboxes 101", 2026-12-09). */
+  INGEST_LINK: 6000,
   VOICE_MEMORY: 500,
   VOICE_COMPRESS: 400,
   VOICE_SCORING: 4000,
