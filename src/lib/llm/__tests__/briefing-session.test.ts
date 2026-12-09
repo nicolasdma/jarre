@@ -40,6 +40,9 @@ describe('briefing discussion (owner, 2026-12-09: "hablando sobre el doc, no yo 
     expect(instruction).toContain('A technical call with Sam');
     expect(instruction).toContain('interview complete');
     expect(instruction).toContain('Do not ask them to walk through their CV');
+    // It opens with the candidate briefing the document back, and asks for one part explained again later.
+    expect(instruction).toContain('ask them to brief you back');
+    expect(instruction).toContain('explain one specific part back to you');
     expect(instruction).not.toContain('MY PREPARED ANSWER');
     expect(instruction).not.toContain('FACT ABOUT THE CANDIDATE');
   });
