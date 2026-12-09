@@ -208,7 +208,10 @@ const translations = {
   // Review
   'nav.review': { es: 'Repaso', en: 'Review' },
   'review.title': { es: 'Repaso Espaciado', en: 'Spaced Review' },
-  'review.subtitle': { es: 'Combate el olvido con repetición espaciada', en: 'Fight forgetting with spaced repetition' },
+  'review.subtitle': {
+    es: 'Preguntas cortas de lo que ya estudiaste, justo antes de que se te olvide.',
+    en: 'Short questions on what you already studied, right before you forget it.',
+  },
   'review.pendingCards': { es: 'preguntas pendientes', en: 'pending questions' },
   'review.noPending': { es: 'No tienes preguntas pendientes. ¡Bien hecho!', en: 'No pending questions. Well done!' },
   'review.startReview': { es: 'Comenzar Repaso', en: 'Start Review' },

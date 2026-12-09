@@ -38,7 +38,7 @@ export default async function ReviewPage() {
 
       <main className="mx-auto max-w-3xl px-4 sm:px-8 py-8 sm:py-12">
         <div className="mb-8">
-          <SectionLabel>FSRS</SectionLabel>
+          <SectionLabel>{lang === 'es' ? 'Memoria' : 'Memory'}</SectionLabel>
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-j-text mb-2 font-[family-name:var(--j-font-display)]">
             {t('review.title', lang)}
           </h1>

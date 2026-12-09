@@ -85,6 +85,7 @@ export function ReviewPrediction({
     <div className="border border-j-border bg-j-bg-alt p-5 text-center">
       <p className="font-mono text-[9px] tracking-[0.15em] text-j-warm uppercase mb-3">
         {t('prediction.title', language)}
+        {!locked && <span className="text-j-text-tertiary"> · {language === 'es' ? 'opcional' : 'optional'}</span>}
       </p>
       <p className="text-sm text-j-text-secondary mb-4">
         {language === 'es'
@@ -111,7 +112,8 @@ export function ReviewPrediction({
               if (prediction == null) setPrediction(Math.round(totalQuestions / 2));
               handleConfirm();
             }}
-            className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors"
+            // Outlined: the one filled button of this screen is "Comenzar repaso".
+            className="font-mono text-[10px] tracking-[0.15em] border border-j-accent text-j-accent px-4 py-2 uppercase hover:bg-j-accent-light transition-colors"
           >
             {t('prediction.confirm', language)}
           </button>
