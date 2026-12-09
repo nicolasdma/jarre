@@ -42,8 +42,9 @@ const translations = {
   'library.resources': { es: 'recursos', en: 'resources' },
   'library.resource': { es: 'recurso', en: 'resource' },
   'library.locked': { es: 'Bloqueado', en: 'Locked' },
-  'library.unlocked': { es: 'Desbloqueado', en: 'Unlocked' },
-  'library.generated': { es: 'Generado', en: 'Generated' },
+  'library.unlocked': { es: 'Disponible', en: 'Available' },
+  // The lesson's content exists: it can be studied now.
+  'library.generated': { es: 'Lista para estudiar', en: 'Ready to study' },
   'library.completed': { es: 'Completado', en: 'Completed' },
   'library.concepts': { es: 'conceptos', en: 'concepts' },
   'library.requires': { es: 'Requiere', en: 'Requires' },

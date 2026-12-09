@@ -18,6 +18,19 @@ const RESOURCE_TYPE_ICONS: Record<string, string> = {
   other: '📌',
 };
 
+/** The badge of a card, in the learner's language (the stored type is an English key). */
+const RESOURCE_TYPE_LABELS: Record<string, { es: string; en: string }> = {
+  youtube: { es: 'Video', en: 'Video' },
+  article: { es: 'Artículo', en: 'Article' },
+  paper: { es: 'Paper', en: 'Paper' },
+  book: { es: 'Libro', en: 'Book' },
+  lecture: { es: 'Clase', en: 'Lecture' },
+  podcast: { es: 'Podcast', en: 'Podcast' },
+  other: { es: 'Otro', en: 'Other' },
+};
+/** A resource with spoken drills is a lesson written for the learner, whatever type it was stored with. */
+const LESSON_LABEL = { es: 'Lección', en: 'Lesson' };
+
 interface RelatedUserResource {
   id: string;
   title: string;
@@ -97,9 +110,10 @@ export function ResourceCard({ resource, isLoggedIn, language }: ResourceCardPro
   const getScoreDisplay = () => {
     if (!hasEvaluation) return null;
     const score = resource.evalStats!.bestScore;
-    if (score >= 70) return { color: 'text-j-accent', label: 'MASTERED' };
-    if (score >= 50) return { color: 'text-j-warm-dark', label: 'PROGRESS' };
-    return { color: 'text-j-error', label: 'LEARNING' };
+    const es = language === 'es';
+    if (score >= 70) return { color: 'text-j-accent', label: es ? 'Dominado' : 'Mastered' };
+    if (score >= 50) return { color: 'text-j-warm-dark', label: es ? 'En progreso' : 'In progress' };
+    return { color: 'text-j-error', label: es ? 'Aprendiendo' : 'Learning' };
   };
 
   const scoreDisplay = getScoreDisplay();
@@ -153,7 +167,7 @@ export function ResourceCard({ resource, isLoggedIn, language }: ResourceCardPro
       {/* Type badge */}
       <div className="mb-4">
         <span className="font-mono text-[10px] tracking-[0.2em] text-j-accent uppercase px-2 py-0.5 rounded-full bg-j-accent/10 border border-j-accent/20">
-          {resource.type}
+          {(resource.hasPractice ? LESSON_LABEL : RESOURCE_TYPE_LABELS[resource.type])?.[language] ?? resource.type}
         </span>
       </div>
 
@@ -287,9 +301,10 @@ export function ResourceCard({ resource, isLoggedIn, language }: ResourceCardPro
                   e.stopPropagation();
                   window.open(resource.url, '_blank');
                 }}
+                title={language === 'es' ? 'Abre el material original en otra pestaña' : 'Opens the original material in a new tab'}
                 className="font-mono text-[10px] tracking-[0.15em] text-j-text-secondary uppercase hover:text-j-accent transition-colors min-h-[44px] flex items-center"
               >
-                {t('common.open', language)}
+                {language === 'es' ? 'Ver fuente' : 'Source'}
               </button>
             )}
             {resource.conceptsTaught.length > 0 && (
@@ -300,9 +315,10 @@ export function ResourceCard({ resource, isLoggedIn, language }: ResourceCardPro
                   e.stopPropagation();
                   setShowQuiz(true);
                 }}
+                title={language === 'es' ? 'Unas preguntas cortas sobre esta lección, sin abrirla' : 'A few short questions on this lesson, without opening it'}
                 className="font-mono text-[10px] tracking-[0.15em] border border-j-border-input text-j-text-secondary px-3 py-2 sm:py-1.5 uppercase hover:border-j-accent hover:text-j-accent transition-colors min-h-[44px] flex items-center"
               >
-                {t('quiz.review', language)}
+                Quiz
               </button>
             )}
             {resource.hasPractice && (
@@ -313,6 +329,7 @@ export function ResourceCard({ resource, isLoggedIn, language }: ResourceCardPro
                   e.stopPropagation();
                   router.push(`/learn/${resource.id}?step=practice`);
                 }}
+                title={language === 'es' ? 'Directo a practicar las respuestas en voz alta' : 'Straight to practicing the answers out loud'}
                 className="font-mono text-[10px] tracking-[0.15em] border border-j-accent text-j-accent px-3 py-2 sm:py-1.5 uppercase hover:bg-j-accent-light transition-colors min-h-[44px] flex items-center"
               >
                 {language === 'es' ? 'Practicar' : 'Practice'}
@@ -327,7 +344,8 @@ export function ResourceCard({ resource, isLoggedIn, language }: ResourceCardPro
               }}
               className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-3 py-2 sm:py-1.5 uppercase hover:bg-j-accent-hover transition-colors min-h-[44px] flex items-center"
             >
-              {t('common.evaluate', language)}
+              {/* It opens the lesson where the learner left it; it said "Evaluar", which is only its fifth step. */}
+              {language === 'es' ? 'Estudiar' : 'Study'}
             </button>
           </div>
         )}

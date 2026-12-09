@@ -91,8 +91,8 @@ test('app shell: home, library, system, profile', async ({ page, walk }) => {
     await page.getByRole('button', { name: /^todas/i }).click({ timeout: 3000 }).catch(() => {});
     await walk.tap(page.getByText(/3Y Health · Ronda 1 v2/).first(), 'lesson card');
     await page.waitForURL(new RegExp(`/(learn|resource)/${V2}`), { timeout: 30_000 }).catch(async () => {
-      // The card may expand with REPASAR/PRACTICAR/EVALUAR first.
-      await walk.tap(page.getByRole('button', { name: /^repasar$/i }).first(), 'card: repasar');
+      // The card's buttons: QUIZ / PRACTICAR / ESTUDIAR.
+      await walk.tap(page.getByRole('button', { name: /^(quiz|repasar)$/i }).first(), 'card: quiz');
       await page.waitForURL(new RegExp(`/(learn|resource)/${V2}`), { timeout: 30_000 });
     });
   });
