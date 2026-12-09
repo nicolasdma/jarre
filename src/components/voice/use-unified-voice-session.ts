@@ -191,6 +191,12 @@ export interface UnifiedVoiceSession {
   tutorState: TutorState;
   error: string | null;
   elapsed: number;
+  /**
+   * The saved session of this call. Set once the call is stored and kept after it
+   * ends (the interview closing reads it to build and save the report), cleared
+   * when a new call starts. The base session drops its id on disconnect, so this
+   * is not the base session's id.
+   */
   sessionId: string | null;
   result: UnifiedSessionResult | null;
   /** Live transcript entries */
@@ -315,6 +321,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
   } = params;
 
   const [state, setState] = useState<UnifiedSessionState>('idle');
+  const [callSessionId, setCallSessionId] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [result, setResult] = useState<UnifiedSessionResult | null>(null);
   const [systemInstruction, setSystemInstruction] = useState<string | null>(null);
@@ -611,9 +618,14 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
   sendToolResponseRef.current = voiceSession.sendToolResponse;
   stopVoiceSessionRef.current = voiceSession.disconnect;
 
-  // Track session ID
+  // Track session ID: the ref for the post-process callbacks, the state for the
+  // screen. Both outlive the base session's id, which is cleared on disconnect.
   if (voiceSession.sessionId && voiceSession.sessionId !== sessionIdRef.current) {
     sessionIdRef.current = voiceSession.sessionId;
+  }
+  // Adjusted while rendering (React's pattern for state derived from a changing value).
+  if (voiceSession.sessionId && voiceSession.sessionId !== callSessionId) {
+    setCallSessionId(voiceSession.sessionId);
   }
 
   // ---- Derive state from base session ----
@@ -817,6 +829,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     setSessionError(null);
     setResult(null);
     sessionIdRef.current = null;
+    setCallSessionId(null);
     postProcessStartedRef.current = false;
 
     try {
@@ -876,7 +889,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     tutorState: voiceSession.tutorState,
     error: sessionError || voiceSession.error,
     elapsed: voiceSession.elapsed,
-    sessionId: voiceSession.sessionId,
+    sessionId: callSessionId,
     result,
     transcript: voiceSession.transcript,
     stream: voiceSession.stream,
