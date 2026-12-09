@@ -12,9 +12,9 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { InterviewConfigSchema } from '../interview/personas';
 import { drillPhrases, segmentsFit } from '../practice/phrase-segments';
+import { CURRICULUM_TRACKS } from '../curriculum-tracks';
 
 const PHASES = ['0', '1', '1.5', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'] as const;
-const TRACKS = ['ai', 'travel', 'aventura', 'entrevistas', 'ana'] as const;
 const CARD_TYPES = ['recall', 'fill_blank', 'true_false', 'connect', 'scenario_micro'] as const;
 const QUESTION_TYPES = [
   'definition', 'fact', 'property', 'guarantee', 'complexity', 'comparison',
@@ -98,7 +98,7 @@ const DrillSchema = z.object({
 
 export const LessonSchema = z.object({
   id: slug,
-  track: z.enum(TRACKS),
+  track: z.enum(CURRICULUM_TRACKS),
   phase: z.enum(PHASES).default('1'),
   title: z.string().min(1),
   description: z.string().min(1),

@@ -17,3 +17,11 @@ export type BillingProvider = 'stripe' | 'lemonsqueezy';
 
 export const BILLING_PROVIDER: BillingProvider =
   (process.env.BILLING_PROVIDER as BillingProvider) || 'lemonsqueezy';
+
+/**
+ * The library's "Entrada Unificada" panel (paste a link or notes, the pipeline
+ * places it in the curriculum; "Moldear currícula con Copilot"). Off by
+ * default since 2026-12-09 (owner: hide it, keep it). NEXT_PUBLIC_UNIFIED_INTAKE=1
+ * turns it back on at build time.
+ */
+export const UNIFIED_INTAKE_ENABLED = process.env.NEXT_PUBLIC_UNIFIED_INTAKE === '1';

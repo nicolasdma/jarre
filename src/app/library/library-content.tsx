@@ -4,7 +4,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { FolderTree, Layers } from 'lucide-react';
-import { t, type CurriculumTrack, type Language } from '@/lib/translations';
+import { t, type Language } from '@/lib/translations';
+import {
+  noteTrackUsed,
+  parseRecentTracks,
+  RECENT_TRACKS_COOKIE,
+  RECENT_TRACKS_MAX_AGE_S,
+  serializeRecentTracks,
+  type CurriculumTrack,
+} from '@/lib/curriculum-tracks';
+import { UNIFIED_INTAKE_ENABLED } from '@/lib/config';
 import { ResourceCard } from './resource-card';
 import { UserResourceCard } from './user-resource-card';
 import { ProjectMilestone } from './project-milestone';
@@ -74,6 +83,8 @@ interface LibraryContentProps {
   isLoggedIn: boolean;
   language: Language;
   track: CurriculumTrack;
+  /** Every track once, most recently used first (from the server, so the tabs render in order). */
+  trackOrder: CurriculumTrack[];
   phaseNames: Record<string, string>;
   showPlanBanner: boolean;
   subscriptionStatus: string;
@@ -88,6 +99,16 @@ interface LibraryContentProps {
 }
 
 type ActiveCurriculumPhase = 'all' | string;
+
+/** Moves `track` to the front of the recently-used cookie the server orders the tabs by. */
+function rememberTrack(track: CurriculumTrack): void {
+  const raw = document.cookie
+    .split('; ')
+    .find((part) => part.startsWith(`${RECENT_TRACKS_COOKIE}=`))
+    ?.slice(RECENT_TRACKS_COOKIE.length + 1);
+  const recent = noteTrackUsed(parseRecentTracks(raw ? decodeURIComponent(raw) : null), track);
+  document.cookie = `${RECENT_TRACKS_COOKIE}=${encodeURIComponent(serializeRecentTracks(recent))}; path=/; max-age=${RECENT_TRACKS_MAX_AGE_S}; samesite=lax`;
+}
 
 function parseInitialSession(value: string | null): ActiveCurriculumPhase | null {
   if (!value) return null;
@@ -104,6 +125,7 @@ export function LibraryContent({
   isLoggedIn,
   language,
   track,
+  trackOrder,
   phaseNames,
   showPlanBanner,
   subscriptionStatus,
@@ -119,8 +141,15 @@ export function LibraryContent({
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  // Arriving on a track by link also counts as using it.
+  useEffect(() => {
+    rememberTrack(track);
+  }, [track]);
+
   const handleTrackChange = (next: CurriculumTrack) => {
     if (next === track) return;
+    // Before navigating, so the next render already lists it first.
+    rememberTrack(next);
     const params = new URLSearchParams(searchParams.toString());
     if (next === 'ai') {
       params.delete('track');
@@ -196,31 +225,14 @@ export function LibraryContent({
             aria-label={language === 'es' ? 'Selector de currícula' : 'Curriculum selector'}
             className="mt-3 flex flex-wrap border border-j-border bg-j-bg"
           >
-            <TrackTab
-              active={track === 'ai'}
-              label={t('track.ai', language)}
-              onClick={() => handleTrackChange('ai')}
-            />
-            <TrackTab
-              active={track === 'travel'}
-              label={t('track.travel', language)}
-              onClick={() => handleTrackChange('travel')}
-            />
-            <TrackTab
-              active={track === 'aventura'}
-              label={t('track.aventura', language)}
-              onClick={() => handleTrackChange('aventura')}
-            />
-            <TrackTab
-              active={track === 'entrevistas'}
-              label={t('track.entrevistas', language)}
-              onClick={() => handleTrackChange('entrevistas')}
-            />
-            <TrackTab
-              active={track === 'ana'}
-              label={t('track.ana', language)}
-              onClick={() => handleTrackChange('ana')}
-            />
+            {trackOrder.map((id) => (
+              <TrackTab
+                key={id}
+                active={track === id}
+                label={t(`track.${id}`, language)}
+                onClick={() => handleTrackChange(id)}
+              />
+            ))}
           </div>
 
           <div className="mt-4 border border-j-border bg-j-bg">
@@ -304,10 +316,12 @@ export function LibraryContent({
 
         {isLoggedIn && <InsightBar language={language} />}
 
-        <UnifiedIntakePanel
-          language={language}
-          onResourceAdded={() => router.refresh()}
-        />
+        {UNIFIED_INTAKE_ENABLED && (
+          <UnifiedIntakePanel
+            language={language}
+            onResourceAdded={() => router.refresh()}
+          />
+        )}
 
         {visiblePhases.map((phase) => {
           const phaseResources = byPhase[phase] || [];

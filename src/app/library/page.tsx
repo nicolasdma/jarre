@@ -1,11 +1,19 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getProfile, getSession } from '@/auth/session';
 import { utcMonth } from '@/data/ports/usage';
 import type { LibraryResource, LibraryUserResource } from '@/data/ports/screens';
 import { Header, preloadHeader } from '@/components/header';
 import { LanguageSelector } from '@/components/language-selector';
-import { t, getPhaseNames, type CurriculumTrack, type Language } from '@/lib/translations';
+import { t, getPhaseNames, type Language } from '@/lib/translations';
+import {
+  orderTracks,
+  parseRecentTracks,
+  parseTrack,
+  RECENT_TRACKS_COOKIE,
+  type CurriculumTrack,
+} from '@/lib/curriculum-tracks';
 import { IS_MANAGED } from '@/lib/config';
 import { FREE_VOICE_MINUTES } from '@/lib/constants';
 import { LibraryContent } from './library-content';
@@ -14,12 +22,6 @@ export const metadata: Metadata = {
   title: 'Library — Jarre',
   description: 'Browse and manage your learning resources',
 };
-
-const VALID_TRACKS: readonly CurriculumTrack[] = ['ai', 'travel', 'aventura', 'entrevistas', 'ana'] as const;
-
-function parseTrack(value: unknown): CurriculumTrack {
-  return VALID_TRACKS.includes(value as CurriculumTrack) ? (value as CurriculumTrack) : 'ai';
-}
 
 // Phases intentionally hidden from the library view per track.
 // AI: phase '0' (math foundations, supplementary) and '11' (enterprise alt track).
@@ -55,6 +57,7 @@ export default async function LibraryPage({
     ? resolvedSearchParams.track[0]
     : resolvedSearchParams.track;
   const track = parseTrack(trackParam);
+  const trackOrder = orderTracks(parseRecentTracks((await cookies()).get(RECENT_TRACKS_COOKIE)?.value));
 
   const { data, user } = await getSession();
 
@@ -305,6 +308,7 @@ export default async function LibraryPage({
           isLoggedIn
           language={lang}
           track={track}
+          trackOrder={trackOrder}
           phaseNames={phaseNames}
           showPlanBanner={IS_MANAGED}
           subscriptionStatus={subscriptionStatus}

@@ -3,6 +3,8 @@
  * Add new keys as needed.
  */
 
+import type { CurriculumTrack } from './curriculum-tracks';
+
 export type Language = 'es' | 'en';
 
 const translations = {
@@ -120,7 +122,7 @@ const translations = {
   'track.travel': { es: 'Viajes', en: 'Travel' },
   'track.aventura': { es: 'Aventura', en: 'Adventure' },
   'track.entrevistas': { es: 'Entrevistas', en: 'Interviews' },
-  'track.ana': { es: 'Culona 🍑', en: 'Culona 🍑' },
+  'track.ana': { es: 'ANAM', en: 'ANAM' },
 
   // Common
   'common.loading': { es: 'Cargando...', en: 'Loading...' },
@@ -340,7 +342,6 @@ export function t(key: TranslationKey, language: Language): string {
   return translations[key]?.[language] || translations[key]?.en || key;
 }
 
-export type CurriculumTrack = 'ai' | 'travel' | 'aventura' | 'entrevistas' | 'ana';
 
 export function getPhaseNames(
   language: Language,
