@@ -56,9 +56,9 @@ export function LessonOverview({
   const done = sections.filter((s) => s.complete).length;
 
   return (
-    <div className="pt-16 pb-12" data-testid="lesson-overview">
+    <div className="pt-8 pb-10 sm:pt-16 sm:pb-12" data-testid="lesson-overview">
       {sections.length > 0 && (
-        <header className="mb-10 space-y-3">
+        <header className="mb-8 space-y-3 sm:mb-10">
           <p className={LABEL}>{es ? 'Lección' : 'Lesson'}</p>
           <h1 className="text-2xl font-bold text-j-text">{title}</h1>
           {overview.summary && <p className="text-sm leading-relaxed text-j-text-secondary" data-testid="lesson-summary">{overview.summary}</p>}
@@ -66,7 +66,7 @@ export function LessonOverview({
       )}
 
       {sections.length > 0 && (
-        <section className="mb-10" aria-label={es ? 'Qué vas a ver' : 'What it covers'}>
+        <section className="mb-8 sm:mb-10" aria-label={es ? 'Qué vas a ver' : 'What it covers'}>
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <p className={LABEL}>{es ? 'Qué vas a ver' : 'What it covers'}</p>
             <p className="font-mono text-[10px] tabular-nums text-j-text-tertiary">

@@ -319,7 +319,7 @@ export const ConceptSection = memo(function ConceptSection({
       <button
         type="button"
         onClick={onActivate}
-        className="w-full text-left border-l-2 border-j-border pl-6 py-4 opacity-50 hover:opacity-80 hover:border-j-warm transition-all"
+        className="w-full text-left border-l-2 border-j-border pl-4 sm:pl-6 py-4 opacity-50 hover:opacity-80 hover:border-j-warm transition-all"
       >
         <div className="flex items-center gap-3">
           <span className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary uppercase">
@@ -336,7 +336,7 @@ export const ConceptSection = memo(function ConceptSection({
       <button
         type="button"
         onClick={onActivate}
-        className="w-full text-left border-l-2 border-j-accent pl-6 py-4 hover:bg-j-bg-alt transition-all"
+        className="w-full text-left border-l-2 border-j-accent pl-4 sm:pl-6 py-4 hover:bg-j-bg-alt transition-all"
       >
         <div className="flex items-center gap-3">
           <span className="font-mono text-[10px] tracking-[0.15em] text-j-accent uppercase">
@@ -355,7 +355,7 @@ export const ConceptSection = memo(function ConceptSection({
   }
 
   return (
-    <div className="border-l-2 border-j-accent pl-6 py-6">
+    <div className="border-l-2 border-j-accent pl-4 py-5 sm:pl-6 sm:py-6">
       {/* Section header: where focus lands when the learner opens this section (use-lesson-scroll.ts). */}
       <h2 data-section-heading tabIndex={-1} className="flex items-center gap-3 mb-6 outline-none">
         <span className="font-mono text-[10px] tracking-[0.15em] text-j-accent uppercase font-medium">
@@ -368,7 +368,7 @@ export const ConceptSection = memo(function ConceptSection({
 
       {/* Phase: Pre-question (productive failure) */}
       {phase === 'pre-question' && (
-        <div className="bg-j-bg-alt border border-j-border p-6 mb-6">
+        <div className="bg-j-bg-alt border border-j-border p-4 sm:p-6 mb-6">
           <p className="font-mono text-[10px] tracking-[0.2em] text-j-warm uppercase mb-3">
             {t('learn.preQuestion.title', language)}
           </p>
@@ -403,13 +403,13 @@ export const ConceptSection = memo(function ConceptSection({
                 <button
                   onClick={handlePreSubmit}
                   disabled={!preAnswer.trim()}
-                  className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors disabled:opacity-50"
+                  className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors disabled:opacity-50"
                 >
                   {t('learn.preQuestion.submit', language)}
                 </button>
                 <button
                   onClick={skipToContent}
-                  className="font-mono text-[10px] tracking-[0.15em] border border-j-border-input text-j-text-secondary px-3 py-2 uppercase hover:border-j-accent transition-colors"
+                  className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] border border-j-border-input text-j-text-secondary px-3 py-2 uppercase hover:border-j-accent transition-colors"
                 >
                   {t('learn.preQuestion.skip', language)}
                 </button>
@@ -424,7 +424,7 @@ export const ConceptSection = memo(function ConceptSection({
               </p>
               <button
                 onClick={skipToContent}
-                className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors"
+                className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors"
               >
                 {t('learn.preQuestion.skip', language)}
               </button>
@@ -502,7 +502,7 @@ export const ConceptSection = memo(function ConceptSection({
                   </p>
                   <button
                     onClick={handleContentDone}
-                    className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-8 py-3 uppercase hover:bg-j-accent-hover transition-colors"
+                    className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-8 py-3 uppercase hover:bg-j-accent-hover transition-colors"
                   >
                     {t('learn.postTest.title', language)} →
                   </button>
@@ -529,7 +529,7 @@ export const ConceptSection = memo(function ConceptSection({
 
       {/* Phase: Post-test (retrieval practice) */}
       {phase === 'post-test' && (
-        <div className="bg-j-bg-alt border border-j-border p-6">
+        <div className="bg-j-bg-alt border border-j-border p-4 sm:p-6">
           <p className="font-mono text-[10px] tracking-[0.2em] text-j-accent uppercase mb-4">
             {t('learn.postTest.title', language)}
           </p>
@@ -563,7 +563,7 @@ export const ConceptSection = memo(function ConceptSection({
                 <button
                   onClick={handlePostSubmit}
                   disabled={!postAnswer.trim() || postLoading === 'evaluating'}
-                  className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors disabled:opacity-50"
+                  className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors disabled:opacity-50"
                 >
                   {postLoading === 'evaluating'
                     ? t('review.evaluating', language)
@@ -571,7 +571,7 @@ export const ConceptSection = memo(function ConceptSection({
                 </button>
                 <button
                   onClick={handleComplete}
-                  className="font-mono text-[10px] tracking-[0.15em] border border-j-border-input text-j-text-secondary px-3 py-2 uppercase hover:border-j-accent transition-colors"
+                  className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] border border-j-border-input text-j-text-secondary px-3 py-2 uppercase hover:border-j-accent transition-colors"
                 >
                   {language === 'es' ? 'Saltar' : 'Skip'}
                 </button>
@@ -588,7 +588,7 @@ export const ConceptSection = memo(function ConceptSection({
               </p>
               <button
                 onClick={handleComplete}
-                className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors"
+                className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors"
               >
                 {t('learn.section.next', language)} →
               </button>
@@ -680,7 +680,7 @@ export const ConceptSection = memo(function ConceptSection({
 
               <button
                 onClick={handleComplete}
-                className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-5 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
+                className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-5 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
               >
                 {t('learn.section.next', language)} →
               </button>

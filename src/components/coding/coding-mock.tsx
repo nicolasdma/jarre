@@ -564,7 +564,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
   // ------------------------------------------------------------------ setup
   if (stage === 'setup') {
     return (
-      <div className="mx-auto max-w-3xl space-y-6 py-12" data-testid="coding-mock">
+      <div className="mx-auto max-w-3xl space-y-6 py-8 sm:py-12" data-testid="coding-mock">
         <div className="space-y-2">
           <h1 className="text-2xl font-bold text-j-text">Simulacro de coding en vivo</h1>
           <p className="text-sm leading-relaxed text-j-text-secondary">
@@ -769,7 +769,7 @@ function CodingMockInner({ resourceTitle, onPracticeDrill }: CodingMockProps) {
   if (stage === 'done' && current) {
     const shownProblem = findProblem(config, current.problemId) ?? problem;
     return (
-      <div className="mx-auto max-w-4xl space-y-6 py-12" data-testid="coding-mock">
+      <div className="mx-auto max-w-4xl space-y-6 py-8 sm:py-12" data-testid="coding-mock">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="text-2xl font-bold text-j-text">{shownProblem.title} · cierre</h1>
           <button

@@ -136,7 +136,7 @@ export function SelfExplanation({
   };
 
   return (
-    <div className={`border p-5 ${required ? 'border-j-warm bg-j-bg-alt' : 'border-j-border bg-j-bg-alt'}`}>
+    <div className={`border p-4 sm:p-5 ${required ? 'border-j-warm bg-j-bg-alt' : 'border-j-border bg-j-bg-alt'}`}>
       <p className="font-mono text-[9px] tracking-[0.15em] text-j-warm uppercase mb-2">
         {t('selfExplanation.title', language)}
         {required && (

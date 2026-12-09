@@ -461,7 +461,7 @@ export function InlineQuiz({ quiz, overrideState, onAnswer }: InlineQuizProps) {
   const resultConfig = getResultConfig();
 
   return (
-    <div className="bg-j-bg-alt border border-j-border border-l-2 border-l-j-warm p-6 my-8">
+    <div className="bg-j-bg-alt border border-j-border border-l-2 border-l-j-warm p-4 sm:p-6 my-6 sm:my-8">
       {/* Header */}
       <div className="flex items-center gap-2 mb-4">
         <p className="font-mono text-[10px] tracking-[0.2em] text-j-warm uppercase">

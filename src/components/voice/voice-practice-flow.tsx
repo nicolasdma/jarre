@@ -320,7 +320,7 @@ export function VoicePracticeFlow({
             </button>
             <button
               onClick={onSwitchToText}
-              className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary hover:text-j-text-secondary transition-colors underline underline-offset-2"
+              className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary hover:text-j-text-secondary transition-colors underline underline-offset-2 relative after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-['']"
             >
               {t('preferText', language)}
             </button>
@@ -392,7 +392,7 @@ export function VoicePracticeFlow({
           <button
             type="button"
             onClick={onSwitchToText}
-            className="font-mono text-[10px] text-j-text-tertiary hover:text-j-text-secondary transition-colors underline underline-offset-2"
+            className="font-mono text-[10px] text-j-text-tertiary hover:text-j-text-secondary transition-colors underline underline-offset-2 relative after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-['']"
           >
             {t('preferText', language)}
           </button>
@@ -570,7 +570,7 @@ export function VoicePracticeFlow({
               </button>
               <button
                 onClick={onSwitchToText}
-                className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary hover:text-j-text-secondary transition-colors underline underline-offset-2"
+                className="font-mono text-[10px] tracking-[0.15em] text-j-text-tertiary hover:text-j-text-secondary transition-colors underline underline-offset-2 relative after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-['']"
               >
                 {t('preferText', language)}
               </button>

@@ -116,7 +116,7 @@ const QuestionCard = memo(function QuestionCard({
   }, [input, onSubmit, q.questionId]);
 
   return (
-    <div className="bg-j-bg-alt border border-j-border border-l-2 border-l-j-warm p-6">
+    <div className="bg-j-bg-alt border border-j-border border-l-2 border-l-j-warm p-4 sm:p-6">
       {/* Type badge + concept */}
       <div className="flex items-center gap-2 mb-3">
         {badge && (
@@ -231,7 +231,7 @@ const QuestionCard = memo(function QuestionCard({
           <button
             onClick={handleSubmit}
             disabled={!input.trim() || isEvaluating}
-            className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors disabled:opacity-50"
+            className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-4 py-2 uppercase hover:bg-j-accent-hover transition-colors disabled:opacity-50"
           >
             {isEvaluating
               ? (language === 'es' ? 'Evaluando...' : 'Evaluating...')
@@ -387,7 +387,7 @@ export function PracticeEvalStep({
 
   if (loading) {
     return (
-      <div className="py-16 text-center">
+      <div className="py-8 text-center sm:py-16">
         <p className="text-sm text-j-text-tertiary">{t('common.loading', language)}</p>
       </div>
     );
@@ -395,7 +395,7 @@ export function PracticeEvalStep({
 
   if (error) {
     return (
-      <div className="py-16 text-center">
+      <div className="py-8 text-center sm:py-16">
         <p className="text-sm text-j-error">{error}</p>
       </div>
     );
@@ -404,7 +404,7 @@ export function PracticeEvalStep({
   // If no practice questions available, skip to evaluate
   if (questions.length === 0) {
     return (
-      <div className="py-16 text-center">
+      <div className="py-8 text-center sm:py-16">
         <p className="text-sm text-j-text-secondary mb-4">
           {language === 'es'
             ? 'No hay preguntas de práctica disponibles. Continúa a la evaluación.'
@@ -412,7 +412,7 @@ export function PracticeEvalStep({
         </p>
         <button
           onClick={onComplete}
-          className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
+          className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
         >
           {t('learn.step.evaluate', language)} →
         </button>
@@ -421,9 +421,9 @@ export function PracticeEvalStep({
   }
 
   return (
-    <div className="py-16">
+    <div className="py-8 sm:py-16">
       {/* Header */}
-      <header className="mb-12">
+      <header className="mb-8 sm:mb-12">
         <div className="flex items-center justify-between mb-4 lg:hidden">
           <SectionLabel className="mb-0">
             {t('learn.step.practiceEval', language)}
@@ -488,7 +488,7 @@ export function PracticeEvalStep({
 
       {/* Summary + CTA */}
       {allAnswered && (
-        <div className="mt-12 pt-12 border-t border-j-border">
+        <div className="mt-8 pt-8 sm:mt-12 sm:pt-12 border-t border-j-border">
           <div className="text-center mb-8">
             <p className="font-mono text-[10px] tracking-[0.2em] text-j-text-tertiary uppercase mb-2">
               {language === 'es' ? 'Práctica completada' : 'Practice complete'}
@@ -510,7 +510,7 @@ export function PracticeEvalStep({
           <div className="text-center">
             <button
               onClick={onComplete}
-              className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
+              className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
             >
               {t('learn.step.evaluate', language)} →
             </button>

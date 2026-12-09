@@ -317,15 +317,15 @@ function StickyHeader({
       }`}>
         <Link
           href="/library"
-          className={`relative text-j-text-tertiary hover:text-j-text transition-all duration-300 after:absolute after:-inset-3 after:content-[''] ${
+          className={`relative shrink-0 whitespace-nowrap text-j-text-tertiary hover:text-j-text transition-all duration-300 after:absolute after:-inset-3 after:content-[''] ${
             isFocusMode ? 'text-xs' : 'text-sm'
           }`}
         >
           ← {isFocusMode ? '' : t('learn.backToLibrary', language)}
         </Link>
 
-        {/* Step indicators: visible sm-lg only */}
-        <div className="hidden sm:flex lg:hidden items-center gap-1">
+        {/* Step indicators: visible sm-lg only. Seven steps do not fit a 768px tablet: the row scrolls sideways instead of wrapping into the header. */}
+        <div className="hidden sm:flex lg:hidden mx-4 min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
           {steps.map((step, i) => {
             const isActive = step === currentStep;
             const isPast =
@@ -356,7 +356,7 @@ function StickyHeader({
         {/* Whisper toggle — disabled, feature toggled off */}
         {/* <WhisperToggle language={language} /> */}
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           {/* Resource title + step info on desktop (lg+) */}
           <div className="hidden lg:flex items-center gap-3">
             <span className="font-mono text-[10px] text-j-text-tertiary truncate max-w-[300px]">
@@ -375,7 +375,7 @@ function StickyHeader({
           {/* The feed: the same lesson as a relaxed scroll of cards, on every screen. */}
           <Link
             href={`/learn/${encodeURIComponent(resourceId)}/feed`}
-            className="relative flex min-h-[32px] items-center border border-j-border px-2.5 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-secondary transition-colors hover:border-j-text hover:text-j-text"
+            className="relative flex min-h-[32px] items-center whitespace-nowrap border border-j-border px-2 sm:px-2.5 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-[''] font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-secondary transition-colors hover:border-j-text hover:text-j-text"
           >
             {t('learn.feedMode', language)}
           </Link>
@@ -808,7 +808,7 @@ function LearnFlowInner({
 
         {/* STEP 6: INTERVIEW — the mock call, last: everything learned, out loud, in English */}
         {currentStep === 'interview' && (hasPractice || interviewOnly) && (
-          <div className="py-16">
+          <div className="py-8 sm:py-16">
             <InterviewMode
               resourceId={resourceId}
               resourceTitle={resourceTitle}
@@ -820,7 +820,7 @@ function LearnFlowInner({
               }}
             />
             {hasCoding && (
-              <div className="mt-16 border-t border-j-border pt-12 text-center">
+              <div className="mt-10 border-t border-j-border pt-8 text-center sm:mt-16 sm:pt-12">
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-j-text-tertiary">
                   {language === 'es' ? 'Último paso' : 'Last step'}
                 </p>
@@ -843,7 +843,8 @@ function LearnFlowInner({
         {/* STEP 1: ACTIVATE — Advance organizer */}
         {currentStep === 'activate' && (
           <div>
-            {activateComponent}
+            {/* A hand-made chapter brings its own side padding: on a phone it replaces the step's, it does not add to it. */}
+            {activateComponent && <div className="max-sm:-mx-4">{activateComponent}</div>}
 
             {/* The lesson at a glance: what it covers and what each step is for */}
             <LessonOverview
@@ -868,14 +869,14 @@ function LearnFlowInner({
             />
 
             {/* CTA to learn */}
-            <div className="pb-16 text-center">
-              <div className="border-t border-j-border pt-12">
+            <div className="pb-10 text-center sm:pb-16">
+              <div className="border-t border-j-border pt-8 sm:pt-12">
                 <p className="font-mono text-[10px] tracking-[0.2em] text-j-text-tertiary uppercase mb-4">
                   {language === 'es' ? 'Siguiente paso' : 'Next step'}
                 </p>
                 <button
                   onClick={() => changeStep('learn')}
-                  className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
+                  className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
                 >
                   {t('learn.step.learn', language)} →
                 </button>
@@ -887,8 +888,8 @@ function LearnFlowInner({
         {/* STEP 2: LEARN — Concept sections with pre-q + content + post-test */}
         {currentStep === 'learn' && (
           <VideoSeekProvider iframeRef={iframeRef} videoSegments={allVideoSegments}>
-          <div className="py-16">
-            <header className="mb-12 px-4 sm:px-0 lg:hidden">
+          <div className="py-8 sm:py-16">
+            <header className="mb-8 sm:mb-12 lg:hidden">
               {/* Step label + nav arrows — hidden on lg+ where sidebar covers this */}
               <div className="flex items-center justify-between mb-4">
                 <SectionLabel className="mb-0">
@@ -977,7 +978,7 @@ function LearnFlowInner({
 
             {/* CTA to Apply */}
             {allSectionsComplete && (
-              <div className="mt-12 pt-12 border-t border-j-border text-center">
+              <div className="mt-8 pt-8 sm:mt-12 sm:pt-12 border-t border-j-border text-center">
                 <p className="font-mono text-[10px] tracking-[0.2em] text-j-text-tertiary uppercase mb-2">
                   {t('learn.section.complete', language)}
                 </p>
@@ -988,7 +989,7 @@ function LearnFlowInner({
                 </p>
                 <button
                   onClick={() => changeStep(interviewOnly ? 'interview' : 'apply')}
-                  className="font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
+                  className="max-sm:min-h-[44px] font-mono text-[10px] tracking-[0.15em] bg-j-accent text-j-text-on-accent px-6 py-2.5 uppercase hover:bg-j-accent-hover transition-colors"
                 >
                   {interviewOnly
                     ? (language === 'es' ? 'Continuar a la entrevista' : 'Continue to the interview')
@@ -1002,7 +1003,7 @@ function LearnFlowInner({
 
         {/* STEP 4: PRACTICE EVAL — Voice guided practice (default) or text fallback */}
         {currentStep === 'practice-eval' && (
-          <div className="py-16">
+          <div className="py-8 sm:py-16">
             {practiceMode === 'voice' ? (
               <VoicePracticeFlow
                 language={language}
@@ -1043,7 +1044,7 @@ function LearnFlowInner({
 
         {/* STEP 5: EVALUATE — Voice evaluation (default) or text fallback */}
         {currentStep === 'evaluate' && (
-          <div className="py-16">
+          <div className="py-8 sm:py-16">
             {evalMode === 'voice' ? (
               <VoiceEvaluationFlow
                 resource={{ id: resourceId, title: resourceTitle, type: resourceType }}
@@ -1063,7 +1064,7 @@ function LearnFlowInner({
               />
             )}
             {hasPractice && (
-              <div className="mt-16 border-t border-j-border pt-12 text-center">
+              <div className="mt-10 border-t border-j-border pt-8 text-center sm:mt-16 sm:pt-12">
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-j-text-tertiary">
                   {language === 'es' ? 'Último paso' : 'Last step'}
                 </p>
