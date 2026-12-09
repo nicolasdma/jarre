@@ -53,4 +53,29 @@ describe('report expectations', () => {
     const leaked = { ...report, questions: [{ ...report.questions[0], missing: ['calling it only Vanguard'] }] };
     expect(checkReport(leaked, [{ kind: 'heard_only', label: 'x', heard: 'vanguard' }])[0].ok).toBe(false);
   });
+
+  it('checks what was credited and what stayed low', () => {
+    const { checks } = ReportExpectationsSchema.parse({
+      checks: [
+        { kind: 'credited', label: 'a', question: 'verify', points: ['clean checkout'], at_least: 3 },
+        { kind: 'credited', label: 'b', question: 'hook', points: ['PreToolUse'] },
+        { kind: 'credited', label: 'c', question: 'hook', points: ['shell'], at_least: 3 },
+        { kind: 'credited', label: 'd', question: 'never asked', points: ['x'] },
+        { kind: 'low', label: 'e', question: 'ramp', at_most: 1 },
+        { kind: 'low', label: 'f', question: 'verify', at_most: 2 },
+        { kind: 'no_order_problem', label: 'g', question: 'hook' },
+        { kind: 'no_order_problem', label: 'h', question: 'ramp' },
+      ],
+    });
+    expect(checkReport(report, checks).map((c) => [c.label, c.ok])).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', false],
+      ['d', false],
+      ['e', true],
+      ['f', false],
+      ['g', true],
+      ['h', false],
+    ]);
+  });
 });

@@ -12,7 +12,11 @@
  * - `some_full_score`: at least one question scored 3 of 3.
  * - `missing`: the question that matches lists each pattern as missing, and
  *   (with `below`) scores under that.
+ * - `credited`: the question that matches lists none of the patterns as
+ *   missing, and (with `at_least`) scores that or more.
+ * - `low`: the question that matches scores `at_most` or less.
  * - `order_problem`: the question that matches has an order problem.
+ * - `no_order_problem`: the question that matches has none.
  * - `flagged`: a claim that matches is called false or an overclaim.
  */
 
@@ -27,7 +31,10 @@ export const ReportExpectationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('not_scored'), label: z.string(), question: pattern }),
   z.object({ kind: z.literal('some_full_score'), label: z.string() }),
   z.object({ kind: z.literal('missing'), label: z.string(), question: pattern, points: z.array(pattern).min(1), below: z.number().int().min(1).max(3).optional() }),
+  z.object({ kind: z.literal('credited'), label: z.string(), question: pattern, points: z.array(pattern).min(1), at_least: z.number().int().min(1).max(3).optional() }),
+  z.object({ kind: z.literal('low'), label: z.string(), question: pattern, at_most: z.number().int().min(0).max(2) }),
   z.object({ kind: z.literal('order_problem'), label: z.string(), question: pattern }),
+  z.object({ kind: z.literal('no_order_problem'), label: z.string(), question: pattern }),
   z.object({ kind: z.literal('flagged'), label: z.string(), said: pattern }),
 ]);
 
@@ -58,8 +65,21 @@ export function checkReport(report: InterviewReport, checks: readonly ReportExpe
         const missing = q?.missing.join(' \n ') ?? '';
         return { label: c.label, ok: !!q && c.points.every((p) => re(p).test(missing)) && (c.below === undefined || q.score < c.below) };
       }
+      case 'credited': {
+        const q = question(c.question);
+        const missing = q?.missing.join(' \n ') ?? '';
+        return { label: c.label, ok: !!q && !c.points.some((p) => re(p).test(missing)) && (c.at_least === undefined || q.score >= c.at_least) };
+      }
+      case 'low': {
+        const q = question(c.question);
+        return { label: c.label, ok: !!q && q.score <= c.at_most };
+      }
       case 'order_problem':
         return { label: c.label, ok: !!question(c.question)?.order_problem };
+      case 'no_order_problem': {
+        const q = question(c.question);
+        return { label: c.label, ok: !!q && !q.order_problem };
+      }
       case 'flagged':
         return { label: c.label, ok: report.claims.some((cl) => re(c.said).test(cl.said)) };
     }
