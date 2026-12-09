@@ -396,4 +396,42 @@ mark.jarre-highlight-active {
   body {
     @apply bg-background text-foreground;
   }
+
+  /*
+   * Pointer feedback, once for the whole app. Tailwind v4's preflight no
+   * longer sets `cursor: pointer` on buttons (v3 did), so every <button> fell
+   * back to the browser's arrow. Everything that can be clicked gets the hand;
+   * a disabled control gets the arrow back. `:where()` keeps the specificity
+   * at zero, so any cursor utility on a component (cursor-not-allowed,
+   * cursor-grab, cursor-text…) still wins.
+   */
+  :where(
+    button,
+    summary,
+    select,
+    label[for],
+    label:has(input:where([type='checkbox'], [type='radio'], [type='file'], [type='range']), select),
+    input:where([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']),
+    input:where([type='submit'], [type='button'], [type='reset'], [type='image']),
+    [role='button'],
+    [role='tab'],
+    [role='link'],
+    [role='menuitem'],
+    [role='option'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='radio']
+  ),
+  ::file-selector-button {
+    cursor: pointer;
+  }
+
+  :where(button, select, input, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='switch'], [role='checkbox'], [role='radio']):where(
+      :disabled,
+      [aria-disabled='true']
+    ),
+  :disabled::file-selector-button,
+  label:has(:disabled) {
+    cursor: default;
+  }
 }
