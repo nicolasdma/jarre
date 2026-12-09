@@ -185,4 +185,17 @@ export interface VoicePort {
    * the transcript in order and the interview reports. Fails `not_found`.
    */
   sessionTrace(session_id: string): Promise<SessionTraceInput>;
+  /**
+   * Keep what a session ran with (setup, system instruction) and append the
+   * context notes the page sent the model (voice_session_traces). Fails
+   * `not_found` when the session is not the user's.
+   */
+  saveTrace(input: {
+    session_id: string;
+    user_id: string;
+    setup?: Record<string, string | number | boolean>;
+    instruction?: string;
+    instruction_hash?: string;
+    notes?: { at: string; kind: string; text: string }[];
+  }): Promise<{ notes: number; dropped: number }>;
 }

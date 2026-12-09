@@ -405,6 +405,16 @@ export const TABLE_DEFAULTS = {
     id: 'uuid',
     created_at: 'now',
   },
+  voice_session_traces: {
+    id: 'uuid',
+    setup: {},
+    instruction: null,
+    instruction_hash: null,
+    notes: [],
+    notes_dropped: 0,
+    created_at: 'now',
+    updated_at: 'now',
+  },
 } as const satisfies Record<string, Record<string, ColumnDefault>>;
 
 /** Tables whose `updated_at` a Postgres trigger set on every UPDATE (plan 1.3). */

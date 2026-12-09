@@ -106,6 +106,32 @@ export const interviewReportsFields = {
   created_at: v.string(),
 };
 
+/**
+ * What a voice session ran with and what the page told the model during it,
+ * as text (src/app/api/voice/session/trace): the system instruction whole, the
+ * setup that was chosen and every context note the runtime sent (the
+ * interviewer's agenda, a refused closing, the coding mock's editor and clock
+ * notes), each with its moment. `voice_sessions.client_diag` keeps codes and
+ * numbers and arrives when the session ends; this row is written while the
+ * call goes on, so a page that dies keeps it. One row per session, service
+ * only. New with the Convex backend: it has no Postgres row.
+ */
+export const voiceSessionTracesFields = {
+  id: v.string(),
+  session_id: v.string(),
+  user_id: v.string(),
+  /** Short facts of the setup (persona, style, depth, prompt version, model). */
+  setup: v.any(),
+  instruction: nullable(v.string()),
+  instruction_hash: nullable(v.string()),
+  /** `{ at: ISO time, kind, text }`, in the order they were sent. */
+  notes: v.any(),
+  /** Notes that did not fit (the row has a size limit). */
+  notes_dropped: v.number(),
+  created_at: v.string(),
+  updated_at: v.string(),
+};
+
 export const voiceTables = {
   voice_sessions: defineTable(voiceSessionsFields)
     // The domain key (plan 3.3): the id every reference, URL and client state carries.
@@ -156,6 +182,11 @@ export const voiceTables = {
     .index('by_id_key', ['id'])
     // convex/voice.ts saveInterviewReport (the reports of a session)
     .index('by_session', ['session_id', 'created_at']),
+  voice_session_traces: defineTable(voiceSessionTracesFields)
+    // The domain key (plan 3.3).
+    .index('by_id_key', ['id'])
+    // unique; convex/voice.ts saveTrace and sessionTrace
+    .index('by_session', ['session_id']),
   voice_daily: defineTable(voiceDailyFields)
     // src/lib/api/rate-limit.ts, src/app/api/billing/status (was a sum over voice_sessions)
     .index('by_user_day', ['user_id', 'day']),

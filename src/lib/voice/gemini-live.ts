@@ -593,13 +593,15 @@ export function createGeminiLiveClient(callbacks: GeminiLiveCallbacks) {
      * to respond now (a greeting, an opener); false only adds context it reads
      * on its next turn (the coding mock's editor snapshots).
      */
-    sendText(text: string, turnComplete = true) {
-      if (!session || state !== 'connected') return;
+    sendText(text: string, turnComplete = true): boolean {
+      if (!session || state !== 'connected') return false;
 
       try {
         session.sendClientContent({ turns: [{ role: 'user', parts: [{ text }] }], turnComplete });
+        return true;
       } catch (err) {
         log.error('Failed to send text:', err);
+        return false;
       }
     },
 

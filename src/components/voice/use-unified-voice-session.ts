@@ -219,7 +219,7 @@ export interface UnifiedVoiceSession {
   /** The tutor's playback AnalyserNode right now (a getter: it changes during the call). */
   getPlaybackAnalyser: () => AnalyserNode | null;
   /** Text into the live conversation (context, or `respond` to make the model speak now). */
-  sendText: (text: string, options?: { respond?: boolean }) => void;
+  sendText: (text: string, options?: { respond?: boolean; kind?: string }) => void;
   /** One event on the session's timeline (voice_sessions.client_diag): codes and numbers only. */
   markDiag: (kind: TimelineKind, data?: Record<string, number | string | boolean>) => void;
 

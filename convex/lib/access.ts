@@ -93,6 +93,7 @@ export const ACCESS_FAMILY = {
   // E: service only
   processed_lemonsqueezy_events: 'E',
   processed_stripe_events: 'E',
+  voice_session_traces: 'E',
   // F: own read, service write
   learner_evidence: 'F',
   token_usage: 'F',

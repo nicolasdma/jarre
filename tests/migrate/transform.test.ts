@@ -21,8 +21,8 @@ describe('the table lists', () => {
     for (const table of IMPORT_ORDER) expect(MIGRATION_KEYS[table], table).toBeDefined();
     const notImported = schemaTableNames().filter((t) => !(IMPORT_ORDER as readonly string[]).includes(t));
     // lesson_audio is written by the file step; stage outputs are not migrated (decision 3);
-    // interview_reports was born in Convex (2026-12-08) and has no Postgres rows.
-    expect(notImported.sort()).toEqual(['interview_reports', 'lesson_audio', 'pipeline_stage_outputs']);
+    // interview_reports (2026-12-08) and voice_session_traces (2026-12-09) were born in Convex and have no Postgres rows.
+    expect(notImported.sort()).toEqual(['interview_reports', 'lesson_audio', 'pipeline_stage_outputs', 'voice_session_traces']);
   });
 });
 

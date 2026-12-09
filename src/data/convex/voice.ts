@@ -54,6 +54,7 @@ export function voiceAdapter({ user, service }: AdapterContext): VoicePort {
       await service.mutation(api.voice.settleDigest, { session_id, user_id, status });
     },
     sessionTrace: (session_id) => service.query(api.voice.sessionTrace, { session_id }),
+    saveTrace: (input) => service.mutation(api.voice.saveTrace, input),
     recover: (user_id, now) =>
       service.mutation(api.voice.recover, { user_id, ...(now === undefined ? {} : { now }) }),
   };

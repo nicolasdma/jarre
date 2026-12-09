@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import { api } from '../../convex/_generated/api';
 import { insertRow } from '../../convex/lib/rows';
-import { STALE_SESSION_MS } from '../../convex/voice';
+import { STALE_SESSION_MS, TRACE_INSTRUCTION_MAX, TRACE_NOTE_MAX, TRACE_NOTES_TOTAL_MAX } from '../../convex/voice';
 import { errorCode, GUEST, harness, OWNER, service, wrongService, type TestConvex } from './harness';
 
 const LESSON = 'lesson-a';
@@ -505,6 +505,60 @@ describe('interview reports', () => {
 
     expect(await errorCode(t.query(api.voice.sessionTrace, { ...service, session_id: 'nope' }))).toBe('not_found');
     expect(await errorCode(t.query(api.voice.sessionTrace, { service_key: 'wrong', session_id: id }))).toBe('forbidden');
+  });
+});
+
+describe('session trace text', () => {
+  const at = (n: number) => new Date(Date.UTC(2026, 11, 9, 19, 22, n)).toISOString();
+
+  it('saveTrace: one row per session, filled and appended call after call, read back by sessionTrace', async () => {
+    const { t, owner } = await setup();
+    const id = await startSession(owner, { session_type: 'practice' as const, section_id: null, resource_id: LESSON });
+    const base = { ...service, session_id: id, user_id: OWNER.id };
+    expect(await t.mutation(api.voice.saveTrace, { ...base, setup: { persona: 'expert', depth: 3 }, instruction: 'You play the expert.', instruction_hash: '0123456789abcdef' })).toEqual({ notes: 0, dropped: 0 });
+    expect(await t.mutation(api.voice.saveTrace, { ...base, notes: [{ at: at(5), kind: 'agenda', text: 'FOLLOW UP' }] })).toEqual({ notes: 1, dropped: 0 });
+    expect(await t.mutation(api.voice.saveTrace, { ...base, notes: [{ at: at(40), kind: 'end_refused', text: 'Not over.' }] })).toEqual({ notes: 2, dropped: 0 });
+
+    const rows = await t.run((ctx) => ctx.db.query('voice_session_traces').withIndex('by_session', (q) => q.eq('session_id', id)).collect());
+    expect(rows).toHaveLength(1);
+    const { trace } = await t.query(api.voice.sessionTrace, { ...service, session_id: id });
+    expect(trace).toEqual({
+      setup: { persona: 'expert', depth: 3 },
+      instruction: 'You play the expert.',
+      instruction_hash: '0123456789abcdef',
+      notes: [
+        { at: at(5), kind: 'agenda', text: 'FOLLOW UP' },
+        { at: at(40), kind: 'end_refused', text: 'Not over.' },
+      ],
+      notes_dropped: 0,
+    });
+  });
+
+  it('saveTrace: a note that does not fit is counted, a long one is cut, and only the session of that user is written', async () => {
+    const { t, owner } = await setup();
+    const id = await startSession(owner, { session_type: 'practice' as const, section_id: null, resource_id: LESSON });
+    const base = { ...service, session_id: id, user_id: OWNER.id };
+    const big = 'x'.repeat(TRACE_NOTE_MAX + 10);
+    const many = Math.floor(TRACE_NOTES_TOTAL_MAX / TRACE_NOTE_MAX);
+    let last = { notes: 0, dropped: 0 };
+    for (let i = 0; i < many + 2; i += 10) {
+      const notes = Array.from({ length: Math.min(10, many + 2 - i) }, (_, k) => ({ at: at(i + k), kind: 'editor', text: big }));
+      last = await t.mutation(api.voice.saveTrace, { ...base, notes });
+    }
+    expect(last).toEqual({ notes: many, dropped: 2 });
+    const { trace } = await t.query(api.voice.sessionTrace, { ...service, session_id: id });
+    expect(trace?.notes[0].text).toHaveLength(TRACE_NOTE_MAX);
+    expect(trace?.notes_dropped).toBe(2);
+
+    expect(await errorCode(t.mutation(api.voice.saveTrace, { ...service, session_id: id, user_id: GUEST.id, instruction: 'x' }))).toBe('not_found');
+    expect(await errorCode(t.mutation(api.voice.saveTrace, { ...base, instruction: 'x'.repeat(TRACE_INSTRUCTION_MAX + 1) }))).toBe('invalid');
+    expect(await errorCode(t.mutation(api.voice.saveTrace, { ...base, service_key: 'wrong', instruction: 'x' }))).toBe('forbidden');
+  });
+
+  it('sessionTrace: a session with no trace row reads null', async () => {
+    const { t, owner } = await setup();
+    const id = await startSession(owner);
+    expect((await t.query(api.voice.sessionTrace, { ...service, session_id: id })).trace).toBeNull();
   });
 });
 

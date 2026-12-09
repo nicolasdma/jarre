@@ -114,4 +114,23 @@ describe('session trace', () => {
     expect(bare).toContain('00:05  TUTOR  Hi, I am Josh.');
     expect(bare).not.toContain('Report');
   });
+  it('shows what the page told the model: each note in its place, whole when asked, and the instruction', () => {
+    const told: SessionTraceInput = {
+      ...call,
+      trace: {
+        setup: {},
+        instruction: '# Who you are\nYou play Josh.',
+        instruction_hash: '0123456789abcdef',
+        notes: [{ at: at(13), kind: 'agenda', text: "[Interviewer's private note]\nQuestions asked: 1 of 12.\nFOLLOW UP on that answer." }],
+        notes_dropped: 0,
+      },
+    };
+    const short = renderSessionTrace(told);
+    expect(short).toContain('Told     1 context notes · instruction 28 chars · hash 0123456789abcdef');
+    expect(short).toContain("00:13  » note agenda  [Interviewer's private note] Questions asked: 1 of 12. FOLLOW UP on that answer.");
+    expect(short).not.toContain('system instruction');
+    const whole = renderSessionTrace(told, { notes: true, instruction: true });
+    expect(whole).toContain('00:13  » note agenda\n         | [Interviewer\'s private note]\n         | Questions asked: 1 of 12.\n         | FOLLOW UP on that answer.');
+    expect(whole.endsWith('---- system instruction ----\n# Who you are\nYou play Josh.')).toBe(true);
+  });
 });

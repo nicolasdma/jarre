@@ -201,6 +201,49 @@ describe('POST /api/voice/session/transcript', () => {
   });
 });
 
+describe('POST /api/voice/session/trace', () => {
+  const at = '2026-12-09T19:22:05.000Z';
+
+  it('keeps the instruction and the notes as the user of the write token', async () => {
+    const saveTrace = vi.fn(async () => ({ notes: 1, dropped: 0 }));
+    use(fakeData(), fakeData({ voice: { saveTrace } }));
+    const { POST } = await import('../session/trace/route');
+    const response = await POST(
+      request('/api/voice/session/trace', {
+        sessionId: 'vs-1',
+        writeToken: await writeToken('vs-1'),
+        setup: { persona: 'made-up', depth: 3 },
+        instruction: 'A made-up instruction.',
+        instructionHash: '0123456789abcdef',
+        notes: [{ at, kind: 'agenda', text: 'A made-up note.' }],
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, notes: 1, dropped: 0 });
+    expect(saveTrace.mock.calls[0]).toEqual([
+      {
+        session_id: 'vs-1',
+        user_id: FAKE_USER.id,
+        setup: { persona: 'made-up', depth: 3 },
+        instruction: 'A made-up instruction.',
+        instruction_hash: '0123456789abcdef',
+        notes: [{ at, kind: 'agenda', text: 'A made-up note.' }],
+      },
+    ]);
+  });
+
+  it('refuses a request with no token, another session or nothing to store', async () => {
+    const saveTrace = vi.fn(async () => ({ notes: 0, dropped: 0 }));
+    use(fakeData(), fakeData({ voice: { saveTrace } }));
+    const { POST } = await import('../session/trace/route');
+    expect((await POST(request('/api/voice/session/trace', { instruction: 'x' }))).status).toBe(401);
+    const token = await writeToken('vs-1');
+    expect((await POST(request('/api/voice/session/trace', { sessionId: 'vs-2', writeToken: token, instruction: 'x' }))).status).toBe(400);
+    expect((await POST(request('/api/voice/session/trace', { writeToken: token }))).status).toBe(400);
+    expect(saveTrace).not.toHaveBeenCalled();
+  });
+});
+
 describe('POST /api/voice/session/end', () => {
   const digestInput: DigestInput = {
     session: { section_id: 's-1', resource_id: 'lesson-a', session_type: 'teaching', started_at: '2026-12-01T10:00:00.000Z' },

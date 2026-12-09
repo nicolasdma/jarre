@@ -46,8 +46,19 @@ export interface TraceReport {
   report: unknown;
 }
 
+/** What the session ran with and was told, as text (voice_session_traces); null for a session without it. */
+export interface TraceText {
+  setup: unknown;
+  instruction: string | null;
+  instruction_hash: string | null;
+  notes: { at: string; kind: string; text: string }[];
+  notes_dropped: number;
+}
+
 export interface SessionTraceInput {
   session: TraceSession;
+  /** Absent in rows read before the table existed. */
+  trace?: TraceText | null;
   transcripts: readonly TraceLine[];
   reports: readonly TraceReport[];
 }
@@ -57,6 +68,10 @@ export interface TraceOptions {
   verbose?: boolean;
   /** Label of the model's lines; default TUTOR. */
   modelLabel?: string;
+  /** The context notes the page sent the model, each whole, in their place. */
+  notes?: boolean;
+  /** The system instruction, whole, after the timeline. */
+  instruction?: boolean;
 }
 
 type Flat = Record<string, number | string | boolean>;
@@ -187,10 +202,19 @@ export function renderSessionTrace(input: SessionTraceInput, options: TraceOptio
       : '';
     entries.push({ at: Date.parse(row.timestamp) - startedMs, order: 10_000 + line, text: `${who}${label}  ${row.text.replace(/\s+/g, ' ').trim()}` });
   });
+  const text = input.trace ?? null;
+  if (text) {
+    head.push(`Told     ${text.notes.length} context notes${text.notes_dropped ? ` (${text.notes_dropped} more did not fit)` : ''} · instruction ${text.instruction ? `${text.instruction.length} chars` : 'not stored'}${text.instruction_hash ? ` · hash ${text.instruction_hash}` : ''}`);
+    text.notes.forEach((note, i) => {
+      const body = options.notes ? `\n${note.text.split('\n').map((l) => `         | ${l}`).join('\n')}` : `  ${note.text.replace(/\s+/g, ' ').trim().slice(0, 90)}${note.text.length > 90 ? '…' : ''}`;
+      entries.push({ at: Date.parse(note.at) - startedMs, order: 5000 + i, text: `» note ${note.kind}${body}` });
+    });
+  }
   entries.sort((a, b) => a.at - b.at || a.order - b.order);
 
   const hidden = events.filter((e) => ROUTINE.has(String(e.k))).length;
   const body = entries.map((e) => `${clock(e.at)}  ${e.text}`);
   const tail = !options.verbose && hidden ? [`(${hidden} per-turn events hidden: --verbose shows them)`] : [];
-  return [...head, '', ...body, ...tail].join('\n');
+  const prompt = options.instruction && text?.instruction ? ['', '---- system instruction ----', text.instruction] : [];
+  return [...head, '', ...body, ...tail, ...prompt].join('\n');
 }

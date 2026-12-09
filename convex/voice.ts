@@ -674,11 +674,68 @@ export const digestInput = serviceQuery({
   },
 });
 
+/** Limits of a session's trace row: a Convex document holds 1 MiB. */
+export const TRACE_INSTRUCTION_MAX = 200_000;
+export const TRACE_NOTE_MAX = 12_000;
+export const TRACE_NOTES_TOTAL_MAX = 500_000;
+
+const traceNote = v.object({ at: v.string(), kind: v.string(), text: v.string() });
+
+/**
+ * Keep what a session ran with and what the page told the model, as text
+ * (voice_session_traces): the first call creates the session's row, the next
+ * ones fill what they bring and append their notes. A note that does not fit
+ * is counted, not stored. On the session of the verified user only.
+ */
+export const saveTrace = serviceMutation({
+  args: {
+    session_id: v.string(),
+    user_id: v.string(),
+    setup: v.optional(v.any()),
+    instruction: v.optional(v.string()),
+    instruction_hash: v.optional(v.string()),
+    notes: v.optional(v.array(traceNote)),
+  },
+  handler: async (ctx, { session_id, user_id, setup, instruction, instruction_hash, notes }) => {
+    await requireSessionOf(ctx, session_id, user_id);
+    if (instruction !== undefined && instruction.length > TRACE_INSTRUCTION_MAX) fail('invalid', 'instruction too long');
+    const existing = await ctx.db
+      .query('voice_session_traces')
+      .withIndex('by_session', (q) => q.eq('session_id', session_id))
+      .first();
+    const kept = (existing?.notes ?? []) as { at: string; kind: string; text: string }[];
+    let size = kept.reduce((n, note) => n + note.text.length, 0);
+    let dropped = existing?.notes_dropped ?? 0;
+    const next = [...kept];
+    for (const note of notes ?? []) {
+      const text = note.text.slice(0, TRACE_NOTE_MAX);
+      if (size + text.length > TRACE_NOTES_TOTAL_MAX) {
+        dropped += 1;
+        continue;
+      }
+      size += text.length;
+      next.push({ at: note.at, kind: note.kind.slice(0, 40), text });
+    }
+    const patch = {
+      ...(setup === undefined ? {} : { setup }),
+      ...(instruction === undefined ? {} : { instruction }),
+      ...(instruction_hash === undefined ? {} : { instruction_hash }),
+      notes: next,
+      notes_dropped: dropped,
+      updated_at: nowIso(),
+    };
+    if (existing) await patchRow(ctx, 'voice_session_traces', existing, patch);
+    else await insertRow(ctx, 'voice_session_traces', { session_id, user_id, ...patch });
+    return { notes: next.length, dropped };
+  },
+});
+
 /**
  * One session whole, for the owner's command line (scripts/print-voice-session.ts
  * and src/lib/voice/session-trace.ts): the row with what the client saw
- * (`client_diag`), the transcript in order and, for an interview mock, its
- * reports with their readings. Service only: it reads by id, for no user.
+ * (`client_diag`), the transcript in order, what it ran with and was told
+ * (`voice_session_traces`) and, for an interview mock, its reports with their
+ * readings. Service only: it reads by id, for no user.
  */
 export const sessionTrace = serviceQuery({
   args: { session_id: v.string() },
@@ -689,7 +746,20 @@ export const sessionTrace = serviceQuery({
       .query('interview_reports')
       .withIndex('by_session', (q) => q.eq('session_id', session_id))
       .collect();
+    const trace = await ctx.db
+      .query('voice_session_traces')
+      .withIndex('by_session', (q) => q.eq('session_id', session_id))
+      .first();
     return {
+      trace: trace
+        ? {
+            setup: trace.setup as unknown,
+            instruction: trace.instruction,
+            instruction_hash: trace.instruction_hash,
+            notes: trace.notes as { at: string; kind: string; text: string }[],
+            notes_dropped: trace.notes_dropped,
+          }
+        : null,
       session: {
         id: stored.id,
         user_id: stored.user_id,

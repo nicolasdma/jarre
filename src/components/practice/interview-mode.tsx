@@ -152,7 +152,7 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     const move = planMove(agenda, transcriptRef.current, plannedRef.current);
     if (!move) return;
     plannedRef.current = [...plannedRef.current, move];
-    sendText(move.note);
+    sendText(move.note, { kind: 'agenda' });
     markDiag('agenda_move', moveDiag(move));
     // Only a finished interviewer turn plans: the other values are read as they are at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps

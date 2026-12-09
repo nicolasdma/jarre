@@ -64,6 +64,23 @@ async function finishSession(
   log.info('[Disconnect] /api/voice/session/end fired');
 }
 
+/**
+ * Keep, while the call goes on, what the session ran with or a context note the page sent the model
+ * (/api/voice/session/trace, voice_session_traces). Never awaited and never an error for the call:
+ * the trace is for reading afterwards.
+ */
+function postSessionTrace(sessionId: string | null, writeToken: string | null, body: Record<string, unknown>): void {
+  if (!sessionId || !writeToken) return;
+  const payload = JSON.stringify({ sessionId, ...body });
+  void fetch('/api/voice/session/trace', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Voice-Session-Token': writeToken },
+    body: payload,
+    // A note outlives the page that sent it; the instruction is past what a keepalive request may carry (64 KiB).
+    keepalive: payload.length < 30_000,
+  }).catch(() => {});
+}
+
 function postSessionEnd(sessionId: string, writeToken: string | null, diag: Record<string, unknown>): Promise<void> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (writeToken) headers['X-Voice-Session-Token'] = writeToken;
@@ -263,8 +280,9 @@ interface VoiceSession {
   /**
    * Text into the live conversation: `respond` asks the model to speak now,
    * otherwise it is context for its next turn. No-op when not connected.
+   * Every note is kept with the session (voice_session_traces), labeled `kind`.
    */
-  sendText: (text: string, options?: { respond?: boolean }) => void;
+  sendText: (text: string, options?: { respond?: boolean; kind?: string }) => void;
   /** One event on the session's timeline (voice_sessions.client_diag): codes and numbers, never conversation text. */
   markDiag: (kind: TimelineKind, data?: Record<string, number | string | boolean>) => void;
   /** The learner's memory for this lesson, as the context request brought it (null before connect or without it). */
@@ -884,6 +902,7 @@ export function useVoiceSession({
       const back = typeof refusal === 'string' ? refusal : refusal?.note ?? null;
       if (back) {
         timelineRef.current.mark('end_refused', { elapsedS, ...(typeof refusal === 'object' && refusal ? refusal.diag : {}) });
+        postSessionTrace(sessionIdRef.current, sessionWriteTokenRef.current, { notes: [{ at: new Date().toISOString(), kind: 'end_refused', text: back }] });
         // Not over yet for whoever owns the clock: the end phrase is forgotten and the tutor is told to go on.
         modelTranscriptWindowRef.current = '';
         log.info(`[Session] ${decision.signal} end signal refused by the session's clock (${elapsedS}s): the tutor is sent back`);
@@ -1489,6 +1508,12 @@ export function useVoiceSession({
       // Which instruction exactly: two sessions with the same hash ran the same prompt, word for word.
       timeline.facts.instructionHash = textHash(systemInstruction);
       Object.assign(timeline.facts, paramsRef.current.diagFacts ?? {});
+      // The instruction itself, with the setup, is kept as text from the start of the call.
+      postSessionTrace(sessionIdRef.current, sessionWriteTokenRef.current, {
+        setup: timeline.facts,
+        instruction: systemInstruction,
+        instructionHash: timeline.facts.instructionHash,
+      });
 
       // 4. Connect WebSocket
       await client.connect(token, {
@@ -1748,8 +1773,14 @@ export function useVoiceSession({
     lastKeyAtRef.current = Date.now();
   }, []);
 
-  const sendText = useCallback((text: string, options?: { respond?: boolean }) => {
-    clientRef.current?.sendText(text, options?.respond ?? false);
+  const sendText = useCallback((text: string, options?: { respond?: boolean; kind?: string }) => {
+    // Not connected (a reconnect in course): nothing went out, so nothing is recorded.
+    if (!clientRef.current?.sendText(text, options?.respond ?? false)) return;
+    // What the page tells the model stays with the session: when, how much, and the text itself.
+    timelineRef.current.mark('notes_injected', { chars: text.length, respond: options?.respond ?? false, ...(options?.kind ? { kind: options.kind } : {}) });
+    postSessionTrace(sessionIdRef.current, sessionWriteTokenRef.current, {
+      notes: [{ at: new Date().toISOString(), kind: options?.kind ?? (options?.respond ? 'cue' : 'context'), text }],
+    });
   }, []);
 
   const markDiag = useCallback((kind: TimelineKind, data?: Record<string, number | string | boolean>) => {
