@@ -50,6 +50,9 @@ export type TimelineKind =
   | 'page_hidden'
   | 'page_visible'
   | 'tempo'
+  | 'end_refused'
+  | 'lang_lost'
+  | 'agenda_move'
   | 'error';
 
 /**

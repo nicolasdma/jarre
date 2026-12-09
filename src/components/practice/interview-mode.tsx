@@ -70,8 +70,15 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
   const interview = useMemo(() => ({ lesson, setup }), [lesson, setup]);
   const presentation = setup.mode === 'presentation';
 
+  // What was chosen for this call, kept with the session's diagnostics (voice_sessions.client_diag).
+  const diagFacts = useMemo(
+    () => ({ persona: setup.persona.id, style: setup.style, depth: setup.depth, interviewMode: setup.mode }),
+    [setup.persona.id, setup.style, setup.depth, setup.mode],
+  );
+
   const session = useUnifiedVoiceSession({
     mode: 'interview',
+    diagFacts,
     language: 'en',
     resourceId,
     resourceTitle,
@@ -79,14 +86,14 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     voiceName: setup.persona.voice,
     // The interviewer's "interview complete" counts only once the depth's questions are answered or the
     // candidate asked to stop (src/lib/interview/early-close.ts); Terminar always ends it.
-    endGate: ({ lastLearnerText }) =>
-      presentation
-        ? null
-        : interviewEarlyCloseNote({
-            answers: countAnswers(transcriptRef.current),
-            questions: INTERVIEW_DEPTHS[setup.depth].questions,
-            lastCandidateText: lastLearnerText,
-          }),
+    endGate: ({ lastLearnerText }) => {
+      if (presentation) return null;
+      const answers = countAnswers(transcriptRef.current);
+      const questions = INTERVIEW_DEPTHS[setup.depth].questions;
+      const note = interviewEarlyCloseNote({ answers, questions, lastCandidateText: lastLearnerText });
+      // The refusal and its count stay on the session's timeline (`end_refused`).
+      return note ? { note, diag: { answers, questions } } : null;
+    },
   });
   const transcriptRef = useRef(session.transcript);
   transcriptRef.current = session.transcript;
@@ -121,6 +128,22 @@ export function InterviewMode({ resourceId, resourceTitle, lesson, interviewConf
     const last = session.transcript.findLast((l) => l.role === 'user');
     return live && !!last && lostToLanguage(last.text, 'en');
   }, [live, session.transcript]);
+
+  // Each line the recognizer lost stays on the session's timeline, once per line.
+  const lostLineCount = useMemo(
+    () => session.transcript.filter((l) => l.role === 'user' && lostToLanguage(l.text, 'en')).length,
+    [session.transcript],
+  );
+  const markDiag = session.markDiag;
+  const lostMarked = useRef(0);
+  useEffect(() => {
+    if (!live) {
+      lostMarked.current = 0;
+      return;
+    }
+    if (lostLineCount > lostMarked.current) markDiag('lang_lost', { lines: lostLineCount });
+    lostMarked.current = Math.max(lostMarked.current, lostLineCount);
+  }, [live, lostLineCount, markDiag]);
 
   const levels = useVoiceOrbLevels(session.getPlaybackAnalyser);
   const connecting = session.state === 'loading' || session.state === 'connecting';

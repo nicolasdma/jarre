@@ -334,6 +334,14 @@ describe('real-call interview', () => {
     expect(guided).not.toContain('stack.harbor');
   });
 
+  it('reports which curveballs it drew, so a stored session says what its prompt carried', () => {
+    const setup = resolveInterviewSetup(job, { style: 'guided', depth: 3 });
+    const session = buildInterviewSession({ lesson, setup, random: () => 0.5 });
+    const ids = String(session.facts?.curveballs ?? '').split(',').filter(Boolean);
+    expect(ids).toHaveLength(setup.curveballCount);
+    for (const id of ids) expect(setup.curveballs.some((q) => q.id === id)).toBe(true);
+  });
+
   it('names its prompt version by style, never the learning tutor\'s', () => {
     expect(buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'real-call' }) }).promptVersion).toBe(`${INTERVIEW_PROMPT_VERSION}/real-call`);
     expect(buildInterviewSession({ lesson, setup: resolveInterviewSetup(job, { style: 'guided' }) }).promptVersion).toBe(`${INTERVIEW_PROMPT_VERSION}/guided`);

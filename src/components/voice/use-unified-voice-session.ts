@@ -11,8 +11,9 @@
  * - Unified state machine
  */
 
-import { useState, useCallback, useRef, useEffect } from 'react';
-import { useVoiceSession, type MicStatus, type TutorState } from './use-voice-session';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { useVoiceSession, type EndGateAnswer, type MicStatus, type TutorState } from './use-voice-session';
+import type { TimelineKind } from '@/lib/voice/session-timeline';
 import type { FunctionResponse } from '@google/genai';
 import {
   buildUnifiedSystemInstruction,
@@ -162,7 +163,9 @@ export interface UseUnifiedVoiceSessionParams {
   /** After a dropped connection is restored. */
   onReconnected?: () => void;
   /** Whoever owns the session's clock may refuse the tutor's closing words (use-voice-session.ts, `endGate`). */
-  endGate?: (context: { elapsedS: number; lastLearnerText: string | null }) => string | null;
+  endGate?: (context: { elapsedS: number; lastLearnerText: string | null }) => EndGateAnswer;
+  /** Short facts about the setup (persona, style, depth), stored with the session's diagnostics. Never conversation text. */
+  diagFacts?: Record<string, string | number | boolean>;
   /** How long a pause ends the learner's turn; default by mode (`patient` for the interview). */
   turnTaking?: TurnTaking;
   /** The voice of this session's tutor or interviewer; default Kore. */
@@ -215,6 +218,8 @@ export interface UnifiedVoiceSession {
   getPlaybackAnalyser: () => AnalyserNode | null;
   /** Text into the live conversation (context, or `respond` to make the model speak now). */
   sendText: (text: string, options?: { respond?: boolean }) => void;
+  /** One event on the session's timeline (voice_sessions.client_diag): codes and numbers only. */
+  markDiag: (kind: TimelineKind, data?: Record<string, number | string | boolean>) => void;
 
   start: () => Promise<void>;
   stop: () => void;
@@ -315,6 +320,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     onExplorationComplete,
     onReconnected,
     endGate,
+    diagFacts,
     turnTaking,
     voiceName,
     playbackTempo,
@@ -326,6 +332,8 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
   const [result, setResult] = useState<UnifiedSessionResult | null>(null);
   const [systemInstruction, setSystemInstruction] = useState<string | null>(null);
   const [promptVersion, setPromptVersion] = useState<string | undefined>(undefined);
+  /** Facts the prompt builder reports about what it built (the curveballs it drew). */
+  const [promptFacts, setPromptFacts] = useState<Record<string, string | number | boolean> | undefined>(undefined);
   const [initialMessage, setInitialMessage] = useState<string | undefined>(undefined);
   const [fetchedConceptIds, setFetchedConceptIds] = useState<string[]>([]);
 
@@ -586,6 +594,8 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
 
   const effectiveSectionTitle = sectionTitleForMode(mode, params);
 
+  const sessionFacts = useMemo(() => ({ ...promptFacts, ...diagFacts }), [promptFacts, diagFacts]);
+
   const voiceSession = useVoiceSession({
     sectionId: sectionIdForMode(mode, params),
     sectionContent: sectionContent || '',
@@ -596,6 +606,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     // (buildLearningSession) from the whole lesson, same as VoicePanel inline.
     systemInstructionOverride: mode === 'learning' ? undefined : (systemInstruction || 'pending'),
     promptVersion,
+    diagFacts: sessionFacts,
     sessionType: sessionTypeForMode(mode),
     resourceId,
     initialMessage,
@@ -655,6 +666,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     conceptIds: string[];
     /** Which prompt it is, when the builder versions it. */
     promptVersion?: string;
+    facts?: Record<string, string | number | boolean>;
   }> => {
     let learnerMemory: LearnerConceptMemory[] = [];
     let summary: string | undefined;
@@ -777,7 +789,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
       case 'interview': {
         if (!interview) throw new Error('interview setup required for interview mode');
         const session = 'session' in interview ? interview.session : buildInterviewSession(interview);
-        return { instruction: session.instruction, initialMsg: session.opener, conceptIds: [], promptVersion: session.promptVersion };
+        return { instruction: session.instruction, initialMsg: session.opener, conceptIds: [], promptVersion: session.promptVersion, facts: session.facts };
       }
     }
 
@@ -833,11 +845,12 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     postProcessStartedRef.current = false;
 
     try {
-      const { instruction, initialMsg, conceptIds: cIds, promptVersion: version } = await fetchContextAndBuildPrompt();
+      const { instruction, initialMsg, conceptIds: cIds, promptVersion: version, facts } = await fetchContextAndBuildPrompt();
       if (controller.signal.aborted) return;
 
       setSystemInstruction(instruction);
       setPromptVersion(version);
+      setPromptFacts(facts);
       setInitialMessage(initialMsg);
       setFetchedConceptIds(cIds);
 
@@ -899,6 +912,7 @@ export function useUnifiedVoiceSession(params: UseUnifiedVoiceSessionParams): Un
     noteTyping: voiceSession.noteTyping,
     getPlaybackAnalyser: voiceSession.getPlaybackAnalyser,
     sendText: voiceSession.sendText,
+    markDiag: voiceSession.markDiag,
     start,
     stop,
     retryPostProcess,

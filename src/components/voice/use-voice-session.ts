@@ -33,7 +33,8 @@ import {
   webStorageOutboxStore,
   type OutboxStore,
 } from '@/lib/voice/transcript-outbox';
-import { SessionTimeline } from '@/lib/voice/session-timeline';
+import { SessionTimeline, type TimelineKind } from '@/lib/voice/session-timeline';
+import { textHash } from '@/lib/voice/text-hash';
 import { buildLessonMap } from '@/lib/tutor/lesson-map';
 import { buildLearnerBrief } from '@/lib/tutor/learner-brief';
 import { recentTalkBlock, rememberTalk } from '@/lib/tutor/recent-talk';
@@ -111,6 +112,12 @@ function resendLeftovers(liveSessionId: string | null): void {
 // Types
 // ============================================================================
 
+/**
+ * What `endGate` answers: null lets the session end; a note (or a note with
+ * numbers for the timeline's `end_refused` event) sends the tutor back.
+ */
+export type EndGateAnswer = string | { note: string; diag?: Record<string, number | string | boolean> } | null;
+
 interface UseVoiceSessionParams {
   sectionId: string;
   sectionContent: string;
@@ -121,6 +128,11 @@ interface UseVoiceSessionParams {
   systemInstructionOverride?: string;
   /** Which prompt the override is (TutorSession.promptVersion), stored in voice_sessions.client_diag. */
   promptVersion?: string;
+  /**
+   * Short facts about the setup the caller chose (persona, style, depth...), stored with the
+   * session's diagnostics (voice_sessions.client_diag): codes and numbers, never conversation text.
+   */
+  diagFacts?: Record<string, string | number | boolean>;
   /** Session type for backend tracking */
   sessionType?: 'teaching' | 'evaluation' | 'practice' | 'exploration' | 'freeform' | 'debate';
   /** Resource ID for evaluation sessions */
@@ -158,7 +170,7 @@ interface UseVoiceSessionParams {
    * instead, and the session goes on; null lets it end. The coding mock's clock
    * decides when a round is over (src/lib/coding/mock-runtime.ts, earlyCloseNote).
    */
-  endGate?: (context: { elapsedS: number; lastLearnerText: string | null }) => string | null;
+  endGate?: (context: { elapsedS: number; lastLearnerText: string | null }) => EndGateAnswer;
   /** Learning: work each idea in Spanish, then have the learner say it in English. */
   bilingual?: boolean;
   /** After a dropped connection is restored (the coding mock re-sends what the model must see). */
@@ -253,6 +265,8 @@ interface VoiceSession {
    * otherwise it is context for its next turn. No-op when not connected.
    */
   sendText: (text: string, options?: { respond?: boolean }) => void;
+  /** One event on the session's timeline (voice_sessions.client_diag): codes and numbers, never conversation text. */
+  markDiag: (kind: TimelineKind, data?: Record<string, number | string | boolean>) => void;
   /** The learner's memory for this lesson, as the context request brought it (null before connect or without it). */
   lessonMemory: VoiceContext['lessonMemory'] | null;
 }
@@ -297,6 +311,7 @@ export function useVoiceSession({
   onSessionComplete,
   systemInstructionOverride,
   promptVersion,
+  diagFacts,
   sessionType = 'teaching',
   resourceId,
   initialMessage,
@@ -417,8 +432,8 @@ export function useVoiceSession({
   const prefetchSectionIdRef = useRef<string | null>(null);
 
   // Track params in ref so callbacks don't go stale
-  const paramsRef = useRef({ sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, promptVersion, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete });
-  paramsRef.current = { sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, promptVersion, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete };
+  const paramsRef = useRef({ sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, promptVersion, diagFacts, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete });
+  paramsRef.current = { sectionId, sectionContent, sectionTitle, language, systemInstructionOverride, promptVersion, diagFacts, sessionType, resourceId, initialMessage, conceptIds, tools, onToolCall, lessonTitle, lessonSections, turnTaking, voiceName, endPolicy, bilingual, lessonTools, onUtterance, onModelTurnComplete };
 
   const onReconnectedRef = useRef(onReconnected);
   onReconnectedRef.current = onReconnected;
@@ -865,8 +880,10 @@ export function useVoiceSession({
         elapsedS,
         lastLearnerText: lastLearnerTextRef.current,
       });
-      const back = decision.end ? endGateRef.current?.({ elapsedS, lastLearnerText: lastLearnerTextRef.current }) ?? null : null;
+      const refusal = decision.end ? endGateRef.current?.({ elapsedS, lastLearnerText: lastLearnerTextRef.current }) ?? null : null;
+      const back = typeof refusal === 'string' ? refusal : refusal?.note ?? null;
       if (back) {
+        timelineRef.current.mark('end_refused', { elapsedS, ...(typeof refusal === 'object' && refusal ? refusal.diag : {}) });
         // Not over yet for whoever owns the clock: the end phrase is forgotten and the tutor is told to go on.
         modelTranscriptWindowRef.current = '';
         log.info(`[Session] ${decision.signal} end signal refused by the session's clock (${elapsedS}s): the tutor is sent back`);
@@ -1469,6 +1486,9 @@ export function useVoiceSession({
       timeline.facts.instructionChars = systemInstruction.length;
       // Unknown for an override that did not say which prompt it is: nothing is written rather than a wrong version.
       if (promptVersion) timeline.facts.promptVersion = promptVersion;
+      // Which instruction exactly: two sessions with the same hash ran the same prompt, word for word.
+      timeline.facts.instructionHash = textHash(systemInstruction);
+      Object.assign(timeline.facts, paramsRef.current.diagFacts ?? {});
 
       // 4. Connect WebSocket
       await client.connect(token, {
@@ -1732,6 +1752,10 @@ export function useVoiceSession({
     clientRef.current?.sendText(text, options?.respond ?? false);
   }, []);
 
+  const markDiag = useCallback((kind: TimelineKind, data?: Record<string, number | string | boolean>) => {
+    timelineRef.current.mark(kind, data);
+  }, []);
+
   // ---- Tab closed or navigated away: store what was said ----
   //
   // React cleanups do not run when the page unloads, so a learner's answer the
@@ -1808,6 +1832,7 @@ export function useVoiceSession({
     sendToolResponse,
     getPlaybackAnalyser,
     sendText,
+    markDiag,
     lessonMemory,
   };
 }

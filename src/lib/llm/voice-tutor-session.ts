@@ -59,6 +59,11 @@ export interface TutorSession {
   opener: string;
   /** Language the tutor speaks. */
   language: 'es' | 'en';
+  /**
+   * Short facts about what the builder drew for this session (the curveballs,
+   * picked at random), stored with the session's diagnostics. Never text of the call.
+   */
+  facts?: Record<string, string | number | boolean>;
 }
 
 /** Characters of lesson the prompt carries. ~4 chars per token: well under the Live context. */
@@ -374,6 +379,7 @@ RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.`;
     promptVersion: `${INTERVIEW_PROMPT_VERSION}/guided`,
     opener: "Hi, I'm ready.",
     language: 'en',
+    facts: { curveballs: curveballs.map((q) => q.id).join(',') },
   };
 }
 
