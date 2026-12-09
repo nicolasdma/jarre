@@ -36,9 +36,9 @@ const translations = {
   'eval.evaluatingEstimate': { es: 'Esto suele tomar ~15 segundos', en: 'This usually takes ~15 seconds' },
   'eval.aiReviewing': { es: 'La IA esta revisando tus respuestas', en: 'AI is reviewing your responses' },
   'eval.complete': { es: 'Evaluacion Completada', en: 'Evaluation Complete' },
-  'eval.overallScore': { es: 'Puntuacion General', en: 'Overall Score' },
+  'eval.overallScore': { es: 'Puntaje general', en: 'Overall Score' },
   'eval.yourAnswer': { es: 'Tu respuesta', en: 'Your answer' },
-  'eval.feedback': { es: 'Retroalimentacion', en: 'Feedback' },
+  'eval.feedback': { es: 'Comentarios', en: 'Feedback' },
   'eval.saved': { es: 'Evaluacion guardada', en: 'Evaluation saved' },
   'eval.cancelConfirm': {
     es: 'Seguro? Tu progreso se guardara como borrador.',

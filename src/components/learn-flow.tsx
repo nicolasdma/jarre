@@ -144,8 +144,8 @@ function stepDescription(step: Step, language: Language, lesson: { drills: boole
         : 'You say each answer in English, with its audio: listen, copy, repeat whole or phrase by phrase, and answer without looking.';
     case 'practice-eval':
       return es
-        ? 'Repasás los conceptos hablando con un tutor que te guía. Es práctica: no pone nota.'
-        : 'You go over the concepts by talking with a tutor that guides you. It is practice: no grade.';
+        ? 'Repasás los conceptos hablando con un tutor que te guía y te dice qué reforzar. Es práctica, todavía no es la evaluación.'
+        : 'You go over the concepts by talking with a tutor that guides you and tells you what to reinforce. It is practice, not the evaluation yet.';
     case 'evaluate':
       return es
         ? 'Una conversación que comprueba cuánto sabés de cada concepto y te deja un puntaje.'
@@ -1016,7 +1016,7 @@ function LearnFlowInner({
                     onClick={() => setPracticeMode('voice')}
                     className="font-mono text-[10px] text-j-text-tertiary hover:text-j-warm transition-colors underline underline-offset-2"
                   >
-                    ← {language === 'es' ? 'Volver a practica de voz' : 'Back to voice practice'}
+                    ← {language === 'es' ? 'Volver a la práctica por voz' : 'Back to voice practice'}
                   </button>
                 </div>
                 <PracticeEvalStep

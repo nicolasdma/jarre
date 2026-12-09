@@ -59,7 +59,7 @@ const tr = {
     es: 'Necesitas >= 80% para avanzar a Nivel 4. Segui practicando!',
     en: 'You need >= 80% to advance to Level 4. Keep practicing!',
   },
-  feedback: { es: 'Retroalimentacion', en: 'Feedback' },
+  feedback: { es: 'Comentarios', en: 'Feedback' },
   close: { es: 'Cerrar', en: 'Close' },
   tryAgain: { es: 'Intentar de nuevo', en: 'Try again' },
 } as const;
