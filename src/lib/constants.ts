@@ -162,7 +162,8 @@ export const TOKEN_BUDGETS = {
    */
   INTERVIEW_READING: 8000,
   /** Interview report, step C (src/lib/interview/report.ts): per scored question its judgement, plus claims, language, practice. */
-  INTERVIEW_REPORT: 6000,
+  /** 6000 cut the JSON near 22,500 characters on 12- to 14-question calls (2026-12-09, three reports); 8000 is deepseek-chat's ceiling. */
+  INTERVIEW_REPORT: 8000,
   /** Coding mock scorecard: six dimensions (complexity on its own) with quotes, moments, notes, next drills. */
   CODING_REPORT: 5000,
   RECALL_EVAL: 400,
