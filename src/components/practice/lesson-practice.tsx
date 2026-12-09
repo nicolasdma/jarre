@@ -229,7 +229,7 @@ export function PracticeStep({ onInterview }: { onInterview?: () => void }) {
         </p>
         <h1 className="text-2xl font-bold text-j-text">Lo que vas a decir, en inglés</h1>
         <p className="text-sm text-j-text-secondary">
-          Cada respuesta de la llamada: escuchala, copiala, repetila entera o frase por frase, y al final respondela solo con la pregunta. Elegí cualquiera en el índice, o seguí con las flechas.
+          Cada respuesta de la llamada: escuchala, copiala, repetila entera o frase por frase, y al final respondela solo con la pregunta. Elegí cualquiera en el índice, o seguí con las flechas. Queda completa al aprobar todos sus modos (el ✓ de cada pestaña).
         </p>
         {due.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 border border-j-warm bg-j-warm-light px-3 py-2" data-testid="recall-due">
@@ -249,7 +249,7 @@ export function PracticeStep({ onInterview }: { onInterview?: () => void }) {
         <select
           value={drill.slug}
           onChange={(e) => practice.select(e.target.value)}
-          aria-label="Elegir drill"
+          aria-label="Elegir respuesta"
           className="w-full border border-j-border-input bg-j-bg-white px-3 py-2 text-sm text-j-text lg:hidden"
         >
           {practice.groups.map((g) => (

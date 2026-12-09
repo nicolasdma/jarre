@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { recordListened, recordRecall, recordScore, recordShadowed, type BestScores, type DrillBest } from './best-scores';
-import { drillModes, isModeApproved } from '@/lib/practice/drill-progress';
+import { APPROVAL_PERCENT, drillModes, isModeApproved } from '@/lib/practice/drill-progress';
 import { ListenMode } from './listen-mode';
 import { RecallMode } from './recall-mode';
 import { dueLabel, type RecallRating } from '@/lib/practice/recall';
@@ -65,6 +65,19 @@ export function bestLine(best: DrillBest | undefined): string | null {
 export function isPracticed(best: DrillBest | undefined): boolean {
   return !!best && !!(best.listened || best.copy || best.repeat || best.sentences || best.sentencesWell || best.shadowed || best.recall);
 }
+
+/**
+ * Under the tabs: what the open mode asks for and when it counts as approved
+ * (the ✓ on its tab; drill-progress.ts holds the rules). Frase por frase and
+ * Pregunta → respuesta explain what to do themselves, so theirs is the rule only.
+ */
+const MODE_HINT: Record<DrillMode, string> = {
+  listen: 'Escuchá la respuesta mientras la leés. Se aprueba al oírla hasta el final.',
+  copy: `Escribí la respuesta, palabra por palabra. Se aprueba con ${APPROVAL_PERCENT.copy} % de aciertos.`,
+  repeat: `Decila entera en voz alta. Se aprueba al decir el ${APPROVAL_PERCENT.repeat} % de sus palabras.`,
+  sentences: `Se aprueba con el ${APPROVAL_PERCENT.sentences} % de las frases bien dichas.`,
+  recall: 'Se aprueba cuando la decís y marcás «La tenía».',
+};
 
 export function DrillTrainer({ resourceId, drill, ask, keyTerms, mode, onModeChange, onScores, scores, onPrev, onNext, position, onNextDue }: DrillTrainerProps) {
   const audio = useDrillAudio(drill.audioUrl, drill.textEn);
@@ -162,6 +175,15 @@ export function DrillTrainer({ resourceId, drill, ask, keyTerms, mode, onModeCha
           </button>
         ))}
       </nav>
+
+      <p className="text-sm text-j-text-secondary" data-testid="mode-hint">
+        {modes.includes(mode) && (
+          <span className="mr-2 font-mono text-[10px] uppercase tracking-[0.15em] text-j-text-tertiary">
+            Paso {modes.indexOf(mode) + 1} de {modes.length}
+          </span>
+        )}
+        {MODE_HINT[mode]}
+      </p>
 
       {mode === 'listen' && <ListenMode key={drill.slug} drill={drill} audio={audio} onListened={onListened} />}
       {mode === 'copy' && <CopyMode key={`copy-${drill.slug}`} drill={drill} audio={audio} onResult={onCopyResult} onNext={next} />}
