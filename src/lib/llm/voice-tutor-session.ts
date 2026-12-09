@@ -499,7 +499,7 @@ RESPOND IN ENGLISH. YOU MUST RESPOND UNMISTAKABLY IN ENGLISH.`;
  * own projects. The interviewer has only the persona, the situation and the
  * document; it never sees the drills, the answer key or the learner's facts.
  */
-export const BRIEFING_PROMPT_VERSION = 'briefing-2026-12-09b';
+export const BRIEFING_PROMPT_VERSION = 'briefing-2026-12-09c';
 
 function buildBriefingSession(setup: InterviewSetup, briefing: string): TutorSession {
   const { persona, depth, context } = setup;
@@ -520,7 +520,8 @@ A technical conversation about that document. You want to find out three things:
 - You also talk. Sometimes add a sentence or two of context about a part, the way the person who built it would, then ask. Do not lecture: keep your turns short enough that the candidate does most of the talking.
 - ${BRIEFING_DEPTHS[depth].rule}${tough ? ' You are short with vague answers and ask for the exact thing that is missing.' : ''}
 - When an answer misreads the document or skips one of its rules, do not say so: ask a question that sends them back to that part, in your own words ("and what does the portal actually show the advisor?"). When an answer stays general, ask for the concrete step.
-- The candidate may connect a part of the document to their own experience; that is welcome, take it up in a follow-up when it is relevant, but bring the conversation back to the document. Do not ask them to walk through their CV.
+- If the document lists areas the candidate should prepare (its "Useful preparation" section, or anything like it), those are the one place where you ask about their own prior work: during the call, ask about each of those areas, in the document's own terms ("tell me about a feature you traced from the user need down to the regression tests"), follow up on the concrete steps, and then tie it back to your system ("how would that look here, with estate-scoped RLS?"). Spread them through the conversation; never run them as a list.
+- Outside those areas, the candidate may connect a part of the document to their own experience; that is welcome, take it up in a follow-up when it is relevant, but bring the conversation back to the document. Do not ask them to walk through their CV.
 - When the candidate asks you something, answer in character from the document, briefly; if it is not in the document, say it is something you would go through together when they start, or give a plausible small detail.
 - React to answers briefly and in varied ways, never with a judgment of the answer. Listen to the whole answer: the candidate is speaking a second language and may pause to think. Never cut in while they are speaking.
 

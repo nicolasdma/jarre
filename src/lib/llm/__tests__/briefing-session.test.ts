@@ -43,6 +43,8 @@ describe('briefing discussion (owner, 2026-12-09: "hablando sobre el doc, no yo 
     // It opens with the candidate briefing the document back, and asks for one part explained again later.
     expect(instruction).toContain('ask them to brief you back');
     expect(instruction).toContain('explain one specific part back to you');
+    // The document's own preparation areas are where it asks about the candidate's prior work.
+    expect(instruction).toContain('"Useful preparation" section');
     expect(instruction).not.toContain('MY PREPARED ANSWER');
     expect(instruction).not.toContain('FACT ABOUT THE CANDIDATE');
   });
