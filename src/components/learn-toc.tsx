@@ -1,8 +1,9 @@
 'use client';
 
 import { t, type Language } from '@/lib/translations';
+import type { LearnStep } from '@/lib/learn-progress';
 
-type Step = 'activate' | 'learn' | 'practice-eval' | 'apply' | 'evaluate' | 'interview' | 'coding';
+type Step = LearnStep;
 
 interface Section {
   sectionTitle: string;
@@ -29,14 +30,13 @@ interface LearnTOCProps {
   onMobileOpenChange: (open: boolean) => void;
 }
 
-const STEP_ORDER: Step[] = ['activate', 'learn', 'apply', 'practice-eval', 'evaluate'];
+const STEP_ORDER: Step[] = ['activate', 'learn', 'apply', 'tutor'];
 
 const STEP_KEYS: Record<Step, Parameters<typeof t>[0]> = {
   activate: 'learn.step.activate',
   learn: 'learn.step.learn',
   apply: 'learn.step.apply',
-  'practice-eval': 'learn.step.practiceEval',
-  evaluate: 'learn.step.evaluate',
+  tutor: 'learn.step.tutor',
   interview: 'learn.step.interview',
   coding: 'learn.step.coding',
 };

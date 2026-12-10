@@ -264,6 +264,7 @@ const translations = {
   'learn.step.apply': { es: 'Playground', en: 'Playground' },
   'learn.step.practiceEval': { es: 'Tutor de voz', en: 'Voice tutor' },
   'learn.step.evaluate': { es: 'Evaluar', en: 'Evaluate' },
+  'learn.step.tutor': { es: 'Tutor', en: 'Tutor' },
   'learn.step.interview': { es: 'Entrevista', en: 'Interview' },
   'learn.step.coding': { es: 'Coding en vivo', en: 'Live coding' },
   'learn.step.drills': { es: 'Practicar', en: 'Practice' },

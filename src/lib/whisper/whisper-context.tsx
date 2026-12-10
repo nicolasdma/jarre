@@ -16,7 +16,7 @@ import { useSpeechEngine } from './use-speech-engine';
 // Types
 // ============================================================================
 
-type Step = 'activate' | 'learn' | 'review' | 'practice-eval' | 'apply' | 'evaluate' | 'interview' | 'coding';
+type Step = 'activate' | 'learn' | 'review' | 'apply' | 'tutor' | 'interview' | 'coding';
 
 interface WhisperContextValue {
   isEnabled: boolean;

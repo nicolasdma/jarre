@@ -54,8 +54,39 @@ export interface PracticeEvalState {
   currentScaffoldLevel: 1 | 2 | 3;
 }
 
+/** The steps of /learn/[resourceId]. */
+export type LearnStep = 'activate' | 'learn' | 'apply' | 'tutor' | 'interview' | 'coding';
+
+/** The two modes of the Tutor step: practice with guidance, or the evaluation with a score. */
+export type TutorMode = 'practice' | 'evaluate';
+
+/**
+ * Steps saved before the voice tutor and the evaluation became one Tutor step
+ * (2026-12-10): progress rows, visited steps and old links still carry them.
+ */
+export type LegacyLearnStep = 'practice-eval' | 'evaluate';
+
+const LEARN_STEPS: readonly string[] = ['activate', 'learn', 'apply', 'tutor', 'interview', 'coding'];
+
+/**
+ * A saved or linked step as today's step, with the Tutor mode an old value
+ * implies: 'practice-eval' was the practice, 'evaluate' the evaluation.
+ * Unknown values are null.
+ */
+export function normalizeLearnStep(value: string | null | undefined): { step: LearnStep; tutorMode?: TutorMode } | null {
+  if (value === 'practice-eval') return { step: 'tutor', tutorMode: 'practice' };
+  if (value === 'evaluate') return { step: 'tutor', tutorMode: 'evaluate' };
+  return value && LEARN_STEPS.includes(value) ? { step: value as LearnStep } : null;
+}
+
+/** `?mode=` of the Tutor step; anything else (a drill mode, nothing) is no Tutor mode. */
+export function tutorModeFromParam(value: string | null | undefined): TutorMode | null {
+  return value === 'practice' || value === 'evaluate' ? value : null;
+}
+
 export interface LearnProgress {
-  currentStep: 'activate' | 'learn' | 'practice-eval' | 'apply' | 'evaluate' | 'interview' | 'coding';
+  /** Rows saved before 2026-12-10 can hold a legacy step: read them through normalizeLearnStep. */
+  currentStep: LearnStep | LegacyLearnStep;
   activeSection: number;
   completedSections: number[];
   /** Steps the user has visited at least once — persists even when navigating back */

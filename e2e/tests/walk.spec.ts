@@ -16,7 +16,7 @@ const OLDER = '3y-health';
 
 /** Step navigator labels: sweeps leave them to the scripted path. */
 // Both label families the lesson has had: Resumen/Entender/Decirlo/Ensayar and Activar/Aprender/Practicar/Tutor de voz/Evaluar/Entrevista/Coding en vivo.
-const STEP_NAV = /^✓?\s*(resumen|entender|decirlo|ensayar|evaluación por voz|simulacro|activar|aprender|practicar|tutor de voz|evaluar|entrevista|coding en vivo)/i;
+const STEP_NAV = /^✓?\s*(resumen|entender|decirlo|ensayar|evaluación por voz|simulacro|activar|aprender|practicar|tutor de voz|tutor|evaluar|entrevista|coding en vivo)/i;
 const NEXT = /^(siguiente|(empezar|seguir): (entender|aprender)|aprender\s*→|simulacro de entrevista\s*→)/i;
 /** The summary's call to action: "Empezar: Entender, parte 1", or "Seguir: …" once the lesson was started. */
 const START_READING = /^((empezar|seguir): (entender|aprender)|aprender\s*→)/i;
@@ -297,7 +297,7 @@ test('lesson v2: practice (every drill mode)', async ({ page, walk }) => {
   });
   await walk.step('practice: next step button', async () => {
     await walk.tap(control(page, /^(siguiente: ensayar|simulacro de entrevista\s*→)/i), 'next step');
-    await expect(page).toHaveURL(/step=(practice-eval|ensayar|interview)/);
+    await expect(page).toHaveURL(/step=(practice-eval|tutor|ensayar|interview)/);
   });
   expectNoBrokenSteps(walk);
 });

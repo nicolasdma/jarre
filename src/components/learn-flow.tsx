@@ -35,7 +35,18 @@ import { useLessonScroll } from './use-lesson-scroll';
 import { t, type Language } from '@/lib/translations';
 import type { ReadingQuestion } from '@/app/learn/[resourceId]/reading-questions';
 import { PracticeEvalStep } from './practice-eval-step';
-import { latestLearnProgress, saveLearnProgress, type LearnProgress, type SectionState, type PracticeEvalState } from '@/lib/learn-progress';
+import {
+  latestLearnProgress,
+  normalizeLearnStep,
+  saveLearnProgress,
+  tutorModeFromParam,
+  type LearnProgress,
+  type LearnStep,
+  type SectionState,
+  type PracticeEvalState,
+  type TutorMode,
+} from '@/lib/learn-progress';
+import { TutorStep } from './tutor-step';
 import { WhisperProvider } from '@/lib/whisper/whisper-context';
 import { useTutorContext } from '@/lib/tutor-context';
 import type { VoiceMode } from '@/lib/llm/voice-unified-prompt';
@@ -62,14 +73,14 @@ interface Section {
   sortOrder: number;
 }
 
-type Step = 'activate' | 'learn' | 'practice-eval' | 'apply' | 'evaluate' | 'interview' | 'coding';
+type Step = LearnStep;
 
 const STEP_TO_TUTOR_MODE: Record<Step, VoiceMode> = {
   activate: 'freeform',
   learn: 'learning',
   apply: 'learning',
-  'practice-eval': 'practice',
-  evaluate: 'eval',
+  // The Tutor step is 'practice' or 'eval' by its mode (tutorVoiceMode below).
+  tutor: 'practice',
   // The interview runs its own voice session in the step itself.
   interview: 'freeform',
   coding: 'freeform',
@@ -112,14 +123,13 @@ interface LearnFlowProps {
 // Step indicator labels
 // ============================================================================
 
-const STEP_ORDER: Step[] = ['activate', 'learn', 'apply', 'practice-eval', 'evaluate'];
+const STEP_ORDER: Step[] = ['activate', 'learn', 'apply', 'tutor'];
 
 const STEP_LABELS: Record<Step, { key: Parameters<typeof t>[0] }> = {
   activate: { key: 'learn.step.activate' },
   learn: { key: 'learn.step.learn' },
-  'practice-eval': { key: 'learn.step.practiceEval' },
   apply: { key: 'learn.step.apply' },
-  evaluate: { key: 'learn.step.evaluate' },
+  tutor: { key: 'learn.step.tutor' },
   interview: { key: 'learn.step.interview' },
   coding: { key: 'learn.step.coding' },
 };
@@ -142,14 +152,10 @@ function stepDescription(step: Step, language: Language, lesson: { drills: boole
       return es
         ? 'Decís cada respuesta en inglés, con su audio: escuchar, copiar, repetir entera o frase por frase, y responder sin mirar.'
         : 'You say each answer in English, with its audio: listen, copy, repeat whole or phrase by phrase, and answer without looking.';
-    case 'practice-eval':
+    case 'tutor':
       return es
-        ? 'Repasás los conceptos hablando con un tutor que te guía y te dice qué reforzar. Es práctica, todavía no es la evaluación.'
-        : 'You go over the concepts by talking with a tutor that guides you and tells you what to reinforce. It is practice, not the evaluation yet.';
-    case 'evaluate':
-      return es
-        ? 'Una conversación que comprueba cuánto sabés de cada concepto y te deja un puntaje.'
-        : 'A conversation that checks how much you know about each concept and leaves a score.';
+        ? 'Practicás los conceptos en voz alta con un tutor, o pasás a Evaluar para sacar un puntaje.'
+        : 'You practice the concepts out loud with a tutor, or switch to Evaluate for a score.';
     case 'interview':
       if (lesson.presentation) {
         return es
@@ -404,18 +410,22 @@ function StickyHeader({
 // Component
 // ============================================================================
 
-/** Steps a deep link can open: `?step=interview`, `?step=practice&drill=<slug>&mode=<mode>`. */
-function stepFromParam(value: string | null): Step | null {
-  if (value === 'practice' || value === 'drills') return 'apply';
-  return value === 'activate' || value === 'learn' || value === 'apply' || value === 'practice-eval' || value === 'evaluate' || value === 'interview' || value === 'coding'
-    ? value
-    : null;
+/**
+ * Steps a deep link can open: `?step=interview`, `?step=practice&drill=<slug>&mode=<mode>`,
+ * `?step=tutor&mode=evaluate`. The old `?step=practice-eval` and `?step=evaluate` open the Tutor
+ * step in their mode.
+ */
+function stepFromParam(value: string | null): { step: Step; tutorMode?: TutorMode } | null {
+  if (value === 'practice' || value === 'drills') return { step: 'apply' };
+  return normalizeLearnStep(value);
 }
 
 export function LearnFlow(props: LearnFlowProps) {
   const params = useSearchParams();
-  const linkedStep = stepFromParam(params.get('step'));
+  const linked = stepFromParam(params.get('step'));
+  const linkedStep = linked?.step ?? null;
   const linkedMode = params.get('mode');
+  const linkedTutorMode = linked?.step === 'tutor' ? (linked.tutorMode ?? tutorModeFromParam(linkedMode)) : null;
   const interviewConfig = props.practice?.interviewConfig;
   const keyTerms = useMemo(() => keyTermsFromInterview(interviewConfig), [interviewConfig]);
   const asks = useMemo(() => drillAsksFromInterview(interviewConfig), [interviewConfig]);
@@ -426,7 +436,7 @@ export function LearnFlow(props: LearnFlowProps) {
   );
   const flow = (
     <CodeTabsProvider enabled={lessonHasCodeTabs(props.resourceId)}>
-      <LearnFlowInner {...props} linkedStep={linkedStep} />
+      <LearnFlowInner {...props} linkedStep={linkedStep} linkedTutorMode={linkedTutorMode} />
     </CodeTabsProvider>
   );
   if (!props.practice?.drills.length) return flow;
@@ -465,6 +475,7 @@ function LearnFlowInner({
   playgroundLabel,
   practice: practiceData,
   linkedStep,
+  linkedTutorMode,
   concepts,
   userId,
   guidedQuestions,
@@ -472,7 +483,7 @@ function LearnFlowInner({
   figureRegistry,
   quizzesBySectionId,
   videoSegmentsBySectionId,
-}: LearnFlowProps & { linkedStep: Step | null }) {
+}: LearnFlowProps & { linkedStep: Step | null; linkedTutorMode: TutorMode | null }) {
   // What this page saved since (back from the feed shows the cached page, with the progress it was first loaded with).
   const [initialProgress] = useState(() => latestLearnProgress(resourceId) ?? serverProgress);
   const practice = useLessonPractice();
@@ -484,10 +495,17 @@ function LearnFlowInner({
   const steps = hasPractice
     ? (hasCoding ? STEP_ORDER_WITH_CODING : STEP_ORDER_WITH_INTERVIEW)
     : interviewOnly ? STEP_ORDER_INTERVIEW_ONLY : STEP_ORDER;
+  // A saved 'practice-eval' or 'evaluate' (before the Tutor step) opens the Tutor step in its mode.
+  const savedStep = normalizeLearnStep(initialProgress?.currentStep) ?? { step: 'activate' as Step };
   const [currentStep, setCurrentStep] = useState<Step>(() => {
     if (linkedStep && steps.includes(linkedStep)) return linkedStep;
-    const saved = (initialProgress?.currentStep as Step) ?? 'activate';
-    return steps.includes(saved) ? saved : 'evaluate';
+    return steps.includes(savedStep.step) ? savedStep.step : 'tutor';
+  });
+  // Practice is the default; a link, an old saved step, or a saved step this lesson lacks picks the evaluation.
+  const [tutorMode, setTutorMode] = useState<TutorMode>(() => {
+    if (linkedStep && steps.includes(linkedStep)) return linkedTutorMode ?? 'practice';
+    if (!steps.includes(savedStep.step)) return 'evaluate';
+    return savedStep.tutorMode ?? 'practice';
   });
   const [activeSection, setActiveSection] = useState(
     initialProgress?.activeSection ?? 0
@@ -501,9 +519,10 @@ function LearnFlowInner({
   const [practiceEvalState, setPracticeEvalState] = useState<PracticeEvalState>(
     initialProgress?.practiceEvalState ?? { answers: {}, currentScaffoldLevel: 1 }
   );
-  const [visitedSteps, setVisitedSteps] = useState<Set<Step>>(
-    new Set((initialProgress?.visitedSteps as Step[]) ?? [(initialProgress?.currentStep as Step) ?? 'activate'])
-  );
+  const [visitedSteps, setVisitedSteps] = useState<Set<Step>>(() => {
+    const saved = initialProgress?.visitedSteps ?? [initialProgress?.currentStep ?? 'activate'];
+    return new Set(saved.flatMap((s) => normalizeLearnStep(s)?.step ?? []));
+  });
   const [tocOpen, setTocOpen] = useState(false);
 
   // Sticky video player: extract videoId from first available segment
@@ -524,11 +543,12 @@ function LearnFlowInner({
   const { setOverride } = useTutorContext();
   /** The section tutor's "Ir a la sección N" (navigateToSection is declared below). */
   const goToSectionRef = useRef<(index: number) => void>(() => {});
+  const tutorVoiceMode: VoiceMode =
+    currentStep === 'tutor' ? (tutorMode === 'evaluate' ? 'eval' : 'practice') : STEP_TO_TUTOR_MODE[currentStep];
   useEffect(() => {
-    const tutorMode = STEP_TO_TUTOR_MODE[currentStep];
-    log.info(`[TutorOverride] Setting override: mode=${tutorMode}, step=${currentStep}, resourceId=${resourceId}, concepts=${concepts.length}, title=${resourceTitle}`);
+    log.info(`[TutorOverride] Setting override: mode=${tutorVoiceMode}, step=${currentStep}, resourceId=${resourceId}, concepts=${concepts.length}, title=${resourceTitle}`);
     setOverride({
-      mode: tutorMode,
+      mode: tutorVoiceMode,
       resourceId,
       concepts: concepts.map((c) => ({
         id: c.id,
@@ -542,7 +562,7 @@ function LearnFlowInner({
       lessonSections: sections.map((s) => ({ id: s.id, conceptId: s.conceptId, title: s.sectionTitle, content: s.contentMarkdown })),
       goToSection: (index: number) => goToSectionRef.current(index),
     });
-  }, [resourceId, concepts, resourceTitle, setOverride, currentStep, sections, activeSection]);
+  }, [resourceId, concepts, resourceTitle, setOverride, currentStep, tutorVoiceMode, sections, activeSection]);
 
   // Clear override on unmount (separate effect to avoid re-running cleanup on step change)
   useEffect(() => {
@@ -564,7 +584,7 @@ function LearnFlowInner({
   const [lastPracticeDate, setLastPracticeDate] = useState<string | null>(null);
 
   useEffect(() => {
-    if (currentStep !== 'practice-eval') return;
+    if (currentStep !== 'tutor' || tutorMode !== 'practice') return;
     fetch(`/api/voice/practice-result?resourceId=${resourceId}`)
       .then((res) => res.ok ? res.json() : null)
       .then((data) => {
@@ -574,7 +594,7 @@ function LearnFlowInner({
         }
       })
       .catch(() => {});
-  }, [currentStep, resourceId]);
+  }, [currentStep, tutorMode, resourceId]);
 
   const allSectionsComplete = useMemo(
     () => sections.every((_, i) => completedSections.has(i)),
@@ -616,6 +636,15 @@ function LearnFlowInner({
     [resourceId, buildProgress, currentStep]
   );
 
+  /** The Tutor step in one of its modes: from another step it is a step change, inside it only the mode changes. */
+  const openTutor = useCallback(
+    (mode: TutorMode) => {
+      setTutorMode(mode);
+      if (currentStep !== 'tutor') changeStep('tutor');
+    },
+    [currentStep, changeStep],
+  );
+
   /** From the lesson's first screen: straight to one section of the reading (one save, with both changes). */
   const openSection = useCallback(
     (index: number) => {
@@ -632,19 +661,36 @@ function LearnFlowInner({
   // (and, in Practice, the same drill and mode).
   const selectedDrill = practice?.selectedSlug ?? null;
   const drillMode = practice?.mode ?? null;
+  // The Tutor step keeps its mode there too (`?step=tutor&mode=evaluate`), in every lesson.
   useEffect(() => {
-    if (!hasPractice) return;
     const url = new URL(window.location.href);
+    if (!hasPractice) {
+      // Lessons without drills only write the Tutor step, and clear it (or an old tutor link) on leaving.
+      if (currentStep === 'tutor') {
+        url.searchParams.set('step', 'tutor');
+        url.searchParams.set('mode', tutorMode);
+      } else if (normalizeLearnStep(url.searchParams.get('step'))?.step === 'tutor') {
+        url.searchParams.delete('step');
+        url.searchParams.delete('mode');
+      } else {
+        return;
+      }
+      window.history.replaceState(null, '', url);
+      return;
+    }
     url.searchParams.set('step', currentStep === 'apply' ? 'practice' : currentStep);
     if (currentStep === 'apply' && selectedDrill && drillMode) {
       url.searchParams.set('drill', selectedDrill);
       url.searchParams.set('mode', drillMode);
+    } else if (currentStep === 'tutor') {
+      url.searchParams.delete('drill');
+      url.searchParams.set('mode', tutorMode);
     } else {
       url.searchParams.delete('drill');
       url.searchParams.delete('mode');
     }
     window.history.replaceState(null, '', url);
-  }, [hasPractice, currentStep, selectedDrill, drillMode]);
+  }, [hasPractice, currentStep, tutorMode, selectedDrill, drillMode]);
 
   const interviewLesson = useMemo(
     () => ({
@@ -683,7 +729,8 @@ function LearnFlowInner({
 
   const { toSectionHeading } = useLessonScroll({
     lessonId: resourceId,
-    step: currentStep,
+    // Each Tutor mode keeps its own place, as when they were two steps.
+    step: currentStep === 'tutor' ? `tutor-${tutorMode}` : currentStep,
     sectionId: sections[activeSection]?.id ?? null,
   });
 
@@ -1001,68 +1048,65 @@ function LearnFlowInner({
           </VideoSeekProvider>
         )}
 
-        {/* STEP 4: PRACTICE EVAL — Voice guided practice (default) or text fallback */}
-        {currentStep === 'practice-eval' && (
+        {/* STEP 4: TUTOR — practice (default) or the evaluation, each by voice or with its text fallback */}
+        {currentStep === 'tutor' && (
           <div className="py-8 sm:py-16">
-            {practiceMode === 'voice' ? (
-              <VoicePracticeFlow
-                language={language}
-                resourceId={resourceId}
-                concepts={concepts}
-                onComplete={() => changeStep('evaluate')}
-                onSwitchToText={() => setPracticeMode('text')}
-                onReviewMaterial={() => changeStep('learn')}
-                lastPracticeResult={lastPracticeResult}
-                lastPracticeDate={lastPracticeDate}
-              />
-            ) : (
-              <>
-                <div className="mb-6">
-                  <button
-                    type="button"
-                    onClick={() => setPracticeMode('voice')}
-                    className="font-mono text-[10px] text-j-text-tertiary hover:text-j-warm transition-colors underline underline-offset-2"
-                  >
-                    ← {language === 'es' ? 'Volver a la práctica por voz' : 'Back to voice practice'}
-                  </button>
-                </div>
-                <PracticeEvalStep
+            <TutorStep language={language} mode={tutorMode} onModeChange={openTutor}>
+              {tutorMode === 'practice' ? (
+                practiceMode === 'voice' ? (
+                  <VoicePracticeFlow
+                    language={language}
+                    resourceId={resourceId}
+                    concepts={concepts}
+                    onComplete={() => openTutor('evaluate')}
+                    onSwitchToText={() => setPracticeMode('text')}
+                    onReviewMaterial={() => changeStep('learn')}
+                    lastPracticeResult={lastPracticeResult}
+                    lastPracticeDate={lastPracticeDate}
+                  />
+                ) : (
+                  <>
+                    <div className="mb-6">
+                      <button
+                        type="button"
+                        onClick={() => setPracticeMode('voice')}
+                        className="font-mono text-[10px] text-j-text-tertiary hover:text-j-warm transition-colors underline underline-offset-2"
+                      >
+                        ← {language === 'es' ? 'Volver a la práctica por voz' : 'Back to voice practice'}
+                      </button>
+                    </div>
+                    <PracticeEvalStep
+                      language={language}
+                      resourceId={resourceId}
+                      conceptIds={sections.map((s) => s.conceptId)}
+                      initialState={practiceEvalState}
+                      onStateChange={(next) => {
+                        setPracticeEvalState(next);
+                        saveLearnProgress(resourceId, buildProgress({ practiceEval: next }));
+                      }}
+                      onComplete={() => openTutor('evaluate')}
+                    />
+                  </>
+                )
+              ) : evalMode === 'voice' ? (
+                <VoiceEvaluationFlow
+                  resource={{ id: resourceId, title: resourceTitle, type: resourceType }}
+                  concepts={concepts}
+                  userId={userId}
                   language={language}
-                  resourceId={resourceId}
-                  conceptIds={sections.map((s) => s.conceptId)}
-                  initialState={practiceEvalState}
-                  onStateChange={(next) => {
-                    setPracticeEvalState(next);
-                    saveLearnProgress(resourceId, buildProgress({ practiceEval: next }));
-                  }}
-                  onComplete={() => changeStep('evaluate')}
+                  onCancel={() => openTutor('practice')}
+                  onSwitchToText={() => setEvalMode('text')}
                 />
-              </>
-            )}
-          </div>
-        )}
-
-        {/* STEP 5: EVALUATE — Voice evaluation (default) or text fallback */}
-        {currentStep === 'evaluate' && (
-          <div className="py-8 sm:py-16">
-            {evalMode === 'voice' ? (
-              <VoiceEvaluationFlow
-                resource={{ id: resourceId, title: resourceTitle, type: resourceType }}
-                concepts={concepts}
-                userId={userId}
-                language={language}
-                onCancel={() => changeStep('practice-eval')}
-                onSwitchToText={() => setEvalMode('text')}
-              />
-            ) : (
-              <EvaluationFlow
-                resource={{ id: resourceId, title: resourceTitle, type: resourceType }}
-                concepts={concepts}
-                userId={userId}
-                language={language}
-                onCancel={() => changeStep('practice-eval')}
-              />
-            )}
+              ) : (
+                <EvaluationFlow
+                  resource={{ id: resourceId, title: resourceTitle, type: resourceType }}
+                  concepts={concepts}
+                  userId={userId}
+                  language={language}
+                  onCancel={() => openTutor('practice')}
+                />
+              )}
+            </TutorStep>
             {hasPractice && (
               <div className="mt-10 border-t border-j-border pt-8 text-center sm:mt-16 sm:pt-12">
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-j-text-tertiary">
